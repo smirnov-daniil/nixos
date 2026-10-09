@@ -221,6 +221,15 @@
 
         workspaces = lib.genAttrs workspaceNames (_: {layout.gaps = 5;});
 
+        # wl-mirror fullscreens itself on the external output; keep keyboard
+        # focus on the screen being mirrored.
+        window-rules = [
+          {
+            matches = [{app-id = "^at\\.yrlf\\.wl_mirror$";}];
+            open-focused = false;
+          }
+        ];
+
         xwayland-satellite.path =
           lib.getExe config.pkgs.xwayland-satellite;
 

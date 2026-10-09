@@ -44,6 +44,7 @@
         quickshell = cfg.quickshellPackage;
         autostart = config.preferences.autostart ++ [idle];
         renderDrmDevice = config.preferences.niri.renderDrmDevice;
+        settings.binds = config.preferences.niri.binds;
       };
 
       security = {
