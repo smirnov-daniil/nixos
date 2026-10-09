@@ -14,6 +14,7 @@
       self.nixosModules.general
       self.nixosModules.intel
       self.nixosModules.desktop
+      self.nixosModules.display-mirror
       self.nixosModules.apps
       self.nixosModules.browsec
       self.nixosModules.wireguard
@@ -26,6 +27,7 @@
       niri.renderDrmDevice = "/dev/dri/by-path/pci-0000:00:02.0-render";
     };
     features.apps.enable = true;
+    features.display-mirror.enable = true;
     features.deploy-rs.initiator.enable = true;
     sops = {
       defaultSopsFile = ./secrets/secrets.yaml;

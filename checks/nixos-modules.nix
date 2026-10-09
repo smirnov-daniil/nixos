@@ -32,6 +32,7 @@
       preferences = self.nixosModules.preferences;
       user-environment = self.nixosModules.user-environment;
       desktop-session = self.nixosModules.desktop-session;
+      display-mirror = self.nixosModules.display-mirror;
       deploy-rs-server = self.nixosModules.deploy-rs-server;
       deploy-rs-initiator = self.nixosModules.deploy-rs-initiator;
       gtk = self.nixosModules.gtk;
@@ -121,6 +122,10 @@
       deploy-rs-initiator = {
         imports = [self.nixosModules.deploy-rs-initiator];
         features.deploy-rs.initiator.enable = true;
+      };
+      display-mirror = {
+        imports = [self.nixosModules.display-mirror];
+        features.display-mirror.enable = true;
       };
     };
     hostsForSystem = lib.filterAttrs (_: host: host.pkgs.stdenv.hostPlatform.system == system) self.nixosConfigurations;
