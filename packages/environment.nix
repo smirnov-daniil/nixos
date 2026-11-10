@@ -108,7 +108,7 @@
           MANPAGER = lib.getExe self'.packages.bat-man-pager;
           MANROFFOPT = "-c";
           # New tmux panes inherit this environment instead of an older profile.
-          SHELL = lib.getExe self'.packages.zsh;
+          SHELL = "\${BASH_SOURCE[0]}";
         };
       };
 
