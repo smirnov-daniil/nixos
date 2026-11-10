@@ -41,11 +41,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tuicr = {
-      url = "github:agavra/tuicr/v0.27.0";
+      url = "github:agavra/tuicr/main";
       flake = false;
     };
     ccmux = {
-      url = "github:epilande/ccmux/v1.4.2";
+      url = "github:epilande/ccmux/main";
       flake = false;
     };
     skillopt = {

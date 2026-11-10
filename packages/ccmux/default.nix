@@ -9,9 +9,10 @@
     self',
     ...
   }: let
+    version = (lib.importJSON "${inputs.ccmux}/package.json").version;
     dependencies = pkgs.stdenvNoCC.mkDerivation {
       pname = "ccmux-bun-dependencies";
-      version = "1.4.2";
+      version = "${version}-${builtins.substring 0 12 (builtins.hashFile "sha256" "${inputs.ccmux}/bun.lock")}";
       src = inputs.ccmux;
       nativeBuildInputs = [pkgs.bun pkgs.cacert];
       dontConfigure = true;
@@ -23,11 +24,11 @@
       installPhase = ''cp -r node_modules "$out"'';
       outputHashMode = "recursive";
       outputHashAlgo = "sha256";
-      outputHash = "sha256-KNkX4E+TRboYW8UuZaisOvv7xH27Hj9RaqyBTrY8IMs=";
+      outputHash = "sha256-K7vdcy1BJgiHAF5YjGv7JxWQRPmQxUbqqE9iAuKygL8=";
     };
     ccmux = pkgs.stdenv.mkDerivation rec {
       pname = "ccmux";
-      version = "1.4.2";
+      inherit version;
       src = inputs.ccmux;
       nativeBuildInputs = [pkgs.bun pkgs.autoPatchelfHook pkgs.makeWrapper];
       buildInputs = [pkgs.stdenv.cc.cc.lib];

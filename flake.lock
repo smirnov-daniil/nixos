@@ -63,16 +63,16 @@
     "ccmux": {
       "flake": false,
       "locked": {
-        "lastModified": 1789971369,
-        "narHash": "sha256-/9lpL+skOSXsPY8Rx+k+vdU6DohkZi7/PEsgMQboSN8=",
+        "lastModified": 1793852221,
+        "narHash": "sha256-Hvk5jLc+ZXQdPuYr1BfZMwAnqsCeGa5tUkJe0ZIMgyo=",
         "owner": "epilande",
         "repo": "ccmux",
-        "rev": "7efd5873354d0f783afa3c9270fd318cd26fbea6",
+        "rev": "d89acbb10403c5ec944ceee701e9c5aa6b358721",
         "type": "github"
       },
       "original": {
         "owner": "epilande",
-        "ref": "v1.4.2",
+        "ref": "main",
         "repo": "ccmux",
         "type": "github"
       }
@@ -581,16 +581,16 @@
     "tuicr": {
       "flake": false,
       "locked": {
-        "lastModified": 1790190268,
-        "narHash": "sha256-kObt0MLJZYASWM1vexZTPaIeFaU2XpT9sHUSdClRz2Y=",
+        "lastModified": 1794237381,
+        "narHash": "sha256-hgFLXCDVEcKN+KSGc09dpkjaTVrxQwynGbYdTE1b+k8=",
         "owner": "agavra",
         "repo": "tuicr",
-        "rev": "9175dc95b97a0a7dd290d43d38385745a7fb7d40",
+        "rev": "f098fb8f0911f6b9b14c80e23f79ab084cf5ef91",
         "type": "github"
       },
       "original": {
         "owner": "agavra",
-        "ref": "v0.27.0",
+        "ref": "main",
         "repo": "tuicr",
         "type": "github"
       }
