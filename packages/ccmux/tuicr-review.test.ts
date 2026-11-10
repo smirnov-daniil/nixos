@@ -29,7 +29,7 @@ describe("tuicr adapter", () => {
       chmodSync(executable, 0o755);
       process.env.PATH = `${directory}:${original}`;
       const calls: string[] = [];
-      const renderer = { suspend: () => { calls.push("suspend"); }, resume: () => { calls.push("resume"); } };
+      const renderer = { suspend: async () => { calls.push("suspend"); }, resume: async () => { calls.push("resume"); } };
       const result = await runTuicrReview(renderer, directory, { agent: "chosen-agent" });
       expect(result).toMatchObject({ ok: true, notes: [{ id: "own-comment" }] });
       expect(calls).toEqual(["suspend", "resume"]);

@@ -207,8 +207,19 @@ running application into a tab in the launching space without restarting it.
 Closing the popup without promoting it stops its application and removes its
 temporary session. Failed commands keep their diagnostic visible until Enter.
 
-[ccmux](https://github.com/epilande/ccmux) is pinned to 1.4.2 and built from source
-with locked Bun dependencies and a local tuicr adapter. Its daemon starts when a tmux
+[ccmux](https://github.com/epilande/ccmux) and [tuicr](https://github.com/agavra/tuicr)
+track their upstream `main` branches through source inputs, with exact revisions
+recorded in `flake.lock` and package versions read from upstream manifests. Update
+both without changing other inputs:
+
+```bash
+nix flake update ccmux tuicr
+```
+
+New ccmux dependencies can require refreshing the Bun fixed-output hash in
+`packages/ccmux/default.nix`; upstream changes can also require rebasing local patches.
+ccmux is built from source with locked Bun dependencies and a local tuicr adapter.
+Its daemon starts when a tmux
 client attaches or the agent picker opens. Initial preferences enable Linux
 desktop notifications for waiting/finished agents and group agents by tmux
 session, so Baloo's modules stay together. Existing `~/.config/ccmux/ccmux.json`
@@ -243,7 +254,7 @@ ccmux can still discover agent panes, with less precise session matching.
 
 ### Review with agents
 
-tuicr is pinned to 0.27.0. In the ccmux picker, `d` reviews the selected agent's
+In the ccmux picker, `d` reviews the selected agent's
 working change and `D` reviews its branch (`trunk()..@` for jj; merge base for
 Git). Umbrella projects first offer the submodule picker. Save and leave tuicr
 with `:wq`; ccmux then offers the human comments back to the selected agent.

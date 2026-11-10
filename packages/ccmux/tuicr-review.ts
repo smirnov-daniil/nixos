@@ -33,7 +33,7 @@ export async function runTuicrReview(
   let suspended = false;
   try {
     const resultFile = join(directory, "result.json");
-    renderer.suspend();
+    await renderer.suspend();
     suspended = true;
     const proc = Bun.spawn([...reviewCommand(cwd, options), "--result", resultFile], {
       cwd, env: process.env, stdin: "inherit", stdout: "inherit", stderr: "inherit",
@@ -49,8 +49,11 @@ export async function runTuicrReview(
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   } finally {
-    if (suspended) renderer.resume();
-    await rm(directory, { recursive: true, force: true });
+    try {
+      if (suspended) await renderer.resume();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 }
 
