@@ -1,8 +1,7 @@
 --- a/src/tui/utils/tmux.ts
 +++ b/src/tui/utils/tmux.ts
-@@ -4,13 +4,12 @@
-   SIDEBAR_PANE_TITLE,
- } from "../../lib/config";
+@@ -1,12 +1,11 @@
+ import { getDaemonUrl, isCcmuxPane } from "../../lib/config";
  import { PANE_FIELD_SEP } from "../../lib/tmux-format";
 -import { tmuxArgv, tmuxShellPrefix } from "../../lib/tmux-exec";
 +import { tmuxArgv } from "../../lib/tmux-exec";
@@ -15,7 +14,7 @@
  
  export { switchToPane } from "./client-switch";
  
-@@ -99,80 +98,10 @@
+@@ -95,26 +94,6 @@
    }
  }
  
@@ -30,6 +29,7 @@
 -
 -let flashTimer: Timer | null = null;
 -let flashingPaneId: string | null = null;
+-let flashRequestSeq = 0;
 -
 -function resetPaneStyle(paneId: string): void {
 -  Bun.spawn(tmuxArgv("set-option", "-p", "-u", "-t", paneId, "window-style"), {
@@ -38,46 +38,86 @@
 -  });
 -}
 -
+ /**
+  * Pure check over `list-panes -F "#{pane_id}<sep>#{pane_title}"` output:
+  * true only when the window holds at least two non-ccmux panes.
+@@ -132,94 +111,10 @@
+   return false;
+ }
+ 
+-async function hasMultipleMainPanes(paneId: string): Promise<boolean> {
+-  try {
+-    const proc = Bun.spawn(
+-      tmuxArgv(
+-        "list-panes",
+-        "-t",
+-        paneId,
+-        "-F",
+-        ["#{pane_id}", "#{pane_title}"].join(PANE_FIELD_SEP),
+-      ),
+-      { stdout: "pipe", stderr: "ignore" },
+-    );
+-    const [output, exitCode] = await Promise.all([
+-      new Response(proc.stdout).text(),
+-      proc.exited,
+-    ]);
+-    if (exitCode !== 0) return false;
+-    return hasMultipleMainPanesInList(output);
+-  } catch {
+-    return false;
+-  }
+-}
+-
 -/**
-- * Briefly flash a pane's background (500ms).
+- * Briefly flash a pane's background (500ms) when disambiguating among multiple
+- * panes in the target window. Single-pane windows skip the full-screen strobe.
 - * Uses per-pane window-style to avoid stealing focus.
 - * Skips if the pane is already being flashed. Defers reset of the
 - * previous pane, guarded against A->B->A races.
 - */
 -export function flashPane(paneId: string): void {
+-  const seq = ++flashRequestSeq;
 -  if (flashingPaneId === paneId && flashTimer) return;
 -
--  if (flashTimer) {
--    clearTimeout(flashTimer);
--    if (flashingPaneId && flashingPaneId !== paneId) {
--      const oldPane = flashingPaneId;
--      setTimeout(() => {
--        if (flashingPaneId !== oldPane) resetPaneStyle(oldPane);
--      }, 0);
+-  void hasMultipleMainPanes(paneId).then((shouldFlash) => {
+-    if (seq !== flashRequestSeq || !shouldFlash) return;
+-    if (flashingPaneId === paneId && flashTimer) return;
+-
+-    if (flashTimer) {
+-      clearTimeout(flashTimer);
+-      if (flashingPaneId && flashingPaneId !== paneId) {
+-        const oldPane = flashingPaneId;
+-        setTimeout(() => {
+-          if (flashingPaneId !== oldPane) resetPaneStyle(oldPane);
+-        }, 0);
+-      }
 -    }
--  }
 -
--  flashingPaneId = paneId;
+-    flashingPaneId = paneId;
 -
--  Bun.spawn(
--    tmuxArgv("set-option", "-p", "-t", paneId, "window-style", flashBg()),
--    { stdout: "ignore", stderr: "ignore" },
--  );
+-    Bun.spawn(
+-      tmuxArgv("set-option", "-p", "-t", paneId, "window-style", flashBg()),
+-      { stdout: "ignore", stderr: "ignore" },
+-    );
 -
--  flashTimer = setTimeout(() => {
--    resetPaneStyle(paneId);
--    flashTimer = null;
--    flashingPaneId = null;
--  }, FLASH_DURATION_MS);
+-    flashTimer = setTimeout(() => {
+-      resetPaneStyle(paneId);
+-      flashTimer = null;
+-      flashingPaneId = null;
+-    }, FLASH_DURATION_MS);
+-  });
 -}
 -
 -/**
-- * Spawn a detached flash that self-resets after 500ms.
+- * Spawn a detached flash that self-resets after 500ms when disambiguating
+- * among multiple non-ccmux panes in the target window. Single-pane windows
+- * skip the full-screen strobe.
 - * Use when the calling process is about to exit (e.g. picker in a tmux popup).
 - * Uses `tmux run-shell -b` so the reset runs in tmux's own process context
 - * and survives popup teardown, which kills the entire child process group.
 - */
--export function flashPaneDetached(paneId: string): void {
+-export async function flashPaneDetached(paneId: string): Promise<void> {
+-  if (!(await hasMultipleMainPanes(paneId))) return;
 -  Bun.spawn(
 -    tmuxArgv("set-option", "-p", "-t", paneId, "window-style", flashBg()),
 -    { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
@@ -96,7 +136,173 @@
 +// Navigation must leave the target pane's own colors unchanged, including
 +// sidebar selection and picker exit. Keep the upstream API for both callers.
 +export function flashPane(_paneId: string): void {}
-+export function flashPaneDetached(_paneId: string): void {}
++export async function flashPaneDetached(_paneId: string): Promise<void> {}
  
- export async function selectPane(paneId: string): Promise<boolean> {
-   try {
+ /** Window name tagging the shared `claude agents` window for dedupe. */
+ export const AGENTS_WINDOW_NAME = "ccmux-agents";
+--- a/src/tui/utils/tmux.test.ts
++++ b/src/tui/utils/tmux.test.ts
+@@ -809,140 +809,28 @@
+   });
+ });
+ 
+-describe("flashPane and flashPaneDetached single-main-pane gating", () => {
+-  it("skips set-option in flashPaneDetached when window has only one main pane", async () => {
+-    const stubs = withTmuxStubs([
+-      { stdout: [row("%1", "ccmux-sidebar"), row("%2", "claude")].join("\n") },
+-    ]);
+-    try {
+-      await flashPaneDetached("%2");
+-      expect(stubs.calls.map((argv) => argv[1])).toEqual(["list-panes"]);
+-    } finally {
+-      stubs.restore();
+-    }
+-  });
+-
+-  it("spawns set-option and detached reset in flashPaneDetached when two main panes exist", async () => {
+-    const stubs = withTmuxStubs([
+-      {
+-        stdout: [
+-          row("%1", "ccmux-sidebar"),
+-          row("%2", "claude"),
+-          row("%3", "zsh"),
+-        ].join("\n"),
+-      },
+-      {},
+-      {},
+-    ]);
+-    try {
+-      await flashPaneDetached("%2");
+-      expect(stubs.calls.map((argv) => argv[1])).toEqual([
+-        "list-panes",
+-        "set-option",
+-        "run-shell",
+-      ]);
+-    } finally {
+-      stubs.restore();
+-    }
+-  });
+-
+-  it("skips set-option in flashPane for 1 main pane and flashes + resets for 2 main panes", async () => {
+-    const origSetTimeout = globalThis.setTimeout;
+-    const scheduled: Array<() => void> = [];
+-    globalThis.setTimeout = ((fn: (...args: unknown[]) => void) => {
+-      if (typeof fn === "function") scheduled.push(() => fn());
+-      return 1 as unknown as ReturnType<typeof setTimeout>;
+-    }) as unknown as typeof setTimeout;
+-
+-    const stubs = withTmuxStubs([
+-      { stdout: [row("%1", "ccmux-sidebar"), row("%2", "claude")].join("\n") },
+-      {
+-        stdout: [
+-          row("%1", "ccmux-sidebar"),
+-          row("%2", "claude"),
+-          row("%3", "zsh"),
+-        ].join("\n"),
+-      },
+-      {},
+-      {},
+-    ]);
+-    try {
+-      flashPane("%2");
+-      await new Promise((r) => origSetTimeout(r, 0));
+-      expect(stubs.calls.map((argv) => argv[1])).toEqual(["list-panes"]);
+-
+-      flashPane("%2");
+-      await new Promise((r) => origSetTimeout(r, 0));
+-      expect(stubs.calls.map((argv) => argv[1])).toEqual([
+-        "list-panes",
+-        "list-panes",
+-        "set-option",
+-      ]);
+-      // Drain the 500ms reset timer inside the stub scope so no timer leaks
+-      for (const fn of scheduled.splice(0)) fn();
+-      expect(stubs.calls.map((argv) => argv[1])).toEqual([
+-        "list-panes",
+-        "list-panes",
+-        "set-option",
+-        "set-option",
+-      ]);
+-    } finally {
+-      for (const fn of scheduled.splice(0)) fn();
+-      globalThis.setTimeout = origSetTimeout;
+-      stubs.restore();
+-    }
+-  });
+-
+-  it("invalidates an in-flight flashPane(B) check when returning to already-flashing pane A", async () => {
+-    const origSetTimeout = globalThis.setTimeout;
+-    const scheduled: Array<() => void> = [];
+-    globalThis.setTimeout = ((fn: (...args: unknown[]) => void) => {
+-      if (typeof fn === "function") scheduled.push(() => fn());
+-      return 1 as unknown as ReturnType<typeof setTimeout>;
+-    }) as unknown as typeof setTimeout;
+-
+-    let resolvePaneB!: (code: number) => void;
+-    const paneBExited = new Promise<number>((r) => {
+-      resolvePaneB = r;
++describe("pane flashes are disabled", () => {
++  for (const [name, flash] of [
++    ["flashPane", flashPane],
++    ["flashPaneDetached", flashPaneDetached],
++  ] as const) {
++    it(`${name} schedules no timers and runs no tmux commands`, async () => {
++      const stubs = withTmuxStubs([]);
++      const origSetTimeout = globalThis.setTimeout;
++      const scheduled: unknown[] = [];
++      globalThis.setTimeout = ((...args: unknown[]) => {
++        scheduled.push(args);
++        return 1 as unknown as ReturnType<typeof setTimeout>;
++      }) as unknown as typeof setTimeout;
++      try {
++        await flash("%2");
++        await Promise.resolve();
++        expect(stubs.calls).toEqual([]);
++        expect(scheduled).toEqual([]);
++      } finally {
++        globalThis.setTimeout = origSetTimeout;
++        stubs.restore();
++      }
+     });
+-    const multiPaneList = [
+-      row("%1", "ccmux-sidebar"),
+-      row("%2", "claude"),
+-      row("%3", "zsh"),
+-    ].join("\n");
+-
+-    const stubs = withTmuxStubs([
+-      { stdout: multiPaneList },
+-      {},
+-      { stdout: multiPaneList, exited: paneBExited },
+-      {},
+-      {},
+-    ]);
+-    try {
+-      // 1. Start flashing %2 (A)
+-      flashPane("%2");
+-      await new Promise((r) => origSetTimeout(r, 0));
+-      expect(
+-        stubs.calls.filter((argv) => argv[1] === "set-option"),
+-      ).toHaveLength(1);
+-
+-      // 2. Request flash on %3 (B) — list-panes stays in flight
+-      flashPane("%3");
+-      // 3. User returns to %2 (A) while %2 is still flashing and %3 is pending
+-      flashPane("%2");
+-
+-      // 4. %3's list-panes now resolves: it must NOT flash %3 over %2
+-      resolvePaneB(0);
+-      await new Promise((r) => origSetTimeout(r, 0));
+-
+-      const setOptionTargets = stubs.calls
+-        .filter((argv) => argv[1] === "set-option")
+-        .map((argv) => argv[argv.indexOf("-t") + 1]);
+-      expect(setOptionTargets).toEqual(["%2"]);
+-    } finally {
+-      for (const fn of scheduled.splice(0)) fn();
+-      globalThis.setTimeout = origSetTimeout;
+-      stubs.restore();
+-    }
+-  });
++  }
+ });
