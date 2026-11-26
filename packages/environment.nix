@@ -28,6 +28,7 @@
       pkgs.fd
       pkgs.ffmpeg-full
       pkgs.file
+      pkgs.glab
       pkgs.glow
       pkgs.htop
       pkgs.imagemagick
