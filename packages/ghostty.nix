@@ -18,7 +18,7 @@
             gtk-titlebar = false;
             mouse-hide-while-typing = true;
             window-show-tab-bar = "never";
-            command = "${self'.packages.tmux}/bin/tmux new-session -A -s main";
+            command = "${self'.packages.tmux-start}/bin/mux-start";
             # window-decoration = false;
             #
             quick-terminal-position = "center";

@@ -77,10 +77,16 @@ Settings and command symlinks under `.claude/` are generated from `tools/_claude
 
 ### Terminal workspace
 
-Ghostty opens the wrapped tmux in the persistent `main` session. Projects use
-separate sessions (spaces), windows are tabs, and splits are panes. `mux PATH`
-creates or attaches a project session with a single shell tab. New sessions start
-an interactive shell whose native hook activates the nearest trusted `devenv.nix`.
+Ghostty offers a chooser for existing tmux sessions and a `Shell (without tmux)`
+option. Select a session to attach, or choose the shell option to stay outside
+tmux. `Esc` or `Ctrl+C` also opens a plain shell. With no sessions, the shell opens
+directly; Ghostty does not create a `main` session. Temporary review/Jujutsu popup
+sessions are excluded from the chooser.
+
+Projects use separate sessions (spaces), windows are tabs, and splits are panes.
+`mux PATH` creates or attaches a project session with a single shell tab. New
+sessions start an interactive shell whose native hook activates the nearest
+trusted `devenv.nix`.
 Without a devenv project, a local `flake.nix` uses `nix develop`; otherwise the
 shell stays outside a development environment.
 It does not open an editor, create worktrees, change revisions, or launch agents.
