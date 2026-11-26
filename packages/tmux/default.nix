@@ -124,6 +124,11 @@
       runtimeInputs = [tmuxCore projectExec pkgs.coreutils self'.packages.ccmux self'.packages.kakoune self'.packages.jujutsu pkgs.jq pkgs.procps pkgs.wl-clipboard];
       flags."-f" = toString config;
     };
+    start = pkgs.writeShellApplication {
+      name = "mux-start";
+      runtimeInputs = [tmux self'.packages.fzf];
+      text = ''exec ${python}/bin/python3 ${./start.py} --fallback-shell ${lib.getExe self'.packages.zsh} "$@"'';
+    };
     project = pkgs.writeShellApplication {
       name = "mux";
       runtimeInputs = [tmux projectExec];
@@ -133,6 +138,7 @@
     packages = {
       inherit tmux;
       tmux-project = project;
+      tmux-start = start;
       tmux-repo = repoPicker;
       tmux-popup = popup;
       tmux-exec = projectExec;
