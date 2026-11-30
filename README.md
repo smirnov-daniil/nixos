@@ -75,6 +75,79 @@ Two project commands are generated:
 
 Settings and command symlinks under `.claude/` are generated from `tools/_claude.nix`, ignored by VCS, and excluded from build snapshots. Personal `.claude/settings.local.json` is neither read by Nix nor overwritten. Do not edit the generated files directly. Devenv removes its generated symlinks on the next shell entry without the profile, so preserve `--profile claude` in nested invocations, including `devenv --profile claude test`.
 
+### Luna Decisions MCP for Codex
+
+`luna-decisions-mcp` exposes `luna_decide` over stdio using the pinned Python MCP
+SDK. It sends text, image/JSON message content, or conversation evidence to
+OpenAI's `POST /v1/decisions` with `gpt-6-luna`. Questions support `predicate`,
+`choice`, and `score`; answers retain the API's probabilities, confidence,
+refusals, and usage. The tool makes a billed API request. It does not execute
+the actions it selects or automatically route subagents.
+
+Build and register it explicitly; nothing connects on shell entry:
+
+```bash
+devenv shell flake-build luna-decisions-mcp
+luna_package=$(readlink -f .devenv/builds/luna-decisions-mcp)
+# A separate profile keeps the standalone MCP alive across Nix garbage collection.
+nix profile add --profile ~/.local/state/nix/profiles/luna-decisions "$luna_package"
+~/.local/state/nix/profiles/luna-decisions/bin/luna-decisions-setup \
+  ~/.local/state/nix/profiles/luna-decisions/bin/luna-decisions-mcp
+```
+
+The standard `packages.environment` also includes both commands. When using that
+environment, run `luna-decisions-setup "$(command -v luna-decisions-mcp)"` instead.
+Setup merges one `mcp_servers.luna-decisions` entry into `$CODEX_HOME/config.toml`
+(default `~/.codex/config.toml`), keeps other settings, and saves a private dated
+backup before changes. It refuses to overwrite a managed config symlink or an
+unrelated server with the same name. Restart Codex or reload MCP servers after
+registration. Rebuild and rerun setup when changing the packaged server; replace
+the standalone profile's package when using that installation method.
+
+Supply credentials outside the repository and the Nix store:
+
+- Export `OPENAI_API_KEY` in the environment that launches Codex; setup forwards
+  the variable by name without storing its value.
+- Alternatively, put the key in `~/.config/luna-decisions/api-key` with mode
+  `0600`. `XDG_CONFIG_HOME` changes the config root, and
+  `LUNA_DECISIONS_API_KEY_FILE` selects a different file. The key is reread for
+  each call, so file rotation does not require a server restart.
+- `OPENAI_ORG_ID` and `OPENAI_PROJECT_ID` are optional and forwarded by name.
+
+Existing ChatGPT authentication in Codex is not an OpenAI API key. Discovery
+works without credentials, but a decision call reports the missing key. API
+errors omit response bodies and secrets; timeouts are not retried automatically
+because the first request may already have been processed.
+
+Example arguments for `luna_decide`:
+
+```json
+{
+  "input": "Find the function that parses the configuration file.",
+  "questions": [{
+    "type": "choice",
+    "name": "worker_profile",
+    "instructions": "Choose the smallest suitable worker profile.",
+    "choices": [
+      {"value": "quick", "description": "Finding definitions and extracting facts."},
+      {"value": "standard", "description": "Implementing a bounded code change."},
+      {"value": "deep", "description": "Investigating complex behavior or architecture."}
+    ]
+  }]
+}
+```
+
+The package check exercises MCP discovery and calls, request validation, mocked
+API responses and errors, and config preservation without external credentials.
+See the [Decisions guide](https://developers.openai.com/api/docs/guides/decisions).
+
+Claude Code can also use this stdio server. Integrating the Codex agent itself
+requires a client for [`codex app-server`](https://learn.chatgpt.com/docs/app-server):
+it exposes its own JSON-RPC protocol, rather than MCP. A Claude MCP adapter can
+translate tool calls into `thread/start` and `turn/start`, pass model/effort,
+and relay results and approval requests. The locally installed Codex 0.172.0
+supports app-server and no longer lists the old `mcp-server` command.
+
 ### Terminal workspace
 
 Ghostty offers a chooser for existing tmux sessions and a `Shell (without tmux)`
