@@ -67,6 +67,7 @@
       self'.packages.jjui
       self'.packages.jujutsu
       self'.packages.kakoune
+      self'.packages.luna-decisions-mcp
       self'.packages.nix-check-bin
       self'.packages.oh-my-posh
       self'.packages.pi
