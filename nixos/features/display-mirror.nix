@@ -29,9 +29,11 @@
     };
 
     # The first matching profile wins on hotplug, so a new external output is
-    # mirrored; `extend` is only reached through `kanshictl switch`. While
-    # mirroring, the external output is parked away from the internal one:
-    # niri only moves the cursor between adjacent outputs.
+    # mirrored; `extend` and `external` are only reached through
+    # `kanshictl switch`. While mirroring, the external output is parked away
+    # from the internal one: niri only moves the cursor between adjacent
+    # outputs. `external` does not mirror at all: wl-mirror cannot capture a
+    # disabled output, and niri moves the workspaces to the remaining one.
     kanshiConfig = pkgs.writeText "kanshi-config" ''
       profile laptop {
         output ${cfg.internalOutput} enable position 0,0
@@ -47,6 +49,12 @@
       profile extend {
         output ${cfg.internalOutput} enable position 0,0
         output * enable position ${cfg.extendedPosition}
+        exec ${lib.getExe mirror} stop
+      }
+
+      profile external {
+        output ${cfg.internalOutput} disable
+        output * enable position 0,0
         exec ${lib.getExe mirror} stop
       }
     '';
