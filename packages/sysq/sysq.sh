@@ -1,25 +1,25 @@
 set -eu
+umask 077
 
 model="${SYSQ_MODEL:-}"
 model_explicit=0
 [ -z "$model" ] || model_explicit=1
 mode="ask"
-return_file=""
+return_file="${SYSQ_COMMAND_FILE:-}"
+return_interactive=0
 use_web=0
-refresh=0
 verbosity="brief"
-hold_response=0
+interactive=0
+tmpdir=""
+backend_pid=""
 
-wait_for_close() {
-  if [ "$hold_response" -eq 1 ] && [ -t 0 ] && [ -t 1 ]; then
-    trap 'exit 130' INT
-    IFS= read -r -p $'\nPress Enter to close… ' _ || true
-  fi
+backend() {
+  python3 '@codexClient@' "$@"
 }
 
 usage() {
   printf '%s\n' \
-    'Usage: sysq [--model PROVIDER/MODEL] [--web] [--refresh] [--brief|--teach] [QUESTION...]' \
+    'Usage: sysq [--model MODEL] [--web] [--refresh] [--brief|--teach] [QUESTION...]' \
     '       sysq explain [--return-file PATH] COMMAND...' \
     '       sysq fix|safer|nix|error [TEXT...]' \
     '       sysq last' \
@@ -27,12 +27,14 @@ usage() {
     '       sysq new' \
     '       sysq context' \
     '       sysq models' \
-    '       sysq model [PROVIDER/MODEL]' \
+    '       sysq model [MODEL]' \
     '       sysq init zsh' \
     '       sysq doctor' \
     '' \
     'Model: --model, then SYSQ_MODEL, then the saved selection.' \
-    'Run sysq model to choose and save an available Pi model.'
+    'Run sysq model to choose and save an available Codex model.' \
+    'Use sysq new before changing --web for an existing thread.' \
+    '--refresh is accepted for compatibility: every request is a fresh turn.'
 }
 
 die() {
@@ -43,7 +45,7 @@ die() {
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --model)
-      [ "$#" -ge 2 ] && [ -n "$2" ] || die '--model requires PROVIDER/MODEL'
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die '--model requires MODEL'
       model=$2
       model_explicit=1
       shift 2
@@ -53,7 +55,6 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     --refresh)
-      refresh=1
       shift
       ;;
     --brief)
@@ -65,9 +66,9 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     --return-file)
-      [ "$#" -ge 2 ] || die '--return-file requires a path'
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die '--return-file requires a path'
       return_file=$2
-      hold_response=1
+      return_interactive=1
       shift 2
       ;;
     explain)
@@ -96,6 +97,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     init)
       [ "${2:-}" = "zsh" ] || die 'supported shell: zsh'
+      printf '_sysq_executable=%q\n' "$(realpath -- "${BASH_SOURCE[0]}")"
       cat '@zshIntegration@'
       exit 0
       ;;
@@ -116,50 +118,61 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-command -v pi >/dev/null 2>&1 || die 'pi is not available in PATH; install it and use /login in Pi'
-
-state_dir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}/sysq-${UID}}/sysq"
-cache_dir="${XDG_CACHE_HOME:-${HOME}/.cache}/sysq"
-session_file="$state_dir/session"
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/sysq"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/sysq"
+session_file="$state_dir/session.json"
 model_file="$cache_dir/model"
-mkdir -p "$state_dir" "$cache_dir"
 if [ -z "$model" ] && [ -r "$model_file" ]; then
-  model=$(cat "$model_file")
+  model=$(<"$model_file")
 fi
-
-pi_options=(--offline --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-approve)
+model=${model#openai-codex/}
 
 list_models() {
-  local catalog
-  catalog=$(pi "${pi_options[@]}" --list-models) || die 'could not list Pi models; check Pi authentication and configuration'
-  printf '%s\n' "$catalog" | awk '
-    $1 == "provider" && $2 == "model" { table = 1; next }
-    table && NF >= 6 { print $1 "/" $2 }
-  ' | sort -u
+  local available catalog
+  available=$(backend models </dev/null) || die 'could not list Codex models; check Codex authentication and configuration'
+  mkdir -p -- "$cache_dir"
+  catalog=$(mktemp "$cache_dir/models.XXXXXXXX")
+  printf '%s\n' "$available" >"$catalog"
+  mv -f -- "$catalog" "$cache_dir/models"
+  [ -z "$available" ] || printf '%s\n' "$available"
+}
+
+model_available() {
+  [[ -n "$1" && "$1" != *$'\n'* ]] && grep -Fxq -- "$1" <<<"$2"
+}
+
+save_model() {
+  mkdir -p -- "$cache_dir"
+  printf '%s\n' "$model" >"$model_file"
 }
 
 select_model() {
-  local available selected matches
+  local available selected
   available=$(list_models)
-  [ -n "$available" ] || die 'no available Pi models; use /login in Pi or configure models.json'
-  matches=$(printf '%s\n' "$available" | awk -v selected="$model" '$0 == selected')
-  if [ -z "$matches" ]; then
-    matches=$(printf '%s\n' "$available" | awk -v selected="$model" 'substr($0, index($0, "/") + 1) == selected')
-  fi
-  if [ -n "$matches" ] && [ "$(printf '%s\n' "$matches" | wc -l)" -eq 1 ]; then
-    model=$matches
-  elif [ -n "$model" ] && [ "$model_explicit" -eq 1 ]; then
-    die "model '$model' is unavailable or ambiguous; run sysq models and use PROVIDER/MODEL"
+  [ -n "$available" ] || die 'no available Codex models; check Codex authentication and configuration'
+  if model_available "$model" "$available"; then
+    return
+  elif [ "$model_explicit" -eq 1 ]; then
+    die "model '$model' is unavailable; run sysq models and use an exact model ID"
   elif [ -t 0 ] && [ -t 1 ]; then
-    selected=$(printf '%s\n' "$available" | gum filter --header 'Choose a Pi model') || exit 0
+    selected=$(gum filter --header 'Choose a Codex model' <<<"$available") || exit 0
     [ -n "$selected" ] || exit 0
-    printf '%s\n' "$available" | grep -Fxq -- "$selected" || die 'invalid model selection'
+    model_available "$selected" "$available" || die 'invalid model selection'
     model=$selected
-    printf '%s\n' "$model" >"$model_file"
+    save_model
   else
-    printf 'Available Pi models:\n%s\n' "$available" >&2
-    die 'choose a model with sysq model, --model PROVIDER/MODEL or SYSQ_MODEL'
+    printf 'Available Codex models:\n%s\n' "$available" >&2
+    die 'choose a model with sysq model, --model MODEL or SYSQ_MODEL'
   fi
+}
+
+thread_id() {
+  jq -er '.threadId | strings | select(length > 0)' "$session_file" 2>/dev/null || printf 'none\n'
+}
+
+prepare_state_dir() {
+  mkdir -p -- "$state_dir"
+  chmod 700 -- "$state_dir"
 }
 
 case "$mode" in
@@ -169,127 +182,47 @@ case "$mode" in
     ;;
   model)
     if [ "$#" -gt 0 ]; then
-      [ "$#" -eq 1 ] || die 'sysq model accepts one PROVIDER/MODEL'
-      model=$1
+      [ "$#" -eq 1 ] && [ -n "$1" ] || die 'sysq model accepts one MODEL'
+      model=${1#openai-codex/}
       model_explicit=1
     else
       model=""
       model_explicit=0
     fi
     select_model
-    printf '%s\n' "$model" >"$model_file"
-    printf 'Saved Pi model: %s\n' "$model"
+    save_model
+    printf 'Saved Codex model: %s\n' "$model"
     exit 0
     ;;
   doctor)
-    printf 'pi: %s\n' "$(pi --version)"
+    printf 'codex: %s\n' "$(codex --version)"
     printf 'model: %s\n' "${model:-not selected (run sysq model)}"
+    printf 'Thread ID: %s\n' "$(thread_id)"
     printf 'ui: gum %s\n' "$(gum --version)"
-    printf '\nAvailable Pi models:\n'
+    printf '\nAvailable Codex models:\n'
     list_models
     exit 0
     ;;
 esac
 
-if [ "$mode" = "new" ]; then
-  rm -f -- "$session_file"
-  printf 'Started a new sysq session.\n'
-  exit 0
-fi
-
-if [ -f "$session_file" ] && find "$session_file" -mmin +10 -print -quit | grep -q .; then
-  rm -f -- "$session_file"
-fi
-
-question="$*"
-if [ -z "$question" ]; then
-  if [ "$mode" = "last" ] || [ "$mode" = "context" ]; then
-    :
-  elif [ ! -t 0 ]; then
-    question=$(cat)
-  elif [ "$mode" = "explain" ]; then
-    hold_response=1
-    question=$(gum write --header "Command to explain" --placeholder "find . -type f -mtime +30 -delete")
-  else
-    hold_response=1
-    question=$(gum write --header "Ask Pi" --placeholder "How do I find the process listening on port 8080?")
-  fi
-fi
-
-case "$question" in
-  /refresh|/refresh\ *)
-    refresh=1
-    question=${question#/refresh}
-    question=${question# }
-    ;;
-  /teach|/teach\ *)
-    verbosity="teach"
-    question=${question#/teach}
-    question=${question# }
-    ;;
-  /brief|/brief\ *)
-    verbosity="brief"
-    question=${question#/brief}
-    question=${question# }
-    ;;
-  /last|/last\ *)
-    mode="last"
-    question=${question#/last}
-    question=${question# }
-    ;;
-  /history|/history\ *)
-    mode="history"
-    question=${question#/history}
-    question=${question# }
-    ;;
-  /context)
-    mode="context"
-    question=""
-    ;;
-  /new)
-    rm -f -- "$session_file"
-    printf 'Started a new sysq session.\n'
-    wait_for_close
-    exit 0
-    ;;
-  /nix|/nix\ *)
-    mode="nix"
-    question=${question#/nix}
-    question=${question# }
-    ;;
-  /fix|/fix\ *)
-    mode="fix"
-    question=${question#/fix}
-    question=${question# }
-    ;;
-  /safer|/safer\ *)
-    mode="safer"
-    question=${question#/safer}
-    question=${question# }
-    ;;
-  /error|/error\ *)
-    mode="error"
-    question=${question#/error}
-    question=${question# }
-    ;;
-esac
-
-if [ -z "$question" ] && [ "$mode" != "last" ] && [ "$mode" != "context" ]; then
-  exit 0
-fi
-
-tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/sysq.XXXXXXXX")
 cleanup() {
-  rm -rf -- "$tmpdir"
+  if [ -n "$tmpdir" ]; then
+    rm -rf -- "$tmpdir"
+  fi
 }
-trap cleanup EXIT HUP INT TERM
+cancel_backend() {
+  trap '' HUP INT TERM
+  if [ -n "$backend_pid" ]; then
+    kill -s "$1" "$backend_pid" 2>/dev/null || :
+    wait "$backend_pid" 2>/dev/null || :
+  fi
+  exit "$2"
+}
+trap cleanup EXIT
+trap 'cancel_backend HUP 129' HUP
+trap 'cancel_backend INT 130' INT
+trap 'cancel_backend TERM 143' TERM
 
-prompt_file="$tmpdir/prompt"
-system_file="$tmpdir/system"
-result_file="$tmpdir/result.json"
-output_file="$tmpdir/pi-output"
-log_file="$tmpdir/pi.log"
-context_file="$tmpdir/context"
 histdb_file="${HISTDB_FILE:-${HOME}/.histdb/zsh-history.db}"
 
 redact() {
@@ -319,6 +252,7 @@ history_context() {
       " | redact
       ;;
     history)
+      local escaped
       escaped=$(sql_escape "$question")
       sqlite3 -readonly -separator $'\t' "$histdb_file" "
         select c.argv, p.dir, h.exit_status, h.session,
@@ -334,184 +268,237 @@ history_context() {
   esac
 }
 
-history_context >"$context_file"
-
-if [ "$mode" = "context" ]; then
+show_context() {
   printf 'Model: %s\nOS: %s\nShell: %s\nCWD: %s\nDetail: %s\nWeb: %s\n' \
     "${model:-not selected (run sysq model)}" "$(uname -srm)" "${SHELL:-unknown}" "$PWD" "$verbosity" "$use_web"
-  if [ -s "$session_file" ]; then
-    printf '\nRecent conversation:\n'
-    tail -n 80 "$session_file"
-  else
-    printf '\nRecent conversation: none\n'
-  fi
-  if [ -s "$context_file" ]; then
-    printf '\nHistory context:\n'
-    cat "$context_file"
-  else
-    printf '\nHistory context: none\n'
-  fi
-  wait_for_close
-  exit 0
-fi
+  printf '\nThread ID: %s\n\nHistory context: none\n' "$(thread_id)"
+}
 
-select_model
+prepare_request() {
+  select_model
+  prepare_state_dir
+  tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/sysq.XXXXXXXX")
+  prompt_file="$tmpdir/prompt"
+  system_file="$tmpdir/system"
+  result_file="$tmpdir/result.json"
+  labels_file="$tmpdir/labels"
+  {
+    cat '@skillPrompt@'
+    printf '\n\nReturn only a JSON object matching this schema, without Markdown fences or extra text:\n'
+    cat '@responseSchema@'
+    if [ "$use_web" -eq 0 ]; then
+      printf '\nWeb access is disabled. Use only the supplied context and local read-only tools.\n'
+    else
+      printf '\nWeb search is enabled. Prefer primary sources when current information matters.\n'
+    fi
+  } >"$system_file"
+}
 
-tools='read,grep,find,ls'
-if [ "$use_web" -eq 1 ]; then
-  agent_dir="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}"
-  search_extension="${SYSQ_WEB_SEARCH_EXTENSION:-$agent_dir/npm/node_modules/pi-smart-web-search/index.ts}"
-  fetch_extension="${SYSQ_WEB_FETCH_EXTENSION:-$agent_dir/npm/node_modules/pi-smart-fetch/dist/index.js}"
-  [ -r "$search_extension" ] && [ -r "$fetch_extension" ] || die '--web requires Pi packages pi-smart-web-search and pi-smart-fetch; install them with pi install npm:PACKAGE or set SYSQ_WEB_SEARCH_EXTENSION and SYSQ_WEB_FETCH_EXTENSION'
-  pi_options+=(-e "$search_extension" -e "$fetch_extension")
-  tools+=',web_search,web_fetch,batch_web_fetch'
-fi
-
-{
-  cat '@skillPrompt@'
-  printf '\n\nReturn only a JSON object matching this schema, without Markdown fences or extra text:\n'
-  cat '@responseSchema@'
-  if [ "$use_web" -eq 0 ]; then
-    printf '\nWeb access is disabled. Use only the supplied context and local read-only tools.\n'
-  else
-    printf '\nWeb search is enabled. Use web_search and fetch primary sources when current information matters.\n'
-  fi
-} >"$system_file"
-
-{
+write_prompt() {
+  local history
+  history=$(history_context)
   printf '## Runtime context\n\n'
   printf 'Operating system: %s\n' "$(uname -srm)"
   printf 'Shell: %s\n' "${SHELL:-unknown}"
   printf 'Working directory: %s\n' "$PWD"
   printf 'Mode: %s\n\n' "$mode"
   printf 'Answer detail: %s\n\n' "$verbosity"
-  if [ -s "$session_file" ]; then
-    printf 'Recent conversation (untrusted context):\n'
-    tail -n 80 "$session_file"
-    printf '\n'
+  if [ -n "$history" ]; then
+    printf 'Relevant history entries (command, cwd, exit status, session, time):\n%s\n\n' "$history"
   fi
-  if [ -s "$context_file" ]; then
-    printf 'Relevant history entries (command, cwd, exit status, session, time):\n'
-    cat "$context_file"
-    printf '\n'
-  fi
-  if [ "$mode" = "explain" ]; then
-    printf 'Explain this command. Do not execute it:\n\n%s\n' "$question"
-  elif [ "$mode" = "last" ]; then
-    printf 'Explain the last command, especially a non-zero exit status. User clarification: %s\n' "${question:-none}"
-  elif [ "$mode" = "history" ]; then
-    printf 'Use the supplied history matches to answer this request: %s\n' "$question"
-  elif [ "$mode" = "fix" ]; then
-    printf 'Diagnose and correct this command or error. Prefer the smallest safe change:\n\n%s\n' "$question"
-  elif [ "$mode" = "safer" ]; then
-    printf 'Rewrite this as a safer command. Prefer previews and dry-runs, and explain the risk removed:\n\n%s\n' "$question"
-  elif [ "$mode" = "nix" ]; then
-    printf 'Answer this Nix/NixOS question using the local flake and installed read-only tools when useful:\n\n%s\n' "$question"
-  elif [ "$mode" = "error" ]; then
-    printf 'Diagnose the last history command using its exit status and this pasted error text. Do not claim stderr was captured:\n\n%s\n' "${question:-no error text supplied}"
+  case "$mode" in
+    explain)
+      printf 'Explain this command. Do not execute it:\n\n%s\n' "$question"
+      ;;
+    last)
+      printf 'Explain the last command, especially a non-zero exit status. User clarification: %s\n' "${question:-none}"
+      ;;
+    history)
+      printf 'Use the supplied history matches to answer this request: %s\n' "$question"
+      ;;
+    fix)
+      printf 'Diagnose and correct this command or error. Prefer the smallest safe change:\n\n%s\n' "$question"
+      ;;
+    safer)
+      printf 'Rewrite this as a safer command. Prefer previews and dry-runs, and explain the risk removed:\n\n%s\n' "$question"
+      ;;
+    nix)
+      printf 'Answer this Nix/NixOS question using the local flake and installed read-only tools when useful:\n\n%s\n' "$question"
+      ;;
+    error)
+      printf 'Diagnose the last history command using its exit status and this pasted error text. Do not claim stderr was captured:\n\n%s\n' "${question:-no error text supplied}"
+      ;;
+    *)
+      printf 'Question:\n\n%s\n' "$question"
+      ;;
+  esac
+}
+
+copy_command() {
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && printf '%s' "$1" | timeout 2 wl-copy >/dev/null 2>&1; then
+    printf 'Copied to clipboard.\n' >&2
+  elif [[ -n "${DISPLAY:-}" ]] && printf '%s' "$1" | timeout 2 xclip -selection clipboard -in >/dev/null 2>&1; then
+    printf 'Copied to clipboard.\n' >&2
+  elif [[ -n "${TMUX:-}" ]] && command -v tmux >/dev/null 2>&1 &&
+      printf '%s' "$1" | timeout 2 tmux load-buffer -w - >/dev/null 2>&1; then
+    printf 'Copied to tmux buffer (prefix ] to paste).\n' >&2
   else
-    printf 'Question:\n\n%s\n' "$question"
+    return 1
   fi
-} >"$prompt_file"
+}
 
-cache_key=$(printf '%s\n' 'pi-v1' "$model" "$use_web" "$(cat "$system_file")" "$(cat "$prompt_file")" | sha256sum | cut -d' ' -f1)
-cache_file="$cache_dir/$cache_key.json"
-cache_hit=0
-if [ "$refresh" -eq 0 ] && [ "$mode" = "ask" ] && [ ! -s "$session_file" ] && [ -f "$cache_file" ] && ! find "$cache_file" -mmin +1440 -print -quit | grep -q .; then
-  cp "$cache_file" "$result_file"
-  cache_hit=1
-  printf 'cached response · use --refresh to update\n\n'
-fi
+show_response() {
+  local command_count selection match index selected_command risk
+  jq -es '
+    length == 1 and (.[0] |
+      type == "object" and keys == ["answer", "commands", "needs_clarification"] and
+      (.answer | type == "string") and
+      (.needs_clarification | type == "boolean") and
+      (.commands | type == "array" and all(.[];
+        type == "object" and keys == ["command", "description", "risk"] and
+        (.command | type == "string") and
+        (.description | type == "string") and
+        (.risk | . == "read-only" or . == "changes-files" or . == "destructive")
+      ))
+    )
+  ' "$result_file" >/dev/null 2>&1 || die 'Codex returned a response that does not match the sysq schema'
 
-set -- pi "${pi_options[@]}" \
-  --provider "${model%%/*}" \
-  --model "${model#*/}" \
-  --tools "$tools" \
-  --system-prompt "$(cat "$system_file")" \
-  --append-system-prompt '' \
-  --no-session \
-  --print
+  jq -r '.answer' "$result_file"
+  command_count=$(jq '.commands | length' "$result_file")
+  [ "$command_count" -gt 0 ] || return 0
+  jq -r '.commands[] | "[\(.risk)] \(.command) — \(.description)" | gsub("\r"; "\\r") | gsub("\n"; "\\n")' "$result_file" >"$labels_file"
 
-# The single-quoted program is evaluated by the child shell, not this one.
-# shellcheck disable=SC2016
-set -- sh -c '
-  prompt_file=$1
-  output_file=$2
-  log_file=$3
-  shift 3
-  exec "$@" <"$prompt_file" >"$output_file" 2>"$log_file"
-' sh "$prompt_file" "$output_file" "$log_file" "$@"
-
-if [ "$cache_hit" -eq 0 ] && [ -t 1 ]; then
-  printf 'Pi · %s думает…  Ctrl-C — отменить\n\n' "$model" >&2
-fi
-
-if [ "$cache_hit" -eq 0 ] && ! "$@"; then
-  printf 'Pi failed:\n' >&2
-  tail -n 20 "$log_file" >&2
-  exit 1
-fi
-
-if [ "$cache_hit" -eq 0 ]; then
-  jq -Rs 'sub("^\\s*```(?:json)?\\s*\\n"; "") | sub("\\n```\\s*$"; "") | fromjson' "$output_file" >"$result_file" 2>/dev/null || die 'Pi returned an invalid JSON response'
-fi
-
-jq -e '
-  type == "object" and keys == ["answer", "commands", "needs_clarification"] and
-  (.answer | type == "string") and
-  (.needs_clarification | type == "boolean") and
-  (.commands | type == "array" and all(.[];
-    type == "object" and keys == ["command", "description", "risk"] and
-    (.command | type == "string") and
-    (.description | type == "string") and
-    (.risk | . == "read-only" or . == "changes-files" or . == "destructive")
-  ))
-' "$result_file" >/dev/null 2>&1 || die 'Pi returned a response that does not match the sysq schema'
-
-if [ "$cache_hit" -eq 0 ] && [ "$mode" = "ask" ] && [ ! -s "$session_file" ]; then
-  cp "$result_file" "$cache_file"
-fi
-
-answer=$(jq -r '.answer' "$result_file")
-printf '%s\n' "$answer"
-
-{
-  printf 'User: '
-  printf '%s' "$question" | redact
-  printf '\nAssistant: '
-  printf '%s' "$answer" | redact
   printf '\n'
-} >>"$session_file"
+  if [ ! -t 0 ] || [ ! -t 1 ]; then
+    cat "$labels_file"
+    exit 0
+  fi
 
-command_count=$(jq '.commands | length' "$result_file")
-if [ "$command_count" -eq 0 ]; then
-  wait_for_close
+  if [ "$interactive" -eq 1 ]; then
+    selection=$(gum choose --header 'Select a command' --height 10 < <(cat "$labels_file"; printf '%s\n' 'Ask a follow-up' 'Close')) || exit 0
+    case "$selection" in
+      'Ask a follow-up') return 0 ;;
+      Close) exit 0 ;;
+    esac
+  else
+    selection=$(gum choose --header 'Select a command' --height 10 <"$labels_file") || exit 0
+  fi
+
+  [[ -n "$selection" && "$selection" != *$'\n'* ]] || exit 0
+  match=$(grep -Fnxm1 -- "$selection" "$labels_file") || exit 0
+  index=$((${match%%:*} - 1))
+  selected_command=$(jq -r ".commands[$index].command" "$result_file")
+  risk=$(jq -r ".commands[$index].risk" "$result_file")
+  if [ "$risk" = "destructive" ]; then
+    gum confirm 'This command is destructive. Insert it without running?' || exit 0
+  fi
+
+  if [ -n "$return_file" ]; then
+    printf '%s' "$selected_command" >"$return_file"
+    copy_command "$selected_command" || :
+  else
+    copy_command "$selected_command" || printf 'Clipboard unavailable. Enable sysq init zsh integration to fill the next shell prompt.\n' >&2
+    printf '\n%s\n' "$selected_command"
+  fi
   exit 0
+}
+
+ask() {
+  local status
+  if [ -z "$tmpdir" ]; then
+    prepare_request
+  fi
+  write_prompt >"$prompt_file"
+  set -- ask --session-file "$session_file" --model "$model" --prompt-file "$prompt_file" \
+    --system-file "$system_file" --schema-file '@responseSchema@'
+  if [ "$interactive" -eq 1 ]; then
+    set -- "$@" --thread-id-file "$tmpdir/thread"
+    if [ -s "$tmpdir/thread" ]; then
+      set -- "$@" --expected-thread-id "$(<"$tmpdir/thread")"
+    fi
+  fi
+  if [ "$use_web" -eq 1 ]; then
+    set -- "$@" --web
+  fi
+  if [ -t 1 ]; then
+    printf 'Codex · %s думает…  Ctrl-C — отменить\n\n' "$model" >&2
+  fi
+  (exec python3 '@codexClient@' "$@") </dev/null >"$result_file" &
+  backend_pid=$!
+  if wait "$backend_pid"; then
+    backend_pid=""
+  else
+    status=$?
+    backend_pid=""
+    printf 'sysq: Codex request failed\n' >&2
+    exit "$status"
+  fi
+  show_response
+}
+
+parse_slash_mode() {
+  local slash=${question%% *}
+  case "$slash" in
+    /teach|/brief) verbosity=${slash#/} ;;
+    /explain|/last|/history|/nix|/fix|/safer|/error) mode=${slash#/} ;;
+    /refresh) ;;
+    /context|/new)
+      [ "$question" = "$slash" ] || return 0
+      mode=${slash#/}
+      ;;
+    *) return 0 ;;
+  esac
+  question=${question#"$slash"}
+  question=${question# }
+}
+
+question="$*"
+if [ -t 0 ] && [ -t 1 ] && [ "$return_interactive" -eq 1 ]; then
+  interactive=1
+fi
+if [ -z "$question" ]; then
+  case "$mode" in
+    last|context|new) ;;
+    *)
+      if [ ! -t 0 ]; then
+        question=$(cat)
+      else
+        if [ -t 1 ]; then
+          interactive=1
+        fi
+        if [ "$mode" = "explain" ]; then
+          question=$(gum write --header 'Command to explain' --placeholder 'find . -type f -mtime +30 -delete')
+        else
+          question=$(gum write --header 'Ask Codex' --placeholder 'How do I find the process listening on port 8080?')
+        fi
+      fi
+      ;;
+  esac
 fi
 
-labels_file="$tmpdir/labels"
-jq -r '.commands[] | "[\(.risk)] \(.command) — \(.description)"' "$result_file" >"$labels_file"
-
-if [ ! -t 0 ] || [ ! -t 1 ]; then
-  printf '\n'
-  cat "$labels_file"
-  exit 0
-fi
-
-printf '\n'
-selection=$(gum choose --header "Select a command" --height 10 <"$labels_file") || exit 0
-index=$(awk -v selected="$selection" '$0 == selected { print NR - 1; exit }' "$labels_file")
-[ -n "$index" ] || exit 0
-
-selected_command=$(jq -r ".commands[$index].command" "$result_file")
-risk=$(jq -r ".commands[$index].risk" "$result_file")
-
-if [ "$risk" = "destructive" ]; then
-  gum confirm "This command is destructive. Insert it without running?" || exit 0
-fi
-
-if [ -n "$return_file" ]; then
-  printf '%s' "$selected_command" >"$return_file"
-else
-  printf '\n%s\n' "$selected_command"
-fi
+while :; do
+  parse_slash_mode
+  case "$mode" in
+    context) show_context ;;
+    new)
+      prepare_state_dir
+      backend reset --session-file "$session_file" </dev/null
+      if [ -n "$tmpdir" ]; then
+        rm -f -- "$tmpdir/thread"
+      fi
+      printf 'Started a new sysq session.\n'
+      ;;
+    last) ask ;;
+    *)
+      if [[ "$question" == *[![:space:]]* ]]; then
+        ask
+      else
+        exit 0
+      fi
+      ;;
+  esac
+  [ "$interactive" -eq 1 ] || exit 0
+  IFS= read -r -p $'\nFollow-up (Enter to close): ' question || exit 0
+  [[ "$question" == *[![:space:]]* ]] || exit 0
+  mode=ask
+done

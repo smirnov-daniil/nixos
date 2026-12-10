@@ -55,10 +55,12 @@
           #compdef sysq
           local context state state_descr line
           local -A opt_args
+          local -a models
+          models=("''${(@f)$(cat "''${XDG_CACHE_HOME:-$HOME/.cache}/sysq/models" 2>/dev/null)}")
           _arguments -C \
-            '--model[Use an available Pi model]:model:($(sysq models 2>/dev/null))' \
-            '--web[Enable web search]' \
-            '--refresh[Refresh context]' \
+            '--model[Use an available Codex model]:model:($models)' \
+            '--web[Enable web search for this conversation]' \
+            '--refresh[Compatibility flag; keep the conversation]' \
             '(--teach)--brief[Use brief answers]' \
             '(--brief)--teach[Explain in detail]' \
             '--return-file[Write result to a file]:file:_files' \
@@ -69,7 +71,7 @@
             case $line[1] in
               explain) _normal ;;
               init) _values 'shell' zsh ;;
-              model) compadd -- ''${(f)"$(sysq models 2>/dev/null)"} ;;
+              model) compadd -- "''${models[@]}" ;;
               *) _files ;;
             esac
           fi
