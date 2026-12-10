@@ -150,12 +150,13 @@ supports app-server and no longer lists the old `mcp-server` command.
 
 ### Terminal workspace
 
-Ghostty offers a chooser for existing tmux sessions and a `Shell (without tmux)`
-option. Select a session to attach, or choose the shell option to stay outside
-tmux. `Esc` or `Ctrl+C` also opens a plain shell. With no sessions, the shell opens
-directly; Ghostty does not create a `main` session. Temporary review/Jujutsu popup
-sessions are excluded from the chooser.
+Ghostty opens the normal login shell without a tmux chooser or automatic attach.
+`packages.environment` no longer adds tmux or the `mux`, `mux-repo`, and
+`mux-exec` helpers. Their configuration and package outputs remain in
+`packages/tmux/` for optional use. Ghostty's existing keybindings are unchanged;
+its built-in tab/split shortcuts remain disabled.
 
+The retained tmux workflow below is opt-in, not the default terminal startup.
 Projects use separate sessions (spaces), windows are tabs, and splits are panes.
 `mux PATH` creates or attaches a project session with a single shell tab. New
 sessions start an interactive shell whose native hook activates the nearest
@@ -194,10 +195,11 @@ directory without running it. History remains local in `~/.histdb/zsh-history.db
 devenv --profile claude shell flake-build environment
 ```
 
-After installing the built environment and starting a fresh shell:
+To use the retained tmux workflow explicitly, build its launcher separately:
 
 ```bash
-mux ~/fft/baloo
+devenv shell flake-build tmux-project
+./.devenv/builds/tmux-project/bin/mux ~/fft/baloo
 ```
 
 All tmux keyboard shortcuts start with `Ctrl+Space`, then release it and press the next key:
@@ -217,29 +219,63 @@ All tmux keyboard shortcuts start with `Ctrl+Space`, then release it and press t
 | `!` | Move the running review/jjui popup into a tab; otherwise break the pane into a tab |
 | `Space` | sysq shell assistant |
 
-`sysq` uses Pi and its authenticated/configured models. The first interactive
-request opens a model picker and saves the choice in `~/.cache/sysq/model`
-(or under `XDG_CACHE_HOME`). Use `sysq models` to list available models and
-`sysq model` to change the saved choice. `sysq model PROVIDER/MODEL` also saves
-an explicit choice. For one request, use `sysq --model PROVIDER/MODEL QUESTION`
-or `SYSQ_MODEL=PROVIDER/MODEL sysq QUESTION`; the flag overrides the environment,
-which overrides the saved choice. Non-interactive requests without a model fail
-with the available choices instead of silently selecting one.
+`sysq` uses the shared Codex app-server daemon and Codex authentication. Install
+and log in to `codex` separately; the CLI must support `app-server daemon start`
+and `app-server proxy` (tested with 0.174.0). Sysq starts the daemon when needed
+and disconnects only its proxy on exit, leaving the shared daemon running.
+The first interactive request opens a model picker and saves the choice in
+`~/.cache/sysq/model` (or under `XDG_CACHE_HOME`). Use `sysq models` to list
+Codex model IDs and `sysq model` or `sysq model MODEL` to save a choice.
+`sysq --model MODEL QUESTION` overrides `SYSQ_MODEL`, which overrides the saved
+choice. Old `openai-codex/MODEL` selections are accepted; other Pi provider IDs
+must be replaced with a Codex model. Non-interactive requests without a model
+fail with the available choices instead of silently selecting one. Zsh model
+completion uses the last fetched catalog, so Tab never starts or waits for Codex.
 
-Requests entered at sysq's prompt and the `?`/`Alt+?` shell widgets keep answers
-without suggested commands visible until Enter is pressed. When commands are
-suggested, the selector stays open until selection or cancellation; the widgets
-insert selected commands into the shell buffer without executing them. Explicit
-one-shot requests such as `sysq QUESTION` and piped input still print their answer
-and exit.
+Every request continues the saved Codex thread, including explicit one-shot
+requests. The private pointer is stored in
+`${XDG_STATE_HOME:-$HOME/.local/state}/sysq/session.json`; it has no expiry.
+Codex stores the conversation itself. `sysq context` shows the thread ID and
+`sysq new` resets the pointer without deleting the old Codex conversation.
+Old Pi transcript/cache files are not imported. Responses are never cached;
+`--refresh` remains accepted but does not reset the conversation. Concurrent
+requests sharing a session fail rather than interleave turns. If another terminal
+resets the session while a prompt is open, its next follow-up fails instead of
+silently switching threads; reopen sysq or explicitly use `/new`.
 
-Sysq gives Pi only `read`, `grep`, `find`, and `ls`, disables automatic personal
-extensions/context, and does not persist Pi sessions. This tool allowlist is not
-an OS sandbox. `--web` additionally loads `pi-smart-web-search` and
-`pi-smart-fetch` from Pi's agent-local npm directory; install each with
-`pi install npm:pi-smart-web-search` and `pi install npm:pi-smart-fetch`.
-`SYSQ_WEB_SEARCH_EXTENSION` and `SYSQ_WEB_FETCH_EXTENSION` can override their
-entrypoint paths. `sysq doctor` reports Pi, the selected model, and the catalog.
+At sysq's interactive prompt and in the `?`/`Alt+?` shell widgets, answers are
+followed by `Follow-up (Enter to close):`, or a command selector with
+`Ask a follow-up` and `Close`. Follow-ups stay in the same conversation.
+The widgets insert selected commands into the shell buffer without executing
+them. The Zsh integration also wraps ordinary `sysq`: after selecting a command,
+it fills the next shell prompt without pressing Enter, including for multiline
+commands. Explicit `sysq QUESTION` stays one-shot; piped requests only print the
+answer and suggestions. Selections are also copied through Wayland, X11, or a
+tmux buffer when available. Without Zsh integration, the executable copies and
+prints the selection but cannot modify its parent shell's input line.
+
+The packaged Zsh loads the integration automatically. To try the rebuilt sysq
+in an existing Zsh without activating the system, run from this repository:
+
+```zsh
+eval "$(.devenv/builds/sysq/bin/sysq init zsh)"
+```
+
+This binds the integration to that exact executable, even when an older sysq is
+still on `PATH`.
+
+Sysq requests a read-only, network-disabled command sandbox, never grants
+approval requests, and disables configured MCP servers, plugins, hooks,
+subagents, and project instructions for its threads. This is not a general
+isolation guarantee for the user's shared daemon or a tool-name allowlist:
+Codex can perform local read-only inspection. `--web` enables Codex's built-in
+web search, not arbitrary command network access. Keep the same `--web` setting
+throughout a conversation; run `sysq new` before changing it because a loaded
+Codex thread retains its initial configuration. No Pi web extensions are needed.
+`sysq doctor` reports Codex, the selected model, the session, and the catalog.
+`SYSQ_CODEX_SOCKET` can select an already-running app-server Unix socket instead
+of auto-starting the default daemon; use `sysq new` when changing the socket or
+`CODEX_HOME`.
 
 Numbered space and agent navigation also requires `Ctrl+Space` first:
 
@@ -330,6 +366,18 @@ hooks; if Codex requests hook trust, review them in `/hooks`. Without hooks,
 ccmux can still discover agent panes, with less precise session matching.
 `ccmux notify` tests notification delivery. To adjust an existing configuration:
 `ccmux config set notifications.enabled true` and `ccmux config set groupBy session`.
+
+### Rex
+
+The shell environment includes the pinned official `rex` server/CLI and the
+unofficial `rex-tui` terminal client. From Ghostty's plain shell, explicitly run
+`rex server start`, then `rex-tui create work`; later use `rex-tui attach work`.
+The existing ccmux/review integrations remain tmux-specific; they are not adapted
+to Rex.
+No server is enabled on any host, no network listener is exposed, and no agent
+settings are rewritten by installing the packages. Boot startup is opt-in.
+See [Rex setup and limitations](packages/rex/README.md) for personal-server usage,
+the separate `nixosModules.rex` system-service module, persistence, and updates.
 
 ### Review with agents
 

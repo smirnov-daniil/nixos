@@ -71,14 +71,12 @@
       self'.packages.nix-check-bin
       self'.packages.oh-my-posh
       self'.packages.pi
+      self'.packages.rex
+      self'.packages.rex-tui
       self'.packages.skillopt-sleep
       self'.packages.shell-completions
       self'.packages.tuicr
       self'.packages.tuicr-agent-review
-      self'.packages.tmux
-      self'.packages.tmux-project
-      self'.packages.tmux-repo
-      self'.packages.tmux-exec
     ];
     combinedCompletions = pkgs.buildEnv {
       name = "env-completions";
