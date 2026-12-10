@@ -1,17 +1,15 @@
 {...}: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: let
+  perSystem = {pkgs, ...}: let
+    python = pkgs.python3.withPackages (p: [p.websocket-client]);
     responseSchema = pkgs.writeText "sysq-response-schema.json" (builtins.readFile ./response-schema.json);
     skillPrompt = pkgs.writeText "sysq-shell-guide.md" (builtins.readFile ./skill/SKILL.md);
     zshIntegration = pkgs.writeText "sysq.zsh" (builtins.readFile ./sysq.zsh);
+    codexClient = pkgs.writeText "sysq-codex-client.py" (builtins.readFile ./codex_client.py);
 
     sysq = pkgs.writeShellApplication {
       name = "sysq";
       runtimeInputs = with pkgs; [
-        self'.packages.pi
+        python
         coreutils
         findutils
         gawk
@@ -20,11 +18,13 @@
         jq
         gnused
         sqlite
+        wl-clipboard
+        xclip
       ];
       text =
         builtins.replaceStrings
-        ["@responseSchema@" "@skillPrompt@" "@zshIntegration@"]
-        ["${responseSchema}" "${skillPrompt}" "${zshIntegration}"]
+        ["@responseSchema@" "@skillPrompt@" "@zshIntegration@" "@codexClient@"]
+        ["${responseSchema}" "${skillPrompt}" "${zshIntegration}" "${codexClient}"]
         (builtins.readFile ./sysq.sh);
     };
   in {
@@ -34,9 +34,6 @@
       postBuild = ''
         mkdir -p "$out/share/zsh/site-functions"
         cp ${./sysq.zsh} "$out/share/zsh/site-functions/sysq.zsh"
-
-        mkdir -p "$out/share/pi/skills/shell-guide"
-        cp ${./skill/SKILL.md} "$out/share/pi/skills/shell-guide/SKILL.md"
       '';
     };
 
@@ -47,12 +44,14 @@
 
     checks.sysq =
       pkgs.runCommand "sysq-tests" {
-        nativeBuildInputs = with pkgs; [python3 bash coreutils findutils gawk gnugrep gnused gum jq shellcheck];
+        nativeBuildInputs = with pkgs; [python bash coreutils findutils gawk gnugrep gnused gum jq shellcheck sqlite zsh];
+        SYSQ_TEST_EXECUTABLE = "${sysq}/bin/sysq";
       } ''
         cp -r ${./.} sysq
         cd sysq
         python3 -B -m unittest discover -v
         shellcheck -s bash sysq.sh
+        zsh -n sysq.zsh
         touch "$out"
       '';
   };

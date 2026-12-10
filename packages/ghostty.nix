@@ -4,11 +4,7 @@
   lib,
   ...
 }: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: {
+  perSystem = {pkgs, ...}: {
     packages.ghostty = let
       nixglhost = inputs.nix-gl-host.packages.${pkgs.stdenv.hostPlatform.system}.default;
       ghosttyWrapped =
@@ -18,7 +14,6 @@
             gtk-titlebar = false;
             mouse-hide-while-typing = true;
             window-show-tab-bar = "never";
-            command = "${self'.packages.tmux-start}/bin/mux-start";
             # window-decoration = false;
             #
             quick-terminal-position = "center";

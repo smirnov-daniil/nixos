@@ -1,20 +1,44 @@
+_sysq_command() {
+  command "${_sysq_executable:-sysq}" "$@"
+}
+
+sysq() {
+  emulate -L zsh
+  if [[ ! -o interactive || ! -t 0 || ! -t 1 || -n "${SYSQ_COMMAND_FILE:-}" ]]; then
+    _sysq_command "$@"
+    return $?
+  fi
+
+  local result_file exit_code=0
+  result_file=$(mktemp "${TMPDIR:-/tmp}/sysq-result.XXXXXXXX") || return 1
+  {
+    SYSQ_COMMAND_FILE=$result_file _sysq_command "$@" || exit_code=$?
+    if (( exit_code == 0 )) && [[ -s "$result_file" ]]; then
+      print -z -- "$(<"$result_file")"
+    fi
+  } always {
+    command rm -f -- "$result_file"
+  }
+  return $exit_code
+}
+
 _sysq_run() {
   local explain=${1:-0}
   local result_file
   result_file=$(mktemp "${TMPDIR:-/tmp}/sysq-result.XXXXXXXX") || return 1
 
   if [[ -n "${TMUX:-}" ]] && (( $+commands[tmux] )); then
-    local popup_command
+    local popup_command executable=${_sysq_executable:-sysq}
     if (( explain )); then
-      popup_command="sysq explain --return-file ${(q)result_file} -- ${(q)BUFFER}"
+      popup_command="${(q)executable} explain --return-file ${(q)result_file} -- ${(q)BUFFER}"
     else
-      popup_command="sysq --return-file ${(q)result_file}"
+      popup_command="${(q)executable} --return-file ${(q)result_file}"
     fi
     tmux display-popup -E -w '80%' -h '65%' "$popup_command"
   elif (( explain )); then
-    sysq explain --return-file "$result_file" -- "$BUFFER" </dev/tty >/dev/tty
+    _sysq_command explain --return-file "$result_file" -- "$BUFFER" </dev/tty >/dev/tty
   else
-    sysq --return-file "$result_file" </dev/tty >/dev/tty
+    _sysq_command --return-file "$result_file" </dev/tty >/dev/tty
   fi
   local exit_code=$?
 

@@ -39,6 +39,7 @@
       net = self.nixosModules.net;
       nix = self.nixosModules.nix;
       pipewire = self.nixosModules.pipewire;
+      rex = self.nixosModules.rex;
       vm = self.nixosModules.vm;
       wsl = self.nixosModules.wsl;
       zen-browser = self.nixosModules.zen-browser;
@@ -81,6 +82,10 @@
       };
     };
     enabledLeaves = {
+      rex = {
+        imports = [self.nixosModules.rex];
+        services.rex.enable = true;
+      };
       sanctum-bazarr = enableSanctum "bazarr" self.nixosModules.sanctum-bazarr;
       sanctum-croc = enableSecretSanctum "croc" self.nixosModules.sanctum-croc;
       sanctum-homepage = enableSanctum "homepage" self.nixosModules.sanctum-homepage;
