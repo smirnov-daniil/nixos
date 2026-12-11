@@ -36,6 +36,7 @@
       pkgs.imv
       pkgs.jq
       pkgs.killall
+      pkgs.mcat
       pkgs.microfetch
       pkgs.openspec
       pkgs.openssl
