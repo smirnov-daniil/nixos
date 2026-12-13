@@ -16,6 +16,7 @@
       self.nixosModules.desktop
       self.nixosModules.display-mirror
       self.nixosModules.apps
+      self.nixosModules.solaar
       self.nixosModules.browsec
       self.nixosModules.wireguard
       self.nixosModules.deploy-rs-initiator
@@ -27,6 +28,24 @@
       niri.renderDrmDevice = "/dev/dri/by-path/pci-0000:00:02.0-render";
     };
     features.apps.enable = true;
+    features.solaar = {
+      enable = true;
+      # Logi Options+ has no Linux build, so it cannot send the mouse back to
+      # Windows when the keyboard's Easy-Switch key is pressed here. The MX Keys
+      # Mini (C2A1F3DE) reports CHANGE_HOST before it leaves, with data[0] set
+      # to the host being LEFT (1 = gru), not the target, so with two hosts
+      # the target is implied: send the MX Master 4 (64E42C7A) to host 0
+      # (VILGAX, Windows). Needs rework if a third host is paired.
+      rules = ''
+        %YAML 1.3
+        ---
+        - Device: C2A1F3DE
+        - Feature: CHANGE_HOST
+        - TestBytes: [0, 1, 1, 1]
+        - Set: [64E42C7A, change-host, 0]
+        ...
+      '';
+    };
     features.display-mirror.enable = true;
     features.deploy-rs.initiator.enable = true;
     sops = {
