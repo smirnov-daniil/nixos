@@ -47,6 +47,7 @@
           nix
           pipewire
           rex
+          solaar
           vm
           wsl
           zen-browser
