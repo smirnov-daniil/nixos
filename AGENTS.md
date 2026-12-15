@@ -34,6 +34,7 @@ Use the pinned devenv environment. Report what actually ran and any missing priv
 
 - `devenv --profile ci test`: formatting, workflow tests, ShellCheck and actionlint without private inputs. Shell command tests mock Nix; source fixtures run real Nix evaluations.
 - `devenv test`: formatting, workflow tests and whole-flake evaluation without check builds. Requires the locked private input.
+- `devenv shell flake-test --list`: list checks for this system. `devenv shell flake-test NAME` builds one check and its dependencies. Check the cost first: `tai-lung-toplevel` and `tai-lung-invariants` build the host.
 - `devenv shell flake-build PACKAGE`: build one package. Run `devenv --profile full test` (all check builds) or a host build only when needed or requested.
 - `devenv tasks run flake:format`: rewrites Nix files. Inspect the diff first and preserve unrelated edits.
 

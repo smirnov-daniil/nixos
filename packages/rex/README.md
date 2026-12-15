@@ -91,9 +91,10 @@ server. A test-only `getent` fixture supplies a valid login shell instead of the
 Nix build account's `/noshell`; real account files are never changed. NixOS checks
 evaluate the module both disabled and enabled.
 
-`devenv test` evaluates these flake checks but does not execute them. To build
-and run all checks, including the Rex integration test, use
-`devenv --profile full test` (this also builds unrelated checks and can be costly).
+`devenv test` evaluates these flake checks but does not execute them. Use
+`devenv shell flake-test rex-session` for the Unix-socket integration test or
+`devenv shell flake-test --list | rg '^rex-'` to find the other Rex checks.
+`devenv --profile full test` also builds unrelated checks and can be costly.
 
 To update Rex, change the versioned URL in `flake.nix`, then run
 `devenv shell nix flake update rex`. To update rex-tui, change its version and

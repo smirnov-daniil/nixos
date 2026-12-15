@@ -29,6 +29,7 @@ exec ~/.nix-profile/bin/zsh
 To build and check a candidate before updating the profile:
 
 ```sh
+devenv shell flake-test pi-runtime
 devenv shell flake-build pi
 ./.devenv/builds/pi/bin/pi --version
 ```
