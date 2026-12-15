@@ -2,6 +2,7 @@ import ../_service.nix "qbittorrent" ({
   cfg,
   lib,
   name,
+  sanctum,
   ...
 }: {
   options.port = lib.mkOption {
@@ -19,7 +20,7 @@ import ../_service.nix "qbittorrent" ({
     };
   };
 
-  config = {
+  config = lib.mkIf (!(sanctum.media.enable or false)) {
     users.groups.media = {};
     services.qbittorrent = {
       enable = true;

@@ -1,4 +1,9 @@
-import ../_service.nix "prowlarr" ({name, ...}: {
+import ../_service.nix "prowlarr" ({
+  lib,
+  name,
+  sanctum,
+  ...
+}: {
   registry = {
     port = 9696;
     description = "Indexer manager";
@@ -9,7 +14,7 @@ import ../_service.nix "prowlarr" ({name, ...}: {
     };
   };
 
-  config.services.prowlarr = {
+  config.services.prowlarr = lib.mkIf (!(sanctum.media.enable or false)) {
     enable = true;
     dataDir = "/srv/${name}";
     openFirewall = false;

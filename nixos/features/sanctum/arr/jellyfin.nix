@@ -2,8 +2,18 @@ import ../_service.nix "jellyfin" ({
   cfg,
   lib,
   name,
+  pkgs,
+  sanctum,
   ...
-}: {
+}: let
+  useNixflix = sanctum.media.enable or false;
+  index = "${pkgs.jellyfin-web}/share/jellyfin-web/index.html";
+  inject = ''s#</head>#<script src=\"configurationpage?name=skip-intro-button.js\"></script></head>#'';
+  patchedIndex = pkgs.runCommand "jellyfin-index.html" {} ''
+    sed "${inject}" ${index} > $out
+    grep -q 'skip-intro-button.js' $out
+  '';
+in {
   options.port = lib.mkOption {
     type = lib.types.port;
     default = 8096;
@@ -23,7 +33,8 @@ import ../_service.nix "jellyfin" ({
   config = {
     users.groups.media = {};
 
-    nixpkgs.overlays = [
+    systemd.services.jellyfin.serviceConfig.BindReadOnlyPaths = lib.mkIf useNixflix ["${patchedIndex}:${index}"];
+    nixpkgs.overlays = lib.mkIf (!useNixflix) [
       (_final: prev: {
         jellyfin-web = prev.jellyfin-web.overrideAttrs (
           _finalAttrs: _previousAttrs: {
@@ -31,7 +42,7 @@ import ../_service.nix "jellyfin" ({
               runHook preInstall
 
               # this is the important line
-              sed -i "s#</head>#<script src=\"configurationpage?name=skip-intro-button.js\"></script></head>#" dist/index.html
+              sed -i "${inject}" dist/index.html
 
               mkdir -p $out/share
               cp -a dist $out/share/jellyfin-web
@@ -43,7 +54,7 @@ import ../_service.nix "jellyfin" ({
       })
     ];
 
-    services.jellyfin = {
+    services.jellyfin = lib.mkIf (!useNixflix) {
       enable = true;
       openFirewall = false;
       user = name;

@@ -1,4 +1,9 @@
-import ../_service.nix "sonarr" ({name, ...}: {
+import ../_service.nix "sonarr" ({
+  lib,
+  name,
+  sanctum,
+  ...
+}: {
   registry = {
     port = 8989;
     description = "TV show manager";
@@ -9,7 +14,7 @@ import ../_service.nix "sonarr" ({name, ...}: {
     };
   };
 
-  config = {
+  config = lib.mkIf (!(sanctum.media.enable or false)) {
     users.groups.media = {};
     services.sonarr = {
       enable = true;

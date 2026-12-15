@@ -54,6 +54,7 @@
           apps
           wireguard
           sanctum-core
+          sanctum-media
           ;
       };
     aggregates = {
@@ -93,6 +94,10 @@
         rex = {
           imports = [self.nixosModules.rex];
           services.rex.enable = true;
+        };
+        sanctum-media = {
+          imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
+          sanctum.media.mode = "adopt";
         };
         sanctum-skinem-credentials = {
           imports = [self.nixosModules.sanctum-skinem];

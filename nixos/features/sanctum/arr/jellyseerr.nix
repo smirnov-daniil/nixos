@@ -1,6 +1,7 @@
 import ../_service.nix "jellyseerr" ({
   cfg,
   lib,
+  sanctum,
   ...
 }: {
   options.port = lib.mkOption {
@@ -18,7 +19,7 @@ import ../_service.nix "jellyseerr" ({
     };
   };
 
-  config.services.seerr = {
+  config.services.seerr = lib.mkIf (!(sanctum.media.enable or false)) {
     enable = true;
     inherit (cfg) port;
   };
