@@ -175,6 +175,7 @@
 
       config = mkIf cfg.enable (mkMerge [
         {
+          sanctum.reservedDomains = [sanctum.domain] ++ optional ssh.enable ssh.domain;
           networking.firewall.allowedTCPPorts = [cfg.httpPort cfg.httpsPort];
 
           services.nginx = {

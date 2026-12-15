@@ -49,6 +49,7 @@
       wireguard = self.nixosModules.wireguard;
       sanctum-core = self.nixosModules.sanctum-core;
       sanctum-bazarr = self.nixosModules.sanctum-bazarr;
+      sanctum-cockpit = self.nixosModules.sanctum-cockpit;
       sanctum-croc = self.nixosModules.sanctum-croc;
       sanctum-homepage = self.nixosModules.sanctum-homepage;
       sanctum-jellyfin = self.nixosModules.sanctum-jellyfin;
@@ -61,6 +62,7 @@
       sanctum-radarr = self.nixosModules.sanctum-radarr;
       sanctum-sonarr = self.nixosModules.sanctum-sonarr;
       sanctum-skinem = self.nixosModules.sanctum-skinem;
+      sanctum-ttyd = self.nixosModules.sanctum-ttyd;
       sanctum-vaultwarden = self.nixosModules.sanctum-vaultwarden;
     };
     aggregates = {
@@ -88,6 +90,7 @@
         services.rex.enable = true;
       };
       sanctum-bazarr = enableSanctum "bazarr" self.nixosModules.sanctum-bazarr;
+      sanctum-cockpit = enableSanctum "cockpit" self.nixosModules.sanctum-cockpit;
       sanctum-croc = enableSecretSanctum "croc" self.nixosModules.sanctum-croc;
       sanctum-homepage = enableSanctum "homepage" self.nixosModules.sanctum-homepage;
       sanctum-jellyfin = enableSanctum "jellyfin" self.nixosModules.sanctum-jellyfin;
@@ -110,6 +113,9 @@
         sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
         sops.age.keyFile = "/tmp/test-age-key";
       };
+      sanctum-ttyd =
+        enableSecretSanctum "ttyd" self.nixosModules.sanctum-ttyd
+        // {users.users.server.isNormalUser = true;};
       sanctum-vaultwarden = enableSecretSanctum "vaultwarden" self.nixosModules.sanctum-vaultwarden;
       vm-admin = {
         imports = [self.nixosModules.vm];

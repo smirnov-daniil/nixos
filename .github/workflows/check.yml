@@ -88,7 +88,7 @@ jobs:
       - name: Explain pull request coverage
         if: github.event_name == 'pull_request'
         run: |
-          echo 'PR checks validate formatting, workflow tests and the Claude/CI profiles without secrets.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'PR checks validate formatting, workflow tests, the Claude/CI profiles and the Sanctum registry without secrets.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Whole-flake evaluation (private tributum input) runs after push or a trusted manual run.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload check diagnostics
