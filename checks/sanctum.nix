@@ -16,6 +16,9 @@
         self.nixosModules.sanctum-ttyd
         self.nixosModules.sanctum-cockpit
         self.nixosModules.sanctum-homepage
+        self.nixosModules.sanctum-sonarr
+        self.nixosModules.sanctum-radarr
+        self.nixosModules.sanctum-croc
         {
           boot.isContainer = true;
           system.stateVersion = "25.11";
@@ -31,6 +34,8 @@
             ttyd.enable = true;
             cockpit.enable = true;
             homepage.enable = true;
+            sonarr.enable = true;
+            croc.enable = true;
             services.ttyd.allowedNetworks = ["100.64.0.0/10" "192.0.2.0/24"];
           };
         }
@@ -43,7 +48,9 @@
     terminal = virtualHosts."terminal.example.org";
     console = virtualHosts."cockpit.example.org";
     web = cockpit.settings.WebService;
-    admin = lib.mergeAttrsList (lib.concatMap (group: group.Admin or []) config.services.homepage-dashboard.services);
+    dashboard = category: lib.mergeAttrsList (lib.concatMap (group: group.${category} or []) config.services.homepage-dashboard.services);
+    admin = dashboard "Admin";
+    media = dashboard "Media";
     invariants = assert import ./_sanctum-registry.nix lib;
     assert builtins.all (item: item.assertion) config.assertions;
     assert config.sanctum.reservedDomains == ["example.org" "remote.example.org"];
@@ -63,7 +70,14 @@
     assert terminal.extraConfig == "allow 100.64.0.0/10;\nallow 192.0.2.0/24;\ndeny all;\n";
     assert console.extraConfig == "";
     assert admin.Terminal.href == "https://terminal.example.org";
-    assert admin.Cockpit.href == "https://cockpit.example.org"; true;
+    assert admin.Cockpit.href == "https://cockpit.example.org";
+    assert !config.services.radarr.enable && !(config.sanctum.services ? radarr);
+    assert config.services.croc.enable && !(config.sanctum.services ? croc);
+    assert config.services.sonarr.enable && !config.services.sonarr.openFirewall;
+    assert virtualHosts."sonarr.example.org".locations."/".proxyPass == "http://127.0.0.1:8989";
+    assert media.sonarr.href == "https://sonarr.example.org";
+    assert media.sonarr.siteMonitor == media.sonarr.href;
+    assert media.sonarr.icon == "sonarr.svg" && !(media.sonarr ? widget); true;
   in {
     checks.sanctum-invariants = assert invariants; pkgs.runCommand "sanctum-invariants" {} "touch $out";
   };
