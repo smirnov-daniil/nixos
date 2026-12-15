@@ -19,6 +19,32 @@ Browser access lives in two more Sanctum leaves. `sanctum-ttyd` serves the `sanc
 
 `sanctum-croc`, `sanctum-microbin`, `sanctum-ttyd`, `sanctum-vaultwarden` and `sanctum-skinem` import SOPS themselves. Hosts using only other leaves need no SOPS configuration for Sanctum. [Skinem](features/sanctum/skinem/README.md) provides independent web access with nginx TLS, optional Telegram credentials and read-only Homepage probes. The service defaults to off; its private source comes from the SSH flake input.
 
+## Optional Nixflix stack
+
+No host imports [sanctum-media](features/sanctum/media/default.nix). Import `self.nixosModules.sanctum-media` separately and set `sanctum.media.enable = true` to switch the eight media entries together. The module keeps the Sanctum registry, Homepage names and proxy ports. It runs the four Arr services, Jellyfin, Seerr and qBittorrent through Nixflix and uses the native Bazarr module. Do not separately enable their native daemons. This does not migrate files, provision indexer accounts or change a host's mount table.
+
+Set `mode`, `jellyfinAdmin` and `resumeStorage` (`Legacy` or `SQLite`) explicitly. Verify `uids` and `gids` against the host before importing existing state. Configure SOPS with `media/{sonarr,radarr,lidarr,prowlarr}/{api,username,password}`, `media/qbittorrent/{username,password,pbkdf2}`, `media/jellyfin/{api,password}` and `media/seerr/api`. The qBittorrent WebUI needs the serialized `@ByteArray(...)` hash for the same password used by API clients. Never put credentials in the Nix config. The [fixture](../checks/_media-fixture.nix) is for isolated tests only.
+
+Mount the Btrfs subvolume `/media` at `mediaDir` (default `/srv/media`). Keep `music`, `movies`, `tv` and `downloads/torrent/{music,movies,tv,prowlarr,default,temp}` in that subvolume, without nested mounts. Separate mounts or subvolumes prevent hardlinks. Put private application directories under `stateDir` (default `/var/lib/sanctum-media`). For restored data, prepare the shared directories and verify group write access first. The module does not recursively change existing files.
+
+The operator supplies root-owned `0600` approval files in `stateDir` while services are stopped. These files gate startup; they do not prove a backup is restorable. Keep a separate verified copy of the databases, the client profile, the music library and both old music download trees before changing an existing installation.
+
+- `fresh`: `.fresh-approved` only. Initialize empty state and configure applications via their APIs. Repeating startup can remove undeclared clients and roots. Never use this mode to reset just one application.
+- `adopt`: `.restore-verified` instead of `.fresh-approved`. Require the restored qBittorrent profile and old `/srv/qbittorrent` mount (subvolume `/qbittorrent`). Keep client settings, skip Jellyfin XML installation and disable API configuration services. The applications themselves can still migrate their databases.
+- `managed`: require `.restore-verified` and `.download-policy-verified`. Install the qBittorrent INI and four category paths with inherited limits, and set Bazarr connections even if `approved = []`. Review global settings and Automatic torrents before this step: changed paths can move data. To start with no torrents, leave the cold client profile outside the new state tree and keep old downloads intact. Set `legacyDownloads = false` only when the old mount is no longer needed. List reviewed Arr service names without `.service` in `approved`, including their prerequisites. Leave indexer reconciliation off until the complete list is known.
+
+`devenv shell flake-test sanctum-media-invariants` checks the registry, settings and startup guards. `devenv shell flake-test sanctum-media-vm` runs a Linux VM with synthetic accounts, a separate Btrfs disk and only loopback networking. The VM requires KVM: software emulation can exceed application startup deadlines. If only the local user has KVM access, build and run the same test driver from a devenv shell without changing device permissions or disabling the Nix sandbox:
+
+```bash
+src=$(nix eval --impure --raw --expr '(import ./tools/_sources.nix).snapshot (toString ./.)')
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+work=$(mktemp -d)
+nix build --no-write-lock-file "path:$src#checks.$system.sanctum-media-vm.driver" --out-link "$work/driver"
+(cd "$work" && ./driver/bin/nixos-test-driver --no-interactive)
+```
+
+The VM checks actual client settings and a private loopback download, then calls `ln` as the application users. It does not exercise matching external releases, tagging tracks or importing them through an indexer. Neither check activates a host.
+
 ## Add a Sanctum service
 
 A typical service needs two changes: define a leaf and register its name. For example, to add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:

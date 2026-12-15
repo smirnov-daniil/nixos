@@ -1,4 +1,9 @@
-import ../_service.nix "radarr" ({name, ...}: {
+import ../_service.nix "radarr" ({
+  lib,
+  name,
+  sanctum,
+  ...
+}: {
   registry = {
     port = 7878;
     description = "Movie collection manager";
@@ -9,7 +14,7 @@ import ../_service.nix "radarr" ({name, ...}: {
     };
   };
 
-  config = {
+  config = lib.mkIf (!(sanctum.media.enable or false)) {
     users.groups.media = {};
     services.radarr = {
       enable = true;

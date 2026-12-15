@@ -1,6 +1,7 @@
 import ../_service.nix "bazarr" ({
   config,
   name,
+  sanctum,
   ...
 }: {
   registry = {
@@ -19,7 +20,10 @@ import ../_service.nix "bazarr" ({
       enable = true;
       user = name;
       group = "media";
-      dataDir = "/srv/${name}";
+      dataDir =
+        if sanctum.media.enable or false
+        then "${sanctum.media.stateDir}/${name}"
+        else "/srv/${name}";
     };
   };
 })

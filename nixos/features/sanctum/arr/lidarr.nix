@@ -1,4 +1,9 @@
-import ../_service.nix "lidarr" ({name, ...}: {
+import ../_service.nix "lidarr" ({
+  lib,
+  name,
+  sanctum,
+  ...
+}: {
   registry = {
     port = 8686;
     description = "Music collection manager";
@@ -9,7 +14,7 @@ import ../_service.nix "lidarr" ({name, ...}: {
     };
   };
 
-  config = {
+  config = lib.mkIf (!(sanctum.media.enable or false)) {
     users.groups.media = {};
     services.lidarr = {
       enable = true;
