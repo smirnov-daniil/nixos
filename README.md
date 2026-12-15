@@ -71,7 +71,7 @@ Two project commands are generated:
 - `/flake-check`: formatting checks, workflow tests, and whole-flake evaluation without building systems.
 - `/flake-format`: format Nix sources and review the Jujutsu diff.
 
-`CLAUDE.md` describes the jj change workflow and requires approval before activation, deployment, service restarts, publishing, or secret decryption. Generated Claude permissions also ask before commands such as `nh`, `nixos-rebuild`, `deploy`, `flake-deploy`, `sudo`, and `ssh`; permission bypass is disabled. These are application-level safeguards, not an OS sandbox or a complete parser for arbitrary shell wrappers. No blanket shell permission or automatic edit hook is installed.
+`CLAUDE.md` imports the shared jj workflow and approval rules from [AGENTS.md](AGENTS.md). Generated Claude permissions also ask before commands such as `nh`, `nixos-rebuild`, `deploy`, `flake-deploy`, `sudo`, and `ssh`; permission bypass is disabled. These are application-level safeguards, not an OS sandbox or a complete parser for arbitrary shell wrappers. No blanket shell permission or automatic edit hook is installed.
 
 Settings and command symlinks under `.claude/` are generated from `tools/_claude.nix`, ignored by VCS, and excluded from build snapshots. Personal `.claude/settings.local.json` is neither read by Nix nor overwritten. Do not edit the generated files directly. Devenv removes its generated symlinks on the next shell entry without the profile, so preserve `--profile claude` in nested invocations, including `devenv --profile claude test`.
 
@@ -488,6 +488,14 @@ Repository layout:
 - `checks/`: evaluation checks and host-specific invariants.
 
 See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lung deployment instructions.
+
+### Package map
+
+- [packages/environment.nix](packages/environment.nix) bundles CLI tools in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
+- Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri.nix](packages/niri.nix) exports a reusable niri module for `inputs.wrapper-modules`. [desktop-session.nix](nixos/features/desktop-session.nix) passes host `preferences.autostart` entries to it.
+- [Ghostty](packages/ghostty.nix) runs directly on NixOS and through `nixglhost` on Ubuntu. Keep the NixOS bypass: scanning `/run/opengl-driver/lib` can force NVIDIA EGL on PRIME offload hosts.
+- [Quickshell](packages/quickshell/default.nix) wraps both `quickshell` and `qs`. Use the same `-c` store path for niri's IPC bindings and the running shell. After a rebuild, new bindings cannot reach a shell still running the previous path. [shell.qml](packages/quickshell/shell.qml) owns IPC targets and needs `UseQApplication` for tray menus. `Common/Theme.qml` reads the [palette](theme.nix) via `QS_FLAKE_THEME_FILE` and `QML_XHR_ALLOW_FILE_READ`.
+- In [Quickshell services](packages/quickshell/Services/), `Niri.qml` consumes `niri msg --json event-stream` and reconnects after disconnects. `Network.qml` polls `nmcli`; `Notifs.qml` handles notifications, including local `notify-send` battery alerts. [LockScreen.qml](packages/quickshell/Modules/Lock/LockScreen.qml) uses session lock and PAM's `login` configuration. The session menu locks in-process before suspend or hibernate.
 
 ## Add a feature
 

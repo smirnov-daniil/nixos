@@ -1,3 +1,5 @@
+> Historical notes. For current instructions see [README.md](../README.md). Pi roles now live in `~/pi-config`; see [Pi runtime](../packages/pi/README.md).
+
 ## Herdr mirror integration
 
 Packed `herdr-mirror` as a local Nix package, exposed its plugin root and helper binaries through `packages/herdr`, auto-linked the plugin on every `herdr` launch, and added mirror keybindings plus a `herdr-mirror-init` helper that writes `~/.config/herdr-mirror/hosts.toml` from a template.
