@@ -1,3 +1,5 @@
+> Historical notes. Some paths and workflows have since changed. Use [README.md](README.md) for current instructions and [Pi runtime](packages/pi/README.md) for the split with `~/pi-config`.
+
 # Login environment from the zsh wrapper
 
 The user login shell is the flake-wrapped zsh from the `environment` package. The wrapper pins `ZDOTDIR` to a store directory, so `~/.profile`, `~/.zprofile` and `~/.zshrc` are never read, and the system `/etc/zsh/zprofile` on Ubuntu is empty. GDM launches the GNOME session through that login shell, so the session lost `~/.local/bin`, `~/.nix-profile/bin` and the `~/.nix-profile/share` entry of `XDG_DATA_DIRS`; launcher entries for Zen and Ghostty disappeared with it.
