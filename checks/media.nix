@@ -18,6 +18,7 @@
       qemu.forceAccel = true;
       node.pkgsReadOnly = false;
       nodes.machine = {
+        config,
         pkgs,
         lib,
         ...
@@ -61,6 +62,7 @@
         sanctum.media.mode = lib.mkDefault "fresh";
         specialisation = {
           adopt.configuration.sanctum.media.mode = "adopt";
+          cutover.configuration.imports = [../hosts/tai-lung/_media.nix];
           managed.configuration.sanctum.media = {
             mode = "managed";
             legacyDownloads = false;
@@ -68,15 +70,17 @@
           };
         };
         systemd.services = {
-          sops-install-secrets.preStart = ''
-            set -eu
-            mkdir -p /run/fixture
-            if ! test -e /run/fixture/age-key; then
-              ${pkgs.age}/bin/age-keygen -o /run/fixture/age-key
-            fi
-            recipient=$(${pkgs.age}/bin/age-keygen -y /run/fixture/age-key)
-            ${pkgs.sops}/bin/sops encrypt --age "$recipient" ${fixture} > /run/fixture/media.json
-          '';
+          sops-install-secrets = lib.mkIf (!config.sanctum.media.restoredCredentials) {
+            preStart = ''
+              set -eu
+              mkdir -p /run/fixture
+              if ! test -e /run/fixture/age-key; then
+                ${pkgs.age}/bin/age-keygen -o /run/fixture/age-key
+              fi
+              recipient=$(${pkgs.age}/bin/age-keygen -y /run/fixture/age-key)
+              ${pkgs.sops}/bin/sops encrypt --age "$recipient" ${fixture} > /run/fixture/media.json
+            '';
+          };
           media-fixture = {
             requires = ["mnt-data.mount" "systemd-tmpfiles-setup.service"];
             after = ["mnt-data.mount" "systemd-tmpfiles-setup.service"];

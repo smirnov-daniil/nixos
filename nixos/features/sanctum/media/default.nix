@@ -13,7 +13,12 @@ in {
     inherit (lib) mkOption types;
     cfg = config.sanctum.media;
     defaults = (import (inputs.nixflix.outPath + "/modules/globals.nix") {inherit lib;}).config.nixflix.globals;
-    secret = name: {_secret = config.sops.secrets."media/${name}".path;};
+    secret = name: {
+      _secret =
+        if cfg.restoredCredentials
+        then "/run/secrets/media/${name}"
+        else config.sops.secrets."media/${name}".path;
+    };
     arr = name: {
       enable = true;
       openFirewall = false;
@@ -82,6 +87,7 @@ in {
         type = types.enum ["Legacy" "SQLite"];
         description = "Existing qBittorrent resume format. Never switch implicitly at cutover.";
       };
+      restoredCredentials = lib.mkEnableOption "existing application credentials and a private qBittorrent WebUI credential instead of API provisioning";
       approved = mkOption {
         type = types.listOf types.str;
         default = [];
@@ -100,11 +106,15 @@ in {
           message = "Nixflix must be the sole owner of its media daemons.";
         }
         {
+          assertion = cfg.restoredCredentials -> cfg.mode == "managed" && cfg.approved == [];
+          message = "Restored credentials require managed mode with all API configurators disabled.";
+        }
+        {
           assertion = !config.nixflix.nginx.enable && !config.nixflix.caddy.enable;
           message = "Use Sanctum for media proxying.";
         }
       ];
-      sops = {
+      sops = lib.mkIf (!cfg.restoredCredentials) {
         secrets =
           lib.genAttrs (map (s: "media/${s}") (
             lib.concatMap (n: ["${n}/api" "${n}/username" "${n}/password"]) ["sonarr" "radarr" "lidarr" "prowlarr"]
@@ -162,7 +172,7 @@ in {
           };
         };
       };
-      services.bazarr.settings = lib.mkIf (cfg.mode != "adopt") {
+      services.bazarr.settings = lib.mkIf (cfg.mode != "adopt" && !cfg.restoredCredentials) {
         general = {
           use_sonarr = true;
           use_radarr = true;

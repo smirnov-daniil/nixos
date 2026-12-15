@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }: let
   inherit (lib) genAttrs mkForce mkIf mkMerge optional optionals;
@@ -91,6 +92,15 @@ in {
     ];
     systemd.services = mkMerge [
       (genAttrs (daemons ++ allowed ++ ["nixflix-setup-dirs"]) (_: guard))
+      (mkIf cfg.restoredCredentials (genAttrs arr (name: let
+        app = config.nixflix.${name};
+      in {
+        serviceConfig = {
+          LoadCredential = mkForce [];
+          ExecStart = mkForce "${lib.getExe app.package} -nobrowser -data='${app.dataDir}'";
+          ExecStartPost = mkForce "${pkgs.curl}/bin/curl -fs --retry 90 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null http://127.0.0.1:${toString app.config.hostConfig.port}/ping";
+        };
+      })))
       (genAttrs blocked (_: {
         enable = mkForce false;
         wantedBy = mkForce [];
@@ -123,7 +133,11 @@ in {
         seerr = {
           requires = mkForce seerrDeps;
           after = mkForce (["network-online.target" "jellyfin.service"] ++ seerrDeps);
-          serviceConfig.EnvironmentFile = mkForce config.sops.templates."seerr.env".path;
+          serviceConfig.EnvironmentFile = mkForce (
+            if cfg.restoredCredentials
+            then []
+            else config.sops.templates."seerr.env".path
+          );
         };
       }
     ];

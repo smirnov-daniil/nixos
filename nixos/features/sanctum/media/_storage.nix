@@ -22,6 +22,23 @@
   shared = [downloads torrent "${torrent}/default" "${torrent}/temp"] ++ builtins.attrValues paths;
   profile = "${stateDir}/qbittorrent";
   qdir = "${profile}/qBittorrent";
+  session = ''
+    [LegalNotice]
+    Accepted=true
+    [BitTorrent]
+    Session\ResumeDataStorageType=${cfg.resumeStorage}
+    Session\DefaultSavePath=${torrent}/default
+    Session\TempPathEnabled=true
+    Session\TempPath=${torrent}/temp
+    Session\DisableAutoTMMByDefault=false
+    Session\UseCategoryPathsInManualMode=false
+    Session\DisableAutoTMMTriggers\CategoryChanged=false
+    Session\DisableAutoTMMTriggers\DefaultSavePathChanged=true
+    Session\DisableAutoTMMTriggers\CategorySavePathChanged=true
+    [Preferences]
+    WebUI\Address=127.0.0.1
+    WebUI\LocalHostAuth=true
+  '';
   privateDir = user: {
     d = {
       inherit user;
@@ -48,8 +65,8 @@ in {
     nixflix = {
       downloadsDir = downloads;
       downloadarr = {
-        enable = !adopt;
-        qbittorrent = {
+        enable = !adopt && !cfg.restoredCredentials;
+        qbittorrent = mkIf (!cfg.restoredCredentials) {
           inherit categories;
           username._secret = config.sops.secrets."media/qbittorrent/username".path;
           prowlarrCategoryMappings = genAttrs ["sonarr" "radarr" "lidarr" "sonarr-anime" "radarr-anime"] (_: []);
@@ -60,7 +77,7 @@ in {
         openFirewall = false;
         profileDir = profile;
         webuiPort = config.sanctum.qbittorrent.port;
-        password._secret = config.sops.secrets."media/qbittorrent/password".path;
+        password = mkIf (!cfg.restoredCredentials) {_secret = config.sops.secrets."media/qbittorrent/password".path;};
         downloadsDir = torrent;
         categories =
           if adopt
@@ -68,33 +85,20 @@ in {
           else paths;
       };
     };
-    sops.templates."qBittorrent.conf" = mkIf (!adopt) {
+    sops.templates."qBittorrent.conf" = mkIf (!adopt && !cfg.restoredCredentials) {
       owner = "qbittorrent";
       mode = "0400";
       restartUnits = ["qbittorrent.service"];
-      content = ''
-        [LegalNotice]
-        Accepted=true
-        [BitTorrent]
-        Session\ResumeDataStorageType=${cfg.resumeStorage}
-        Session\DefaultSavePath=${torrent}/default
-        Session\TempPathEnabled=true
-        Session\TempPath=${torrent}/temp
-        Session\DisableAutoTMMByDefault=false
-        Session\UseCategoryPathsInManualMode=false
-        Session\DisableAutoTMMTriggers\CategoryChanged=false
-        Session\DisableAutoTMMTriggers\DefaultSavePathChanged=true
-        Session\DisableAutoTMMTriggers\CategorySavePathChanged=true
-        [Preferences]
-        WebUI\Address=127.0.0.1
-        WebUI\LocalHostAuth=true
-        WebUI\Username=${config.sops.placeholder."media/qbittorrent/username"}
-        WebUI\Password_PBKDF2=${config.sops.placeholder."media/qbittorrent/pbkdf2"}
-      '';
+      content =
+        session
+        + ''
+          WebUI\Username=${config.sops.placeholder."media/qbittorrent/username"}
+          WebUI\Password_PBKDF2=${config.sops.placeholder."media/qbittorrent/pbkdf2"}
+        '';
     };
     services.qbittorrent = {
       serverConfig = mkForce {};
-      configFile = mkIf (!adopt) config.sops.templates."qBittorrent.conf".path;
+      configFile = mkIf (!adopt && !cfg.restoredCredentials) config.sops.templates."qBittorrent.conf".path;
     };
     systemd = {
       tmpfiles.settings = mkMerge [
@@ -134,6 +138,15 @@ in {
         qbittorrent = {
           unitConfig.AssertPathExists = mkIf adopt ["${qdir}/config/qBittorrent.conf" "${qdir}/config/categories.json" "${qdir}/data"];
           serviceConfig.InaccessiblePaths = ["${qdir}/downloads"] ++ map (p: "-${p}") libraries;
+          serviceConfig.LoadCredential = mkIf cfg.restoredCredentials ["webui:${stateDir}/.qbittorrent-webui"];
+          preStart = mkIf cfg.restoredCredentials (lib.mkBefore ''
+            set -eu
+            umask 077
+            test -s "$CREDENTIALS_DIRECTORY/webui"
+            conf=$(mktemp ${qdir}/config/.new.XXXXXX)
+            cat ${pkgs.writeText "qbittorrent-session.conf" session} "$CREDENTIALS_DIRECTORY/webui" > "$conf"
+            mv -fT "$conf" ${qdir}/config/qBittorrent.conf
+          '');
         };
       };
     };

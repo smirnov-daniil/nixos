@@ -12,29 +12,24 @@
     persistentServicePaths = {
       bazarr = [config.services.bazarr.dataDir];
       jellyfin = [
-        config.services.jellyfin.cacheDir
-        config.services.jellyfin.configDir
-        config.services.jellyfin.dataDir
+        config.nixflix.jellyfin.cacheDir
+        config.nixflix.jellyfin.configDir
+        config.nixflix.jellyfin.dataDir
       ];
-      lidarr = [config.services.lidarr.dataDir];
-      prowlarr = [config.services.prowlarr.dataDir];
+      lidarr = [config.nixflix.lidarr.dataDir];
+      prowlarr = [config.nixflix.prowlarr.dataDir];
       qbittorrent = [config.services.qbittorrent.profileDir];
-      radarr = [config.services.radarr.dataDir];
-      sonarr = [config.services.sonarr.dataDir];
+      radarr = [config.nixflix.radarr.dataDir];
+      seerr = [config.nixflix.seerr.dataDir];
+      sonarr = [config.nixflix.sonarr.dataDir];
     };
-    expectedServicePaths = {
-      bazarr = ["/srv/bazarr"];
-      jellyfin = [
-        "/srv/jellyfin/cache"
-        "/srv/jellyfin/config"
-        "/srv/jellyfin/data"
-      ];
-      lidarr = ["/srv/lidarr"];
-      prowlarr = ["/srv/prowlarr"];
-      qbittorrent = ["/srv/qbittorrent"];
-      radarr = ["/srv/radarr"];
-      sonarr = ["/srv/sonarr"];
-    };
+    expectedServicePaths = lib.mapAttrs (name: _: let
+      root = "/var/lib/sanctum-media/${name}";
+    in
+      if name == "jellyfin"
+      then ["${root}/cache" "${root}/config" "${root}/data"]
+      else [root])
+    persistentServicePaths;
   in {
     imports = [
       inputs.nix-minecraft.nixosModules.minecraft-servers
@@ -46,6 +41,8 @@
       self.nixosModules.net
       self.nixosModules.nix
       self.nixosModules.sanctum
+      self.nixosModules.sanctum-media
+      ./_media.nix
     ];
 
     assertions =
@@ -227,10 +224,6 @@
     };
 
     systemd = {
-      services = {
-        lidarr.unitConfig.RequiresMountsFor = persistentServicePaths.lidarr;
-        qbittorrent.unitConfig.RequiresMountsFor = persistentServicePaths.qbittorrent;
-      };
       sleep.settings.Sleep = {
         AllowSuspend = "no";
         AllowHibernation = "no";
@@ -238,7 +231,6 @@
         AllowSuspendThenHibernate = "no";
       };
       tmpfiles.rules = [
-        "d /srv/media     2775 root media -"
         "d /srv/backups   0750 root root  -"
       ];
     };
@@ -317,14 +309,6 @@
         title = "My Sanctum Dashboard";
       };
       microbin.enable = true;
-      bazarr.enable = true;
-      jellyseerr.enable = true;
-      lidarr.enable = true;
-      prowlarr.enable = true;
-      radarr.enable = true;
-      sonarr.enable = true;
-      jellyfin.enable = true;
-      qbittorrent.enable = true;
       skinem = {
         enable = true;
         secrets = {
