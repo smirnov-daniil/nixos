@@ -72,6 +72,14 @@
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
     };
+    hostModules = lib.concatMap (name: [name "${name}-configuration" "${name}-hardware"]) (builtins.attrNames self.nixosConfigurations);
+    coveredModules = builtins.attrNames (leaves // aggregates) ++ hostModules;
+    exportedModules = builtins.attrNames self.nixosModules;
+    untested = lib.subtractLists coveredModules exportedModules;
+    missing = lib.subtractLists exportedModules coveredModules;
+    inventory = assert lib.assertMsg (untested == []) "Add these nixosModules to leaves or aggregates in checks/nixos-modules.nix: ${lib.concatStringsSep ", " untested}";
+    assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
+      pkgs.runCommand "nixos-inventory" {} "touch $out";
     enableSanctum = name: module: {
       imports = [module];
       sanctum.${name}.enable = true;
@@ -212,6 +220,7 @@
       })
       enabledLeaves
       // lib.mapAttrs hostEvaluationCheck hostsForSystem
+      // {nixos-inventory = inventory;}
       // lib.optionalAttrs isTaiLungSystem {
         tai-lung-toplevel = taiLung.system.build.toplevel;
         tai-lung-invariants = taiLungInvariants;
