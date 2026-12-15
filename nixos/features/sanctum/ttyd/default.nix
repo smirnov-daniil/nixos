@@ -1,88 +1,71 @@
-{
-  self,
+import ../_service.nix "ttyd" ({
+  cfg,
+  config,
   inputs,
+  lib,
+  sanctum,
   ...
-}: {
-  flake.nixosModules.sanctum-ttyd = {
-    config,
-    pkgs,
-    lib,
-    ...
-  }:
-    with lib; let
-      service = "ttyd";
-      cfg = config.sanctum."${service}";
-      sanctum = config.sanctum;
+}: let
+  # Run the user's login shell directly; ttyd itself runs unprivileged.
+  userShell = config.users.users.${cfg.user}.shell;
+  shellExe =
+    if builtins.isString userShell
+    then userShell
+    else "${userShell}${userShell.shellPath or "/bin/sh"}";
+in {
+  imports = [inputs.sops-nix.nixosModules.default];
+  description = "browser terminal (ttyd) behind nginx with mandatory HTTP basic auth";
+  options = {
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 7681;
+      description = "ttyd loopback port";
+    };
+    domain = lib.mkOption {
+      type = lib.types.str;
+      default = "terminal.${sanctum.domain}";
+      description = "Public name of the terminal";
+    };
+    user = lib.mkOption {
+      type = lib.types.str;
+      default = sanctum.terminalUser;
+      description = "Account whose login shell the terminal opens; ttyd runs as this user.";
+    };
+    username = lib.mkOption {
+      type = lib.types.str;
+      default = cfg.user;
+      description = "HTTP basic auth login; the password is the `ttyd` SOPS secret.";
+    };
+  };
 
-      # Run the user's login shell directly; ttyd itself runs unprivileged.
-      userShell = config.users.users.${cfg.user}.shell;
-      shellExe =
-        if isString userShell
-        then userShell
-        else "${userShell}${userShell.shellPath or "/bin/sh"}";
-    in {
-      imports = [
-        self.nixosModules.sanctum-core
-        inputs.sops-nix.nixosModules.default
-      ];
+  registry = {
+    inherit (cfg) domain port;
+    description = "Terminal in the browser";
+    homepage = {
+      enable = true;
+      name = "Terminal";
+      icon = "mdi-console";
+      category = "Admin";
+    };
+  };
 
-      options.sanctum."${service}" = {
-        enable = mkEnableOption "browser terminal (ttyd) behind nginx with mandatory HTTP basic auth";
-        port = mkOption {
-          type = types.port;
-          default = 7681;
-          description = "${service} loopback port";
-        };
-        domain = mkOption {
-          type = types.str;
-          default = "terminal.${sanctum.domain}";
-          description = "Public name of the terminal";
-        };
-        user = mkOption {
-          type = types.str;
-          default = sanctum.terminalUser;
-          description = "Account whose login shell the terminal opens; ttyd runs as this user.";
-        };
-        username = mkOption {
-          type = types.str;
-          default = cfg.user;
-          description = "HTTP basic auth login; the password is the `${service}` SOPS secret.";
-        };
-      };
+  config = {
+    # Plain password string; loaded by systemd as a credential, so no owner needed.
+    sops.secrets.ttyd = {};
 
-      config = mkIf cfg.enable {
-        sanctum.services."${service}" = {
-          enable = true;
-          domain = cfg.domain;
-          port = cfg.port;
-          description = "Terminal in the browser";
-          homepage = {
-            enable = true;
-            name = "Terminal";
-            icon = "mdi-console";
-            category = "Admin";
-          };
-        };
-
-        # Plain password string; loaded by systemd as a credential, so no owner needed.
-        sops.secrets."${service}" = {};
-
-        services."${service}" = {
-          enable = true;
-          interface = "127.0.0.1";
-          port = cfg.port;
-          user = cfg.user;
-          entrypoint = [shellExe "-l"];
-          writeable = true;
-          # Origin must match the proxied Host; blocks cross-site WebSocket hijacking.
-          checkOrigin = true;
-          username = cfg.username;
-          passwordFile = config.sops.secrets."${service}".path;
-          clientOptions = {
-            fontSize = "14";
-            enableSixel = "true";
-          };
-        };
+    services.ttyd = {
+      enable = true;
+      interface = "127.0.0.1";
+      inherit (cfg) port user username;
+      entrypoint = [shellExe "-l"];
+      writeable = true;
+      # Origin must match the proxied Host; blocks cross-site WebSocket hijacking.
+      checkOrigin = true;
+      passwordFile = config.sops.secrets.ttyd.path;
+      clientOptions = {
+        fontSize = "14";
+        enableSixel = "true";
       };
     };
-}
+  };
+})
