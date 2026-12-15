@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Nmcli.js" as Nmcli
 
 // Wifi/ethernet state via nmcli polling (NetworkManager has no QML API).
 Singleton {
@@ -92,32 +93,6 @@ Singleton {
         connectProc.running = true;
     }
 
-    // Splits an nmcli -t line into `count` fields, keeping any extra ':'
-    // inside the last field and unescaping it (nmcli -t escapes ':' and
-    // '\' in values; SSIDs may contain both).
-    function _fields(line, count) {
-        const fields = [];
-        let field = "";
-        let escaped = false;
-        for (const character of line) {
-            if (escaped) {
-                field += character;
-                escaped = false;
-            } else if (character === "\\") {
-                escaped = true;
-            } else if (character === ":" && fields.length < count - 1) {
-                fields.push(field);
-                field = "";
-            } else {
-                field += character;
-            }
-        }
-        if (escaped)
-            field += "\\";
-        fields.push(field);
-        return fields;
-    }
-
     Timer {
         interval: 15000
         running: true
@@ -138,33 +113,13 @@ Singleton {
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
             onStreamFinished: {
-                const lines = text.split("\n").filter(l => l !== "");
-                root.networkingEnabled = lines[0]?.trim() === "enabled";
-                root.wifiEnabled = lines[1]?.trim() === "enabled";
-                let wifiUp = false;
-                let ethUp = false;
-                let ssid = "";
-                let signal = 0;
-                for (const line of lines.slice(2)) {
-                    // Wifi-list lines start with "*" (in use) or ":" (empty
-                    // IN-USE field); everything else is a device line.
-                    if (line.includes(":") && !line.startsWith("*") && !line.startsWith(":") && !line.startsWith(" ")) {
-                        const [type, state] = root._fields(line, 2);
-                        if (type === "wifi" && state === "connected")
-                            wifiUp = true;
-                        if (type === "ethernet" && state === "connected")
-                            ethUp = true;
-                    }
-                    if (line.startsWith("*")) {
-                        const f = root._fields(line, 3);
-                        signal = parseInt(f[1]) || 0;
-                        ssid = f[2];
-                    }
-                }
-                root.wifiConnected = wifiUp;
-                root.ethernetConnected = ethUp;
-                root.ssid = wifiUp ? ssid : "";
-                root.signal = wifiUp ? signal : 0;
+                const state = Nmcli.status(text);
+                root.networkingEnabled = state.networkingEnabled;
+                root.wifiEnabled = state.wifiEnabled;
+                root.wifiConnected = state.wifiConnected;
+                root.ethernetConnected = state.ethernetConnected;
+                root.ssid = state.ssid;
+                root.signal = state.signal;
             }
         }
     }
@@ -175,11 +130,9 @@ Singleton {
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
             onStreamFinished: {
-                const connections = text.split("\n").filter(line => line !== "").map(line => root._fields(line, 2));
-                root._savedNames = connections.map(fields => fields[0]);
-                root.vpnConnections = connections
-                    .filter(fields => fields[1] === "vpn" || fields[1] === "wireguard")
-                    .map(fields => fields[0]);
+                const profiles = Nmcli.connections(text);
+                root._savedNames = profiles.wifi;
+                root.vpnConnections = profiles.vpn;
             }
         }
     }
@@ -189,11 +142,7 @@ Singleton {
         command: ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show", "--active"]
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
-            onStreamFinished: root.activeVpns = text.split("\n")
-                .filter(line => line !== "")
-                .map(line => root._fields(line, 2))
-                .filter(fields => fields[1] === "vpn" || fields[1] === "wireguard")
-                .map(fields => fields[0])
+            onStreamFinished: root.activeVpns = Nmcli.connections(text).vpn
         }
     }
 
@@ -203,24 +152,7 @@ Singleton {
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
             onStreamFinished: {
-                const seen = {};
-                for (const line of text.split("\n")) {
-                    if (line === "")
-                        continue;
-                    const f = root._fields(line, 4);
-                    const entry = {
-                        inUse: f[0] === "*",
-                        signal: parseInt(f[1]) || 0,
-                        secured: f[2] !== "" && f[2] !== "--",
-                        ssid: f[3],
-                        known: root._savedNames.includes(f[3])
-                    };
-                    if (entry.ssid === "")
-                        continue;
-                    if (!seen[entry.ssid] || seen[entry.ssid].signal < entry.signal)
-                        seen[entry.ssid] = entry;
-                }
-                root.networks = Object.values(seen).sort((a, b) => b.signal - a.signal);
+                root.networks = Nmcli.networks(text, root._savedNames);
                 root.scanning = false;
             }
         }
