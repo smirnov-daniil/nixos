@@ -42,6 +42,7 @@
     sanctum.media = {
       mode = "managed";
       stateDir = "/srv/media/private";
+      restoredCredentials = true;
       approved = ["sonarr-downloadclients" "prowlarr-indexers" "lidarr-config" "lidarr-rootfolders"];
     };
   };
@@ -81,6 +82,7 @@
 in
   assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [adopt managed];
   assert rejected "separate the media";
+  assert rejected "Restored credentials require managed mode";
   assert rejected "empty indexer list";
   assert rejected "requires blocked services";
   assert rejected "review both Lidarr profiles";

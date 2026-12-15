@@ -2,13 +2,13 @@ import hashlib
 import http.cookiejar
 import http.server
 import json
-from pathlib import Path
-import time
 import sys
 import threading
+import time
 import urllib.parse
 import urllib.request
-
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 root = Path("/srv/media")
 torrents = root / "downloads/torrent"
@@ -20,8 +20,30 @@ clients = {
 }
 
 
+def fixture_key(name):
+    return hashlib.sha256(f"test-{name}".encode()).hexdigest()[:32]
+
+
+if sys.argv[1] == "native":
+    if not Path("/run/fixture/media.json").is_file():
+        sys.exit("Only available in the synthetic media VM")
+    for name in clients:
+        path = Path("/srv") / name / "config.xml"
+        tree = ET.parse(path)
+        field = tree.find("ApiKey")
+        if field is None:
+            field = ET.SubElement(tree.getroot(), "ApiKey")
+        field.text = fixture_key(name)
+        tree.write(path, encoding="utf-8")
+    settings = Path("/var/lib/private/jellyseerr/config/settings.json")
+    data = json.loads(settings.read_text())
+    data["main"]["apiKey"] = fixture_key("seerr")
+    settings.write_text(json.dumps(data))
+    sys.exit(0)
+
+
 def api(name, port, path, data=None):
-    key = hashlib.sha256(f"test-{name}".encode()).hexdigest()[:32]
+    key = fixture_key(name)
     headers = {"X-Emby-Token" if name == "jellyfin" else "X-Api-Key": key}
     if data is not None:
         headers["Content-Type"] = "application/json"

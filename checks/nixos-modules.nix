@@ -139,33 +139,40 @@
     hasPasswordlessSudo = lib.any (rule:
       lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands)
     taiLung.security.sudo.extraRules;
+    state = "/var/lib/sanctum-media";
+    mediaDaemons = ["bazarr" "jellyfin" "lidarr" "prowlarr" "qbittorrent" "radarr" "seerr" "sonarr"];
     persistentPaths = {
-      bazarr = [taiLung.services.bazarr.dataDir];
-      jellyfin = [
-        taiLung.services.jellyfin.cacheDir
-        taiLung.services.jellyfin.configDir
-        taiLung.services.jellyfin.dataDir
-      ];
-      lidarr = [taiLung.services.lidarr.dataDir];
-      prowlarr = [taiLung.services.prowlarr.dataDir];
-      qbittorrent = [taiLung.services.qbittorrent.profileDir];
-      radarr = [taiLung.services.radarr.dataDir];
-      sonarr = [taiLung.services.sonarr.dataDir];
+      bazarr = taiLung.services.bazarr.dataDir;
+      jellyfin = taiLung.nixflix.jellyfin.dataDir;
+      lidarr = taiLung.nixflix.lidarr.dataDir;
+      prowlarr = taiLung.nixflix.prowlarr.dataDir;
+      qbittorrent = taiLung.services.qbittorrent.profileDir;
+      radarr = taiLung.nixflix.radarr.dataDir;
+      seerr = taiLung.systemd.services.seerr.environment.CONFIG_DIRECTORY;
+      sonarr = taiLung.nixflix.sonarr.dataDir;
     };
-    expectedPaths = {
-      bazarr = ["/srv/bazarr"];
-      jellyfin = [
-        "/srv/jellyfin/cache"
-        "/srv/jellyfin/config"
-        "/srv/jellyfin/data"
-      ];
-      lidarr = ["/srv/lidarr"];
-      prowlarr = ["/srv/prowlarr"];
-      qbittorrent = ["/srv/qbittorrent"];
-      radarr = ["/srv/radarr"];
-      sonarr = ["/srv/sonarr"];
-    };
+    expectedPaths = lib.genAttrs mediaDaemons (name: "${state}/${name}") // {jellyfin = "${state}/jellyfin/data";};
     taiLungInvariants = assert persistentPaths == expectedPaths;
+    assert taiLung.nixflix.jellyfin.configDir == "${state}/jellyfin/config" && taiLung.nixflix.jellyfin.cacheDir == "${state}/jellyfin/cache";
+    assert taiLung.sanctum.media.mode == "managed" && taiLung.sanctum.media.approved == [] && taiLung.sanctum.media.restoredCredentials;
+    assert taiLung.users.groups.media.gid == 987 && taiLung.boot.kernel.sysctl."fs.protected_hardlinks" == 1;
+    assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
+    assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
+    assert !taiLung.nixflix.downloadarr.enable;
+    assert taiLung.systemd.services.qbittorrent.serviceConfig.LoadCredential == ["webui:${state}/.qbittorrent-webui"];
+    assert lib.all (name: let
+      unit = taiLung.systemd.services.${name}.serviceConfig;
+    in
+      unit.ProtectSystem
+      == "strict"
+      && lib.elem "/srv/media" unit.ReadOnlyPaths
+      && lib.elem "-/srv/qbittorrent" unit.InaccessiblePaths
+      && lib.elem "-/srv/media/torrent" unit.InaccessiblePaths
+      && unit.IPAddressAllow == ["localhost"]
+      && unit.IPAddressDeny == ["any"])
+    mediaDaemons;
+    assert taiLung.services.qbittorrent.serverConfig == {} && taiLung.services.qbittorrent.configFile == null;
+    assert !lib.any (lib.hasPrefix "media/") (builtins.attrNames taiLung.sops.secrets);
     assert lib.all (name: builtins.hasAttr name taiLung.sops.secrets) [
       "croc"
       "microbin"

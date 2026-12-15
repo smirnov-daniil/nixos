@@ -136,3 +136,75 @@ with subtest("Return to the saved client without touching the downloaded files")
     )
     switch("adopt")
     machine.succeed("python /etc/media-api.py seed")
+
+with subtest(
+    "Stage the seven existing applications like Tai Lung, without reusing resume data"
+):
+    machine.succeed(f"systemctl stop {setup}")
+    for name in ("sonarr", "radarr", "jellyfin", "prowlarr", "bazarr"):
+        machine.succeed(
+            f"btrfs subvolume create /mnt/data/{name} && mkdir /srv/{name} && mount -t btrfs -o subvol={name} /dev/vdb /srv/{name}"
+        )
+    machine.succeed(
+        f"mkdir /srv/lidarr && mv {torrent} {media}/torrent && rmdir {media}/downloads && mkdir -p /var/lib/private/jellyseerr/config && ln -s private/jellyseerr /var/lib/jellyseerr"
+    )
+    for name in services:
+        target = (
+            "/var/lib/private/jellyseerr/config" if name == "seerr" else f"/srv/{name}"
+        )
+        machine.succeed(f"cp -a {state}/{name}/. {target}/")
+        if name in ("prowlarr", "seerr"):
+            machine.succeed(
+                f"find {target} -user {name} -exec chown -h 65534:65534 {{}} +"
+            )
+    machine.succeed("python /etc/media-api.py native")
+    machine.succeed(
+        "cd /srv && mkdir -p qbittorrent/qBittorrent/downloads/music && "
+        "printf unimported > media/torrent/music/unimported.wav && "
+        "printf tagged > qbittorrent/qBittorrent/downloads/music/tagged.flac && "
+        "sha256sum media/torrent/music/unimported.wav qbittorrent/qBittorrent/downloads/music/tagged.flac > /root/old-downloads"
+    )
+    machine.succeed(
+        f"mv {state} /var/lib/previous-stack && cd /srv && sha256sum sonarr/sonarr.db radarr/radarr.db lidarr/lidarr.db prowlarr/prowlarr.db bazarr/db/bazarr.db jellyfin/data/data/jellyfin.db /var/lib/private/jellyseerr/config/db/db.sqlite3 qbittorrent/qBittorrent/config/qBittorrent.conf > /root/original-state"
+    )
+    machine.succeed(
+        "/run/booted-system/specialisation/cutover/bin/switch-to-configuration test",
+        timeout=360,
+    )
+    for name in services:
+        machine.fail(f"systemctl is-active {name}")
+    machine.succeed("systemctl start lidarr && ! systemctl is-active lidarr")
+    machine.fail("tai-lung-media start")
+    machine.succeed("mv /srv/lidarr/lidarr.db /srv/lidarr/saved")
+    machine.fail("tai-lung-media prepare")
+    machine.succeed(
+        "mv /srv/lidarr/saved /srv/lidarr/lidarr.db && ln -s /srv/media/music /srv/lidarr/external"
+    )
+    machine.fail("tai-lung-media prepare")
+    machine.succeed("unlink /srv/lidarr/external && test ! -e /srv/media/downloads")
+    machine.succeed("tai-lung-media prepare")
+    machine.fail("tai-lung-media prepare")
+    machine.succeed(f"mv {state}/lidarr/lidarr.db {state}/saved.db")
+    machine.fail("tai-lung-media start")
+    machine.succeed(
+        f"test ! -e {state}/.enabled && mv {state}/saved.db {state}/lidarr/lidarr.db && systemctl reset-failed"
+    )
+    machine.succeed("tai-lung-media start", timeout=300)
+    wait_for_stack()
+    machine.succeed("python /etc/media-api.py empty")
+    for name in services:
+        ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
+        for path in (media, "/mnt/data/media/music", "/mnt/data/qbittorrent"):
+            machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T {path} | grep -qw ro")
+        for path in ("/srv/lidarr", "/srv/qbittorrent", f"{media}/torrent"):
+            machine.succeed(f"{ns} runuser -u {name} -- test ! -x {path}")
+    machine.succeed(
+        f"pid=$(systemctl show -p MainPID --value jellyfin); nsenter -t $pid -m -- test /srv/jellyfin/data -ef {state}/jellyfin/data"
+    )
+    machine.succeed(
+        f"cd {media}/music && sha256sum -c /root/checksums && test fixture.wav -ef {media}/torrent/music/fixture.wav"
+    )
+    machine.succeed(
+        "tai-lung-media stop && systemctl start lidarr && ! systemctl is-active lidarr"
+    )
+    machine.succeed("cd /srv && sha256sum -c /root/original-state /root/old-downloads")
