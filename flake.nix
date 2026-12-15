@@ -76,5 +76,7 @@
 
     mkFlake = inputs.flake-parts.lib.mkFlake {inherit inputs;};
   in
-    mkFlake {imports = moduleFiles ./.;};
+    mkFlake {
+      imports = [./parts.nix ./theme.nix] ++ moduleFiles ./.;
+    };
 }

@@ -10,8 +10,8 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 
 ## Architecture
 
-- `flake.nix` uses `tools/_sources.nix` to recursively import ordinary `.nix` modules. It excludes `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden directories, local overrides, generated state, and symlinks.
-- Every ordinary `.nix` file must therefore be a valid `flake-parts` module.
+- `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules only in `checks/`, `hosts/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
+- Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and require explicit imports.
 - Hosts are `aku`, `gru`, `lich`, and `tai-lung`.
 - A host exports separate `<host>-configuration` and `<host>-hardware` modules, composes them in `hosts/<host>/default.nix`, and retains `nixosModules.<host>` as an aggregate.
