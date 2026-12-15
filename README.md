@@ -533,6 +533,8 @@ Then:
 5. Add it to an aggregate only when every consumer of that aggregate should receive it.
 6. Import it from the selected host's `<host>-configuration` module and enable its options there.
 
+Run `devenv shell flake-test nixos-inventory` to compare `nixosModules` exports with `leaves`, `aggregates` and the three expected module names for each host. To evaluate the new module itself, run `devenv shell flake-test nixos-module-<name>` and, if applicable, `devenv shell flake-test nixos-enabled-<name>`.
+
 For a Sanctum service, also add the leaf explicitly to `nixos/features/sanctum/default.nix`. Sanctum aggregation is intentionally not automatic: adding a file must not silently enable a production service.
 
 ## Add a package
