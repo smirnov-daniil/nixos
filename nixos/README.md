@@ -17,10 +17,57 @@ Tai Lung's ISP filters inbound TCP/22, so the host offers two inbound-port-free 
 
 Browser access lives in two more Sanctum leaves. `sanctum-ttyd` serves the `sanctum.terminalUser` login shell at `terminal.<domain>` behind mandatory HTTP basic auth; the login is the account name and the password is the plain-text `ttyd` SOPS secret, which the host's secrets file must contain before activation. `sanctum-cockpit` serves Cockpit at `cockpit.<domain>`: system login through PAM, then services, logs, a terminal, and reboot/shutdown (Cockpit performs its own HTTP basic login, so no nginx basic auth in front of it). nginx proxies both services via loopback. ttyd binds to `127.0.0.1`. Cockpit uses a port-only systemd socket (default `9090`), and the module does not open that port in the firewall. Both nginx endpoints are public by default; set `sanctum.services.<name>.allowedNetworks = ["100.64.0.0/10"]` to restrict the proxy to the tailnet. This does not restrict direct connections to a backend port. Tai Lung also enables Tailscale SSH (`extraSetFlags = ["--ssh"]`), reboots on kernel panic, and lets the systemd hardware watchdog reboot a hung system.
 
-Enabled entries in `sanctum.services` need distinct domains, including services with a custom proxy. When enabled, nginx reserves the base domain and, with SSH over TLS, its SNI domain. Generic proxies need a nonzero `port`; set `reverseProxy = false` for a custom virtual host.
+`sanctum-croc`, `sanctum-microbin`, `sanctum-ttyd`, `sanctum-vaultwarden` and `sanctum-skinem` import SOPS themselves. Hosts using only other leaves need no SOPS configuration for Sanctum. [Skinem](features/sanctum/skinem/README.md) provides independent web access with nginx TLS, optional Telegram credentials and read-only Homepage probes. The service defaults to off; its private source comes from the SSH flake input.
 
-`sanctum-core` supplies the shared Sanctum schema. Every `sanctum-*` service leaf imports it, while `sanctum` aggregates the core and every service leaf. `sanctum-croc`, `sanctum-microbin`, `sanctum-ttyd`, `sanctum-vaultwarden`, and `sanctum-skinem` import SOPS themselves; hosts using other leaves do not need SOPS unless they configure it independently.
+## Add a Sanctum service
 
-[skinem](features/sanctum/skinem/README.md) provides independent web access, nginx TLS,
-optional Telegram credentials, and read-only Homepage availability probes. It is
-disabled by default and obtains private source through the SSH flake input.
+A typical service needs two changes: define a leaf and register its name. For example, to add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:
+
+```nix
+import ../_service.nix "prometheus" ({
+  cfg,
+  lib,
+  ...
+}: {
+  options.port = lib.mkOption {
+    type = lib.types.port;
+    default = 9095;
+  };
+
+  registry = {
+    inherit (cfg) port;
+    allowedNetworks = lib.mkDefault ["100.64.0.0/10"];
+    homepage = {
+      enable = true;
+      category = "Monitoring";
+      name = "Prometheus";
+    };
+  };
+
+  config.services.prometheus = {
+    enable = true;
+    listenAddress = "127.0.0.1";
+    inherit (cfg) port;
+  };
+})
+```
+
+Add `"prometheus"` to `serviceNames` in [default.nix](features/sanctum/default.nix). This imports `sanctum-prometheus` into the `sanctum` aggregate and generates standalone and enabled checks. An unlisted export fails `nixos-inventory`. Only add an entry to `sanctumFixtures` in [checks/nixos-modules.nix](../checks/nixos-modules.nix) if the enabled check needs extra setup, such as a user or an encrypted SOPS file.
+
+```sh
+devenv shell flake-test nixos-inventory
+devenv shell flake-test nixos-module-sanctum-prometheus
+devenv shell flake-test nixos-enabled-sanctum-prometheus
+devenv shell flake-test nixos-aggregate-sanctum
+devenv shell flake-test sanctum-invariants
+```
+
+Registration leaves the service off. On a host that imports `sanctum`, set `sanctum.prometheus.enable = true;` to run it. A host can also import `sanctum-prometheus` alone. Enable `sanctum.nginx` and `sanctum.homepage` separately for the proxy and dashboard, importing those leaves too if the host does not use the aggregate. The example uses port 9095 to avoid Cockpit's 9090 and restricts nginx access to the tailnet range.
+
+### Service interface
+
+[`_service.nix`](features/sanctum/_service.nix) exports `nixosModules.sanctum-<name>`, imports `sanctum-core` and adds `sanctum.<name>.enable`. The callback receives `cfg` (the service's options), `sanctum` (all Sanctum settings), the NixOS `config`, `lib`, `pkgs`, `name`, `inputs` and `self`. Use `imports` for prerequisites, `options` for service settings and `description` for the enable option. The helper applies `config` and `registry` only when enabled. Keep package overrides, credentials and upstream NixOS settings in the leaf.
+
+- For HTTP, `registry` creates an enabled [`sanctum.services.<name>`](features/sanctum/_core-options.nix) entry with domain `<name>.<sanctum.domain>`. [nginx](features/sanctum/nginx/default.nix) proxies to the loopback address on `registry.port`, which must be nonzero. Empty `allowedNetworks` means public access. [Homepage](features/sanctum/homepage/default.nix) lists entries with `homepage.enable = true` and monitors the HTTPS link unless `siteMonitor` overrides it. See [Sonarr](features/sanctum/arr/sonarr.nix) for a fixed-port example.
+- For a custom virtual host, set `registry.reverseProxy = false` and define the routes in the leaf. Skinem imports and enables nginx, uses [its own routes](features/sanctum/skinem/_virtual-host.nix) and registers a separate health URL and widget. All enabled entries need distinct domains. nginx also reserves the base domain and the SSH-over-TLS name when configured.
+- For raw TCP or infrastructure, omit `registry`. [Croc](features/sanctum/croc/default.nix) configures its own ports and firewall. Like [ttyd](features/sanctum/ttyd/default.nix), it imports SOPS itself and passes secrets through systemd credentials. Never put secret values in the registry.
