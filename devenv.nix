@@ -20,6 +20,7 @@ in {
     flake-fmt.exec = command "format";
     flake-eval.exec = command "eval";
     flake-check.exec = command "check";
+    flake-test.exec = command "test";
     flake-build.exec = command "build";
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
@@ -66,8 +67,8 @@ in {
   };
 
   enterShell = ''
-    echo 'flake: flake-fmt | flake-eval | flake-build PACKAGE | flake-host HOST'
-    echo 'Tests: devenv test; build all checks: devenv --profile full test'
-    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (interactive)'
+    echo 'flake: flake-fmt | flake-eval | flake-build PACKAGE | flake-host HOST' >&2
+    echo 'Tests: devenv test | flake-test --list | flake-test CHECK | devenv --profile full test' >&2
+    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (interactive)' >&2
   '';
 }

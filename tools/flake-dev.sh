@@ -89,6 +89,21 @@ case "$command" in
     nix flake check "path:$source" --no-write-lock-file --show-trace \
       "${skinem_input_flags[@]}" "${flags[@]}"
     ;;
+  test)
+    if [[ $# != 1 || ( $1 != --list && ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ) ]]; then
+      echo 'Usage: flake-test --list | flake-test CHECK' >&2
+      exit 2
+    fi
+    system=$(nix eval --impure --raw --expr builtins.currentSystem)
+    if [[ $1 == --list ]]; then
+      source=$(source_snapshot)
+      nix eval --json "path:$source#checks.$system" --no-write-lock-file \
+        --option allow-import-from-derivation false "${skinem_input_flags[@]}" \
+        --apply builtins.attrNames | jq -r '.[]'
+    else
+      build_output "checks.$system.$1" "check-$1"
+    fi
+    ;;
   build)
     if [[ $# != 1 || ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
       echo 'Usage: flake-build <package-output>, e.g. environment' >&2
@@ -116,7 +131,7 @@ case "$command" in
     [[ $command == deploy-check ]] || deploy_system "$source" "$node"
     ;;
   *)
-    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|build PACKAGE|host HOST|deploy-check [NODE]|deploy [NODE]}' >&2
+    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|test (--list|CHECK)|build PACKAGE|host HOST|deploy-check [NODE]|deploy [NODE]}' >&2
     exit 2
     ;;
 esac

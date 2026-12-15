@@ -160,7 +160,10 @@ class CommandTests(unittest.TestCase):
             "    if any('#deploy.nodes.' in arg for arg in sys.argv):\n"
             "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'server', 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
-            "    print('/nix/store/fixture-source')\n"
+            "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
+            "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
+            "    else: print('/nix/store/fixture-source')\n"
+            "if sys.argv[1] == 'build' and 'NIX_TEST_BUILD_EXIT' in os.environ: sys.exit(int(os.environ['NIX_TEST_BUILD_EXIT']))\n"
             "if sys.argv[1] == 'run': sys.exit(int(os.environ.get('NIX_TEST_RUN_EXIT', '0')))\n"
             "sys.exit(int(os.environ.get('NIX_TEST_EXIT', '0')))\n"
         )
@@ -246,7 +249,7 @@ class CommandTests(unittest.TestCase):
 
     def test_cpu_budget_does_not_apply_to_preflight_or_other_commands(self):
         for arguments in [("deploy-check", "tai-lung"), ("build", "environment"),
-                          ("host", "gru"), ("eval",), ("check",)]:
+                          ("host", "gru"), ("eval",), ("check",), ("test", "pi-runtime")]:
             with self.subTest(arguments=arguments):
                 start = len(self.calls()) if self.log.exists() else 0
                 self.assertEqual(self.run_command(*arguments).returncode, 0)
@@ -290,6 +293,27 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.calls()[-1][:2], ["flake", "check"])
         self.assertNotIn("--no-build", self.calls()[-1])
 
+    def test_list_checks_evaluates_only_the_names_for_this_system(self):
+        result = self.run_command("test", "--list")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["pi-runtime", "sanctum-invariants"])
+        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval", "eval"])
+        self.assertEqual(self.calls()[-1], ["eval", "--json", "path:/nix/store/fixture-source#checks.x86_64-linux",
+                                           "--no-write-lock-file", "--option", "allow-import-from-derivation", "false",
+                                           "--apply", "builtins.attrNames"])
+
+    def test_build_a_single_named_check_from_the_snapshot(self):
+        result = self.run_command("test", "sanctum-invariants")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval", "build"])
+        self.assertEqual(self.calls()[-1], ["build", "path:/nix/store/fixture-source#checks.x86_64-linux.sanctum-invariants",
+                                           "--no-write-lock-file", "--show-trace", "--out-link",
+                                           f"{self.root}/.devenv/builds/check-sanctum-invariants"])
+
+    def test_check_build_failure_is_propagated(self):
+        result = self.run_command("test", "missing", NIX_TEST_BUILD_EXIT="42")
+        self.assertEqual(result.returncode, 42)
+
     def test_package_build_has_a_separate_ignored_result(self):
         self.assertEqual(self.run_command("build", "environment").returncode, 0)
         self.assertEqual(self.calls()[-1], ["build", "path:/nix/store/fixture-source#environment",
@@ -307,6 +331,8 @@ class CommandTests(unittest.TestCase):
 
     def test_invalid_arguments_fail_before_calling_nix(self):
         for arguments in [("build",), ("build", "--impure"), ("build", "a", "b"),
+                          ("test",), ("test", "--list", "a"), ("test", "a", "b"), ("test", "--impure"),
+                          ("test", "a.b"), ("test", "a#b"), ("test", "../a"), ("test", ""),
                           ("host",), ("host", "unknown"), ("host", "gru", "aku"), ("switch",)]:
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.run_command(*arguments).returncode, 2)
@@ -319,7 +345,8 @@ class CommandTests(unittest.TestCase):
         upstream = self.root / "private source"
         upstream.mkdir()
         (upstream / "flake.nix").write_text("{}")
-        for arguments in [("eval",), ("check",), ("build", "environment"), ("host", "gru")]:
+        for arguments in [("eval",), ("check",), ("test", "--list"), ("test", "pi-runtime"),
+                          ("build", "environment"), ("host", "gru")]:
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.run_command(*arguments, FLAKE_SKINEM_SOURCE=str(upstream)).returncode, 0)
                 call = self.calls()[-1]

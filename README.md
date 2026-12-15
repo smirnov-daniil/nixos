@@ -17,12 +17,16 @@ Once the CLI is installed, use `devenv shell`, or run `devenv allow` once in the
 devenv test                         # format, workflow regression tests, whole-flake evaluation
 devenv tasks run flake:format        # format repository Nix files
 devenv tasks run flake:eval          # evaluate without building checks
+devenv shell flake-test --list       # list check names for the current system
+devenv shell flake-test sanctum-invariants
 devenv --profile full test          # also build all flake checks; potentially expensive
 devenv shell flake-build environment # build one package
 devenv --profile gru tasks run flake:host # build Gru, never switch it
 ```
 
-Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. The `aku`, `gru`, `lich`, and `tai-lung` profiles select the default host for `flake-host`; an explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
+`flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `tmux-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
+
+Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. The `aku`, `gru`, `lich`, and `tai-lung` profiles select the default host for `flake-host`; an explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
 Checks and builds use a filtered source snapshot. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
 
@@ -650,6 +654,8 @@ Prefer `devenv test` during development. It includes new files without copying l
 ```bash
 bash tools/flake-dev.sh format --check
 bash tools/flake-dev.sh eval
+bash tools/flake-dev.sh test --list
+bash tools/flake-dev.sh test sanctum-invariants
 bash tools/flake-dev.sh check
 bash tools/flake-dev.sh host <host>
 ```
