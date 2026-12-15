@@ -1,5 +1,13 @@
-{lib, ...}:
-with lib; {
+{
+  config,
+  lib,
+  ...
+}:
+with lib; let
+  enabled = filterAttrs (_: service: service.enable) config.sanctum.services;
+  domains = config.sanctum.reservedDomains ++ map (service: service.domain) (attrValues enabled);
+  byDomain = groupBy (domain: toLower (removeSuffix "." domain)) domains;
+in {
   options.sanctum = {
     domain = mkOption {
       type = types.str;
@@ -17,6 +25,13 @@ with lib; {
       type = types.str;
       default = "server";
       description = "Account used by interactive admin services such as the browser terminal.";
+    };
+
+    reservedDomains = mkOption {
+      internal = true;
+      type = types.listOf types.str;
+      default = [];
+      description = "Domains claimed outside the service registry.";
     };
 
     services = mkOption {
@@ -90,5 +105,15 @@ with lib; {
     };
   };
 
-  config.sanctum.services = {};
+  config.assertions =
+    mapAttrsToList (name: service: {
+      assertion = service.reverseProxy -> (service.port != null && service.port > 0);
+      message = "sanctum.services.${name}: a generic reverse proxy requires a nonzero port.";
+    })
+    enabled
+    ++ mapAttrsToList (domain: owners: {
+      assertion = length owners == 1;
+      message = "sanctum: domain '${domain}' is claimed more than once.";
+    })
+    byDomain;
 }

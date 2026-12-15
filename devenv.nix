@@ -47,6 +47,7 @@ in {
     "flake:format-check" = task "flake-fmt --check";
     "flake:workflow-test" = task ''
       python3 -m unittest discover -s tools -p 'test_*.py' -v
+      nix eval --offline --impure --expr 'assert import ./checks/_sanctum-registry.nix (import ${pkgs.path}/lib); true'
       shellcheck tools/flake-dev.sh
       actionlint
     '';

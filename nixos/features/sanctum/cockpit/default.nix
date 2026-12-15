@@ -16,7 +16,7 @@
         port = mkOption {
           type = types.port;
           default = 9090;
-          description = "${service} loopback port";
+          description = "Cockpit socket port; the module does not open it in the firewall.";
         };
         domain = mkOption {
           type = types.str;
