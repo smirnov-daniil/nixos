@@ -6,7 +6,7 @@ description: Add NixOS features, packages, and explicitly composed hosts safely 
 # Extend the dendritic Nix flake
 
 1. Follow the recursive module discovery rules in `README.md`: ordinary discovered `.nix` files must be flake-parts modules; `_*.nix` helpers require explicit imports. Hidden/generated/local state and symlinks are excluded.
-2. Export features as `flake.nixosModules.<name>`. Keep leaves independently usable, add them to the explicit `leaves` check inventory, and add an enabled fixture when useful. Keep production aggregates such as Sanctum explicit.
+2. Export features as `flake.nixosModules.<name>`. Keep leaves independently usable, add them to the explicit `leaves` check inventory, and add an enabled fixture when useful. For Sanctum, follow `nixos/README.md#add-a-sanctum-service` instead: `_service.nix` exports the leaf, and `serviceNames` in `nixos/features/sanctum/default.nix` supplies both the aggregate and the two module checks.
 3. Export packages under `perSystem.packages`. Use `self'.packages` within `perSystem`; capture outer `self` and select `self.packages.${pkgs.stdenv.hostPlatform.system}` inside exported NixOS modules.
 4. Build hosts from `<host>-configuration` and `<host>-hardware` constituent outputs. In `default.nix`, import `hosts/_lib.nix`, compose the constituents into compatibility output `nixosModules.<host>`, then call `mkHost` for `nixosConfigurations.<host>`.
 5. Generate host checks by filtering `self.nixosConfigurations` to the current `perSystem` platform. Keep host-specific package invariants platform-gated.

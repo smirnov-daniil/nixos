@@ -25,7 +25,7 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 - Feature: export a named `flake.nixosModules` leaf, add standalone and enabled checks as appropriate, then import it from the selected host.
 - Package: export it under `perSystem.packages`, then add it explicitly to a feature, wrapper, or package bundle when installation is intended.
 - Host: use the three-file host pattern and `hosts/_lib.nix`; host evaluation checks are generated automatically.
-- Keep Sanctum aggregate membership explicit in `nixos/features/sanctum/default.nix`.
+- [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` and register the name once in `serviceNames` in `nixos/features/sanctum/default.nix`. This drives the aggregate and both module checks. Keep host enablement separate.
 - Keep encrypted secrets under each host's `secrets/` directory and never add plaintext credentials.
 
 ## Validation
