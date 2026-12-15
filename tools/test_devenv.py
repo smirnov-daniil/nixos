@@ -93,8 +93,38 @@ class PinTests(unittest.TestCase):
 
         flake = locked_input("flake.lock", "nixpkgs")
         shell = locked_input("devenv.lock", "nixpkgs")
-        self.assertEqual(flake, shell, "Update devenv.yaml's nixpkgs revision, then run devenv update nixpkgs")
+        self.assertEqual(flake, shell, "Run python3 tools/sync_nixpkgs.py")
         self.assertIn(f"github:NixOS/nixpkgs/{flake['rev']}", (ROOT / "devenv.yaml").read_text())
+
+
+class PinSyncTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "tools").mkdir()
+        self.command = ["python3", "tools/sync_nixpkgs.py"]
+        for name in ["flake.lock", "devenv.yaml", "devenv.lock", "tools/sync_nixpkgs.py"]:
+            (self.root / name).write_bytes((ROOT / name).read_bytes())
+        lock = json.loads((self.root / "devenv.lock").read_text())
+        node = lock["nodes"][lock["root"]]["inputs"]["nixpkgs"]
+        rev = lock["nodes"][node]["locked"]["rev"]
+        for path in [self.root / "devenv.yaml", self.root / "devenv.lock"]:
+            path.write_text(path.read_text().replace(rev, "0" * 40))
+
+    def test_sync_updates_only_the_shell_pin(self):
+        for _ in range(2):
+            subprocess.run(self.command, cwd=self.root, check=True)
+            for name in ["flake.lock", "devenv.yaml", "devenv.lock"]:
+                self.assertEqual((self.root / name).read_bytes(), (ROOT / name).read_bytes())
+
+    def test_sync_refuses_an_unrecognized_shell_url_before_writing(self):
+        before = (self.root / "devenv.lock").read_bytes()
+        (self.root / "devenv.yaml").write_text("inputs: {}\n")
+        result = subprocess.run(self.command, cwd=self.root, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("inputs.nixpkgs.url", result.stderr)
+        self.assertEqual((self.root / "devenv.lock").read_bytes(), before)
 
 
 class CommandTests(unittest.TestCase):
