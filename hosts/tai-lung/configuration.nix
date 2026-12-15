@@ -179,6 +179,19 @@
         };
       };
       flaresolverr.enable = true;
+      skinem.package = inputs.skinem.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server.overrideAttrs (old: {
+        postPatch =
+          (old.postPatch or "")
+          + ''
+            cat > server/src/tuple-get.cpp <<'EOF'
+            #include <tuple>
+            #include <boost/system/error_code.hpp>
+            using ErrorCode = boost::system::error_code;
+            template ErrorCode& std::get<0, ErrorCode>(std::tuple<ErrorCode>&) noexcept;
+            EOF
+            echo 'target_sources(skinem-server PRIVATE src/tuple-get.cpp)' >> server/CMakeLists.txt
+          '';
+      });
       xray = {
         enable = true;
         settingsFile = config.sops.secrets.xray.path;
