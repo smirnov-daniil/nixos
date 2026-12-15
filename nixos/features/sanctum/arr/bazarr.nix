@@ -1,44 +1,25 @@
-{self, ...}: {
-  flake.nixosModules.sanctum-bazarr = {
-    config,
-    lib,
-    ...
-  }: let
-    service = "bazarr";
-    cfg = config.sanctum."${service}";
-    sanctum = config.sanctum;
-  in {
-    imports = [self.nixosModules.sanctum-core];
-
-    options.sanctum."${service}" = {
-      enable = lib.mkEnableOption {
-        description = "Enable ${service}";
-      };
-    };
-
-    config = lib.mkIf cfg.enable {
-      users.groups.media = {};
-
-      sanctum.services."${service}" = {
-        enable = true;
-        domain = "${service}.${sanctum.domain}";
-        port = config.services."${service}".listenPort;
-        description = "Subtitle manager";
-        homepage = {
-          enable = true;
-          category = "Media";
-          name = "${service}";
-          icon = "${service}.svg";
-          description = "Subtitle manager";
-        };
-      };
-
-      services."${service}" = {
-        enable = true;
-        user = "${service}";
-        group = "media";
-        dataDir = "/srv/${service}";
-      };
+import ../_service.nix "bazarr" ({
+  config,
+  name,
+  ...
+}: {
+  registry = {
+    inherit (config.services.bazarr.settings.general) port;
+    description = "Subtitle manager";
+    homepage = {
+      enable = true;
+      category = "Media";
+      description = "Subtitle manager";
     };
   };
-}
+
+  config = {
+    users.groups.media = {};
+    services.bazarr = {
+      enable = true;
+      user = name;
+      group = "media";
+      dataDir = "/srv/${name}";
+    };
+  };
+})
