@@ -1,6 +1,7 @@
 {
   inputs,
   self,
+  sanctumServiceNames,
   ...
 }: {
   perSystem = {
@@ -28,43 +29,33 @@
       builtins.seq host.config.system.build.toplevel.drvPath (
         pkgs.runCommand "nixos-host-${name}" {} "touch $out"
       );
-    leaves = {
-      preferences = self.nixosModules.preferences;
-      user-environment = self.nixosModules.user-environment;
-      desktop-session = self.nixosModules.desktop-session;
-      display-mirror = self.nixosModules.display-mirror;
-      deploy-rs-server = self.nixosModules.deploy-rs-server;
-      deploy-rs-initiator = self.nixosModules.deploy-rs-initiator;
-      gtk = self.nixosModules.gtk;
-      intel = self.nixosModules.intel;
-      net = self.nixosModules.net;
-      nix = self.nixosModules.nix;
-      pipewire = self.nixosModules.pipewire;
-      rex = self.nixosModules.rex;
-      vm = self.nixosModules.vm;
-      wsl = self.nixosModules.wsl;
-      zen-browser = self.nixosModules.zen-browser;
-      browsec = self.nixosModules.browsec;
-      apps = self.nixosModules.apps;
-      wireguard = self.nixosModules.wireguard;
-      sanctum-core = self.nixosModules.sanctum-core;
-      sanctum-bazarr = self.nixosModules.sanctum-bazarr;
-      sanctum-cockpit = self.nixosModules.sanctum-cockpit;
-      sanctum-croc = self.nixosModules.sanctum-croc;
-      sanctum-homepage = self.nixosModules.sanctum-homepage;
-      sanctum-jellyfin = self.nixosModules.sanctum-jellyfin;
-      sanctum-jellyseerr = self.nixosModules.sanctum-jellyseerr;
-      sanctum-lidarr = self.nixosModules.sanctum-lidarr;
-      sanctum-microbin = self.nixosModules.sanctum-microbin;
-      sanctum-nginx = self.nixosModules.sanctum-nginx;
-      sanctum-prowlarr = self.nixosModules.sanctum-prowlarr;
-      sanctum-qbittorrent = self.nixosModules.sanctum-qbittorrent;
-      sanctum-radarr = self.nixosModules.sanctum-radarr;
-      sanctum-sonarr = self.nixosModules.sanctum-sonarr;
-      sanctum-skinem = self.nixosModules.sanctum-skinem;
-      sanctum-ttyd = self.nixosModules.sanctum-ttyd;
-      sanctum-vaultwarden = self.nixosModules.sanctum-vaultwarden;
-    };
+    sanctumLeaves = lib.genAttrs (map (name: "sanctum-${name}") sanctumServiceNames) (name: self.nixosModules.${name});
+    leaves =
+      sanctumLeaves
+      // {
+        inherit
+          (self.nixosModules)
+          preferences
+          user-environment
+          desktop-session
+          display-mirror
+          deploy-rs-server
+          deploy-rs-initiator
+          gtk
+          intel
+          net
+          nix
+          pipewire
+          rex
+          vm
+          wsl
+          zen-browser
+          browsec
+          apps
+          wireguard
+          sanctum-core
+          ;
+      };
     aggregates = {
       base = self.nixosModules.base;
       general = self.nixosModules.general;
@@ -77,76 +68,64 @@
     exportedModules = builtins.attrNames self.nixosModules;
     untested = lib.subtractLists coveredModules exportedModules;
     missing = lib.subtractLists exportedModules coveredModules;
-    inventory = assert lib.assertMsg (untested == []) "Add these nixosModules to leaves or aggregates in checks/nixos-modules.nix: ${lib.concatStringsSep ", " untested}";
+    inventory = assert lib.assertMsg (untested == []) "Register untested nixosModules in checks/nixos-modules.nix or Sanctum's serviceNames in nixos/features/sanctum/default.nix: ${lib.concatStringsSep ", " untested}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
       pkgs.runCommand "nixos-inventory" {} "touch $out";
-    enableSanctum = name: module: {
-      imports = [module];
+    secretFixture.sops = {
+      defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
+      age.keyFile = "/tmp/age-key.txt";
+    };
+    sanctumFixtures = {
+      croc = secretFixture;
+      microbin = secretFixture;
+      ttyd = secretFixture // {users.users.server.isNormalUser = true;};
+      vaultwarden = secretFixture;
+    };
+    enableSanctum = moduleName: module: let
+      name = lib.removePrefix "sanctum-" moduleName;
+    in {
+      imports = [module (sanctumFixtures.${name} or {})];
       sanctum.${name}.enable = true;
     };
-    enableSecretSanctum = name: module: {
-      imports = [module];
-      sanctum.${name}.enable = true;
-      sops = {
-        defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
-        age.keyFile = "/tmp/age-key.txt";
-      };
-    };
-    enabledLeaves = {
-      rex = {
-        imports = [self.nixosModules.rex];
-        services.rex.enable = true;
-      };
-      sanctum-bazarr = enableSanctum "bazarr" self.nixosModules.sanctum-bazarr;
-      sanctum-cockpit = enableSanctum "cockpit" self.nixosModules.sanctum-cockpit;
-      sanctum-croc = enableSecretSanctum "croc" self.nixosModules.sanctum-croc;
-      sanctum-homepage = enableSanctum "homepage" self.nixosModules.sanctum-homepage;
-      sanctum-jellyfin = enableSanctum "jellyfin" self.nixosModules.sanctum-jellyfin;
-      sanctum-jellyseerr = enableSanctum "jellyseerr" self.nixosModules.sanctum-jellyseerr;
-      sanctum-lidarr = enableSanctum "lidarr" self.nixosModules.sanctum-lidarr;
-      sanctum-microbin = enableSecretSanctum "microbin" self.nixosModules.sanctum-microbin;
-      sanctum-nginx = enableSanctum "nginx" self.nixosModules.sanctum-nginx;
-      sanctum-prowlarr = enableSanctum "prowlarr" self.nixosModules.sanctum-prowlarr;
-      sanctum-qbittorrent = enableSanctum "qbittorrent" self.nixosModules.sanctum-qbittorrent;
-      sanctum-radarr = enableSanctum "radarr" self.nixosModules.sanctum-radarr;
-      sanctum-sonarr = enableSanctum "sonarr" self.nixosModules.sanctum-sonarr;
-      sanctum-skinem = enableSanctum "skinem" self.nixosModules.sanctum-skinem;
-      sanctum-skinem-credentials = {
-        imports = [self.nixosModules.sanctum-skinem];
-        sanctum.skinem = {
-          enable = true;
-          localDatabase = false;
-          secrets.DATABASE_URL = "skinem/database-url";
+    enabledLeaves =
+      lib.mapAttrs enableSanctum sanctumLeaves
+      // {
+        rex = {
+          imports = [self.nixosModules.rex];
+          services.rex.enable = true;
         };
-        sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
-        sops.age.keyFile = "/tmp/test-age-key";
-      };
-      sanctum-ttyd =
-        enableSecretSanctum "ttyd" self.nixosModules.sanctum-ttyd
-        // {users.users.server.isNormalUser = true;};
-      sanctum-vaultwarden = enableSecretSanctum "vaultwarden" self.nixosModules.sanctum-vaultwarden;
-      vm-admin = {
-        imports = [self.nixosModules.vm];
-        features.vm.adminUser = "operator";
-        users.users.operator.isNormalUser = true;
-      };
-      deploy-rs-server = {
-        imports = [self.nixosModules.deploy-rs-server];
-        features.deploy-rs.server = {
-          enable = true;
-          user = "operator";
+        sanctum-skinem-credentials = {
+          imports = [self.nixosModules.sanctum-skinem];
+          sanctum.skinem = {
+            enable = true;
+            localDatabase = false;
+            secrets.DATABASE_URL = "skinem/database-url";
+          };
+          sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
+          sops.age.keyFile = "/tmp/test-age-key";
         };
-        users.users.operator.isNormalUser = true;
+        vm-admin = {
+          imports = [self.nixosModules.vm];
+          features.vm.adminUser = "operator";
+          users.users.operator.isNormalUser = true;
+        };
+        deploy-rs-server = {
+          imports = [self.nixosModules.deploy-rs-server];
+          features.deploy-rs.server = {
+            enable = true;
+            user = "operator";
+          };
+          users.users.operator.isNormalUser = true;
+        };
+        deploy-rs-initiator = {
+          imports = [self.nixosModules.deploy-rs-initiator];
+          features.deploy-rs.initiator.enable = true;
+        };
+        display-mirror = {
+          imports = [self.nixosModules.display-mirror];
+          features.display-mirror.enable = true;
+        };
       };
-      deploy-rs-initiator = {
-        imports = [self.nixosModules.deploy-rs-initiator];
-        features.deploy-rs.initiator.enable = true;
-      };
-      display-mirror = {
-        imports = [self.nixosModules.display-mirror];
-        features.display-mirror.enable = true;
-      };
-    };
     hostsForSystem = lib.filterAttrs (_: host: host.pkgs.stdenv.hostPlatform.system == system) self.nixosConfigurations;
     taiLung = self.nixosConfigurations.tai-lung.config;
     isTaiLungSystem = self.nixosConfigurations.tai-lung.pkgs.stdenv.hostPlatform.system == system;
