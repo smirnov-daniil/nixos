@@ -37,18 +37,24 @@ class SourceFixture(unittest.TestCase):
     def relative_files(self, operation):
         return [str(Path(path).relative_to(self.root)) for path in self.evaluate(operation)]
 
-    def test_module_discovery_excludes_helpers_and_devenv(self):
-        for name in ["parts.nix", "hosts/new/default.nix", "_helper.nix", "flake.nix", "devenv.nix"]:
+    def test_only_module_roots_are_discovered(self):
+        modules = ["checks/test.nix", "hosts/new/default.nix", "nixos/features/new.nix", "packages/new.nix"]
+        others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "docs/examples/example.nix",
+                  "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix"]
+        for name in modules + others:
             self.create(name)
-        self.assertEqual(self.relative_files("moduleFiles"), ["hosts/new/default.nix", "parts.nix"])
+        self.assertEqual(self.relative_files("moduleFiles"), modules)
+        self.assertCountEqual(self.relative_files("nixFiles"), modules + others)
 
     def test_generated_hidden_and_symlinked_modules_are_not_imported(self):
-        for name in [".devenv/bootstrap/default.nix", ".direnv/a.nix", ".hidden/a.nix",
-                     "result-test/a.nix", "devenv.local.nix"]:
+        for name in ["packages/.devenv/bootstrap/default.nix", "packages/.direnv/a.nix", "hosts/.hidden/a.nix",
+                     "packages/node_modules/vendor/module.nix", "hosts/result-test/a.nix", "hosts/devenv.local.nix"]:
             self.create(name, "not valid Nix")
-        (self.root / "cycle").symlink_to(self.root, target_is_directory=True)
-        (self.root / "linked.nix").symlink_to(self.root / "devenv.local.nix")
+        (self.root / "hosts/cycle").symlink_to(self.root, target_is_directory=True)
+        (self.root / "packages/linked.nix").symlink_to(self.root / "hosts/devenv.local.nix")
+        (self.root / "checks").symlink_to(self.create("docs/example.nix").parent, target_is_directory=True)
         self.assertEqual(self.relative_files("moduleFiles"), [])
+        self.assertEqual(self.relative_files("nixFiles"), ["docs/example.nix"])
 
     def test_formatter_includes_helpers_and_devenv(self):
         for name in ["_helper.nix", "devenv.nix", "flake.nix", ".devenv/generated.nix"]:
@@ -73,6 +79,18 @@ class SourceFixture(unittest.TestCase):
             self.assertEqual(self.evaluate("snapshot"), before)
         self.create("parts.nix", "{ changed = true; }")
         self.assertNotEqual(self.evaluate("snapshot"), before)
+
+    def test_agent_resources_remain_but_local_state_is_excluded(self):
+        resources = [".pi/skills/demo/SKILL.md", ".agents/rules/project.md", ".claude/skills/demo/SKILL.md"]
+        for name in resources:
+            self.create(name)
+        before = self.evaluate("snapshot")
+        for name in [".pi/state/session.json", ".pi/memory/MEMORY.md", ".pi/settings.json", ".claude/cache/session.json",
+                     ".agents/memory/MEMORY.md", ".tasks/project/STATE.md", "node_modules/demo/index.js"]:
+            self.create(name, "local data")
+        self.assertEqual(self.evaluate("snapshot"), before)
+        for name in resources:
+            self.assertTrue((Path(before) / name).is_file())
 
     def test_claude_generated_files_are_excluded_but_handwritten_commands_remain(self):
         self.create(".claude/commands/review.md", "handwritten instructions")
