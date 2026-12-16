@@ -536,11 +536,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1793976783,
-        "narHash": "sha256-qqxCTUVtD+oIo953sIxSVEavSf3+OCCLMqHCBgHoCcc=",
+        "lastModified": 1797453210,
+        "narHash": "sha256-GZ6bMH75IOSv+yPrfXaGYsSPPFOzcGzAH4N8Eiveb8M=",
         "ref": "master",
-        "rev": "6373cd1e80c2356024bd8fcdbe7a4d2e33e0f009",
-        "revCount": 136,
+        "rev": "4161c55120f8f9ca8956b71fae24f5d8355195f3",
+        "revCount": 178,
         "type": "git",
         "url": "ssh://git@github.com/smirnov-daniil/tributum.git"
       },
