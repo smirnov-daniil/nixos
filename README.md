@@ -378,8 +378,10 @@ unofficial `rex-tui` terminal client. From Ghostty's plain shell, explicitly run
 `rex server start`, then `rex-tui create work`; later use `rex-tui attach work`.
 The existing ccmux/review integrations remain tmux-specific; they are not adapted
 to Rex.
-No server is enabled on any host, no network listener is exposed, and no agent
-settings are rewritten by installing the packages. Boot startup is opt-in.
+Desktop startup is opt-in. [Tai Lung](packages/rex/README.md#connecting-to-tai-lung)
+starts a personal Rex service for `server` at boot. It accepts connections via
+existing SSH without opening a new port. Installing the packages does not rewrite
+agent settings.
 See [Rex setup and limitations](packages/rex/README.md) for personal-server usage,
 the separate `nixosModules.rex` system-service module, persistence, and updates.
 
