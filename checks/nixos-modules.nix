@@ -137,6 +137,8 @@
     isTaiLungSystem = self.nixosConfigurations.tai-lung.pkgs.stdenv.hostPlatform.system == system;
     gru = self.nixosConfigurations.gru.config;
     deployPackage = inputs.deploy-rs.packages.${system}.default;
+    rex = self.packages.${system}.rex;
+    rexUnit = taiLung.systemd.user.services.rex;
     hasPasswordlessSudo = lib.any (rule:
       lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands)
     taiLung.security.sudo.extraRules;
@@ -190,6 +192,10 @@
     ];
     assert taiLung.sops.age.keyFile == "/home/server/.config/sops/age/keys.txt";
     assert lib.elem pkgs.ghostty.terminfo taiLung.environment.systemPackages;
+    assert taiLung.users.users.server.linger && rexUnit.unitConfig.ConditionUser == "server";
+    assert rexUnit.enable && lib.elem "default.target" rexUnit.wantedBy && !rexUnit.restartIfChanged;
+    assert rexUnit.serviceConfig.ExecStart == "${rex}/bin/rex server run" && rexUnit.serviceConfig.Restart == "always";
+    assert !(taiLung.systemd.services ? rex);
     assert !lib.elem deployPackage taiLung.environment.systemPackages;
     assert lib.elem deployPackage gru.environment.systemPackages;
     assert !taiLung.features.deploy-rs.server.passwordlessSudo;
@@ -200,6 +206,8 @@
       } ''
         test ! -e "$systemPath/sw/bin/ghostty"
         test -e "$systemPath/sw/share/terminfo/x/xterm-ghostty"
+        test "$systemPath/sw/bin/rex" -ef "${rex}/bin/rex"
+        test -e "$systemPath/etc/systemd/user/default.target.wants/rex.service"
         touch "$out"
       '';
   in {

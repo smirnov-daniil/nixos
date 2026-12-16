@@ -43,6 +43,10 @@
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media
       (import ./_media.nix {review = false;})
+      (import ./_rex.nix {
+        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
+        user = config.preferences.user.name;
+      })
     ];
 
     assertions =

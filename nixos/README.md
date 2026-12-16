@@ -19,6 +19,10 @@ Browser access lives in two more Sanctum leaves. `sanctum-ttyd` serves the `sanc
 
 `sanctum-croc`, `sanctum-microbin`, `sanctum-ttyd`, `sanctum-vaultwarden` and `sanctum-skinem` import SOPS themselves. Hosts using only other leaves need no SOPS configuration for Sanctum. [Skinem](features/sanctum/skinem/README.md) provides independent web access with nginx TLS, optional Telegram credentials and read-only Homepage probes. The service defaults to off; its private source comes from the SSH flake input.
 
+## Rex on Tai Lung
+
+Tai Lung runs a [personal Rex user service](../hosts/tai-lung/_rex.nix) for `server`. Lingering starts it at boot and keeps it running after logout. The service uses the account's private Unix socket, with no new network listener. From Gru, use `rex-tui -S ssh://server@homelab-tls ls` if `ssh homelab-tls` works, or substitute another working SSH alias. See [connecting to Tai Lung](../packages/rex/README.md#connecting-to-tai-lung) for session and update instructions.
+
 ## Optional Nixflix stack
 
 Tai Lung imports [sanctum-media](features/sanctum/media/default.nix) with a [guarded cutover](#tai-lung-media-cutover). On other hosts, import `self.nixosModules.sanctum-media` separately and set `sanctum.media.enable = true` to switch the eight media entries together. The module keeps the Sanctum registry, Homepage names and proxy ports. It runs the four Arr services, Jellyfin, Seerr and qBittorrent through Nixflix and uses the native Bazarr module. Do not separately enable their native daemons. This does not migrate files, provision indexer accounts or change a host's mount table.

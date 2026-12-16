@@ -12,7 +12,7 @@ Existing ccmux/review integrations remain tmux-specific, not Rex integrations.
 
 ## Personal server
 
-After entering the updated environment, run these explicitly from Ghostty:
+For a local desktop server, run these explicitly from Ghostty. For the managed server on Tai Lung, [connect over SSH](#connecting-to-tai-lung) instead.
 
 ```bash
 rex server start
@@ -51,6 +51,23 @@ installer if it still references an older Nix store path.
 `rex server stop` saves sessions but ends their running programs; it is not a
 client detach command. Do not stop a server with active work just to test a new
 package.
+
+## Connecting to Tai Lung
+
+NixOS manages `rex.service` for `server` on Tai Lung. Do not run `rex server install` or start a second server there. If you have a manual installation, check `systemctl --user cat rex.service` and `systemctl --user status rex.socket` before switching: a unit in your home directory can override the NixOS unit.
+
+On Gru, use an SSH alias that already reaches Tai Lung as `server`, for example `homelab-tls` or `homelab-443`. Check the service and list existing sessions first:
+
+```bash
+ssh homelab-tls 'systemctl --user status rex.service --no-pager'
+remote=ssh://server@homelab-tls
+rex-tui -S "$remote" ls
+rex-tui -S "$remote" create work
+```
+
+Create `work` only once. Press `Ctrl+]`, then `d` to detach. To return to the same shell, run `rex-tui -S "$remote" attach work`. SSH authenticates as `server` and connects to the private socket under `/run/user/$UID/rex/`. No extra port is needed.
+
+The user manager starts at boot, even before the first SSH login. Systemd restarts Rex after it exits. An ordinary configuration switch leaves a running Rex process alone. To pick up a new binary, save your work first and plan a reboot or an explicit service restart. Both end live programs; only saved session state can be restored.
 
 ## Optional NixOS system service
 
