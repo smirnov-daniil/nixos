@@ -159,6 +159,9 @@ with subtest(
             )
     machine.succeed("python /etc/media-api.py native")
     machine.succeed(
+        f"chmod 2755 {media}/music && install -d -o lidarr -g media -m 2775 {media}/music/artist"
+    )
+    machine.succeed(
         "cd /srv && mkdir -p qbittorrent/qBittorrent/downloads/music && "
         "printf unimported > media/torrent/music/unimported.wav && "
         "printf tagged > qbittorrent/qBittorrent/downloads/music/tagged.flac && "
@@ -194,6 +197,9 @@ with subtest(
     machine.succeed("python /etc/media-api.py empty")
     for name in services:
         ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
+        machine.succeed(
+            f"systemctl cat {name} | grep -Fx IPAddressDeny=any && systemctl cat {name} | grep -Fx IPAddressAllow=localhost"
+        )
         for path in (media, "/mnt/data/media/music", "/mnt/data/qbittorrent"):
             machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T {path} | grep -qw ro")
         for path in ("/srv/lidarr", "/srv/qbittorrent", f"{media}/torrent"):
@@ -204,7 +210,57 @@ with subtest(
     machine.succeed(
         f"cd {media}/music && sha256sum -c /root/checksums && test fixture.wav -ef {media}/torrent/music/fixture.wav"
     )
+    machine.succeed("cd /srv && sha256sum -c /root/original-state /root/old-downloads")
+
+with subtest(
+    "Enable normal operation on the reviewed state and import within each mount namespace"
+):
+    machine.succeed(
+        "/run/booted-system/specialisation/normal/bin/switch-to-configuration test",
+        timeout=360,
+    )
+    wait_for_stack()
+    machine.succeed("python /etc/media-api.py empty")
+    machine.succeed("cd /tmp && python /etc/media-api.py download", timeout=55)
+    machine.succeed("python /etc/media-api.py seed")
+    machine.succeed(
+        f"test $(stat -c %a:%U:%g {torrent}/music/fixture.wav) = 664:qbittorrent:987"
+    )
+    machine.succeed(f"test $(stat -c %a {media}/music) = 2755")
+    for name in services:
+        ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
+        for path in ("/mnt/data/media/music", "/mnt/data/qbittorrent"):
+            machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T {path} | grep -qw ro")
+        for path in ("/srv/lidarr", "/srv/qbittorrent", f"{media}/torrent"):
+            machine.succeed(f"{ns} runuser -u {name} -- test ! -x {path}")
+
+    def as_service(name):
+        return f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m -- runuser -u {name} --"
+
+    machine.fail(f"{as_service('lidarr')} mkdir {media}/music/new-artist")
+    for name, category in (("lidarr", "music"), ("sonarr", "tv"), ("radarr", "movies")):
+        source = f"{torrent}/{category}/fixture.wav"
+        if category != "music":
+            machine.succeed(
+                f"{as_service('qbittorrent')} sh -c 'umask 002; echo data > {source}'"
+            )
+        library = "music/artist" if category == "music" else category
+        target = f"{media}/{library}/new-import.wav"
+        machine.succeed(f"{as_service(name)} ln {source} {target}")
+        machine.succeed(f"test {source} -ef {target}")
+        for other in {"music/artist", "movies", "tv"} - {library}:
+            machine.fail(f"{as_service(name)} touch {media}/{other}/forbidden")
+    for category in ("movies", "tv"):
+        machine.succeed(f"{as_service('bazarr')} touch {media}/{category}/new.srt")
+    for name in ("bazarr", "qbittorrent", "jellyfin", "seerr", "prowlarr"):
+        machine.fail(f"{as_service(name)} touch {media}/music/artist/forbidden")
+    machine.succeed("systemctl restart qbittorrent")
+    machine.wait_for_open_port(8888)
+    machine.wait_until_succeeds("python /etc/media-api.py seed", timeout=45)
     machine.succeed(
         "tai-lung-media stop && systemctl start lidarr && ! systemctl is-active lidarr"
     )
+    refusal = machine.fail("tai-lung-media prepare 2>&1")
+    assert "requires the read-only review configuration" in refusal
+    machine.succeed(f"cd {media}/music && sha256sum -c /root/checksums")
     machine.succeed("cd /srv && sha256sum -c /root/original-state /root/old-downloads")

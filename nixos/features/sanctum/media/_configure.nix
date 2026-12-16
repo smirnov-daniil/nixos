@@ -116,6 +116,20 @@ in {
           map (name: "${cfg.stateDir}/${name}/${name}.db") arr
           ++ ["${cfg.stateDir}/jellyfin/data/data/jellyfin.db" "${cfg.stateDir}/seerr/settings.json"]
         );
+        sonarr-config.script = mkIf fresh (lib.mkBefore (let
+          inherit (config.nixflix.sonarr.config) hostConfig apiVersion apiKey;
+        in ''
+          until ${pkgs.curl}/bin/curl -fs --max-time 3 --variable key@${lib.escapeShellArg apiKey._secret} \
+            --expand-header 'X-Api-Key: {{key:trim}}' \
+            'http://127.0.0.1:${toString hostConfig.port}${hostConfig.urlBase}/api/${apiVersion}/config/host' \
+            | ${pkgs.jq}/bin/jq -e '(.username // "") != ""' >/dev/null; do
+            if (( SECONDS >= 90 )); then echo 'Sonarr did not initialize its first user' >&2; exit 1; fi
+            sleep 1
+          done
+        ''));
+        seerr-setup.preStart = mkIf fresh ''
+          ${pkgs.curl}/bin/curl -fs --retry 120 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null http://127.0.0.1:${toString config.nixflix.seerr.port}/api/v1/status
+        '';
         bazarr = {
           after = [setup];
           requires = [setup];

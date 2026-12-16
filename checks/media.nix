@@ -62,7 +62,8 @@
         sanctum.media.mode = lib.mkDefault "fresh";
         specialisation = {
           adopt.configuration.sanctum.media.mode = "adopt";
-          cutover.configuration.imports = [../hosts/tai-lung/_media.nix];
+          cutover.configuration.imports = [(import ../hosts/tai-lung/_media.nix {review = true;})];
+          normal.configuration.imports = [(import ../hosts/tai-lung/_media.nix {review = false;})];
           managed.configuration.sanctum.media = {
             mode = "managed";
             legacyDownloads = false;

@@ -1,16 +1,23 @@
-{
+{review}: {
   config,
   lib,
   pkgs,
   ...
 }: let
-  review = true;
   inherit (config.sanctum.media) stateDir mediaDir;
   daemons = ["sonarr" "radarr" "lidarr" "prowlarr" "bazarr" "jellyfin" "seerr" "qbittorrent"];
   oldDirs = map (name: "/srv/${name}") (lib.remove "seerr" daemons);
   gate = "${stateDir}/.enabled";
+  libraries = lib.genAttrs ["lidarr" "sonarr" "radarr"] (name: lib.head config.nixflix.${name}.mediaDirs);
+  writable =
+    lib.mapAttrs (_: _: [mediaDir]) libraries
+    // {
+      qbittorrent = [config.nixflix.torrentClients.qbittorrent.downloadsDir];
+      bazarr = [libraries.sonarr libraries.radarr];
+    };
   migration = pkgs.writeShellApplication {
     name = "tai-lung-media";
+    runtimeEnv.MEDIA_REVIEW = lib.boolToString review;
     runtimeInputs = with pkgs; [btrfs-progs coreutils findutils gawk rsync sqlite systemd util-linux];
     text = builtins.readFile ./media-cutover.sh;
   };
@@ -54,10 +61,17 @@ in {
           )
           ++ ["/var/lib/private/jellyseerr" "/var/lib/private/prowlarr" "${mediaDir}/torrent"]
         );
-        ProtectSystem = lib.mkIf review (lib.mkForce "strict");
-        PrivateTmp = lib.mkIf review (lib.mkForce "disconnected");
-        ReadWritePaths = lib.mkIf (review && name != "seerr") (["${stateDir}/${name}"] ++ lib.optional (name == "jellyfin") "/srv/jellyfin");
-        ReadOnlyPaths = lib.mkIf review [mediaDir];
+        ProtectSystem = lib.mkForce "strict";
+        PrivateTmp = lib.mkForce "disconnected";
+        ReadWritePaths = lib.mkIf (name != "seerr") (
+          ["${stateDir}/${name}"]
+          ++ lib.optional (name == "jellyfin") "/srv/jellyfin"
+          ++ lib.optionals (!review) (writable.${name} or [])
+        );
+        ReadOnlyPaths =
+          if !review && libraries ? ${name}
+          then lib.remove libraries.${name} (lib.attrValues libraries)
+          else [mediaDir];
         IPAddressDeny = lib.mkIf review ["any"];
         IPAddressAllow = lib.mkIf review ["localhost"];
       };

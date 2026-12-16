@@ -143,7 +143,7 @@ start() {
     fail 'Media startup failed; revoking automatic startup'
   fi
   trap - EXIT HUP INT TERM
-  printf 'Media stack started. Verify login, libraries and history before enabling writes.\n'
+  printf 'Media stack started. Verify login, libraries and history.\n'
 }
 
 stop() {
@@ -155,7 +155,10 @@ stop() {
 exec 9>/run/tai-lung-media.lock
 flock -n 9 || fail 'Another media transition is running'
 case "$*" in
-  prepare) prepare ;;
+  prepare)
+    [[ $MEDIA_REVIEW == true ]] || fail 'Preparation requires the read-only review configuration'
+    prepare
+    ;;
   start) start ;;
   stop) stop ;;
   *) fail 'Usage: tai-lung-media prepare|start|stop' ;;

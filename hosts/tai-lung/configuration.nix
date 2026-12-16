@@ -42,7 +42,7 @@
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media
-      ./_media.nix
+      (import ./_media.nix {review = false;})
     ];
 
     assertions =
