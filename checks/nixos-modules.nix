@@ -153,6 +153,14 @@
       sonarr = taiLung.nixflix.sonarr.dataDir;
     };
     expectedPaths = lib.genAttrs mediaDaemons (name: "${state}/${name}") // {jellyfin = "${state}/jellyfin/data";};
+    mediaWrites = {
+      lidarr = ["/srv/media"];
+      sonarr = ["/srv/media"];
+      radarr = ["/srv/media"];
+      qbittorrent = ["/srv/media/downloads/torrent"];
+      bazarr = ["/srv/media/tv" "/srv/media/movies"];
+      jellyfin = ["/srv/jellyfin"];
+    };
     taiLungInvariants = assert persistentPaths == expectedPaths;
     assert taiLung.nixflix.jellyfin.configDir == "${state}/jellyfin/config" && taiLung.nixflix.jellyfin.cacheDir == "${state}/jellyfin/cache";
     assert taiLung.sanctum.media.mode == "managed" && taiLung.sanctum.media.approved == [] && taiLung.sanctum.media.restoredCredentials;
@@ -166,11 +174,11 @@
     in
       unit.ProtectSystem
       == "strict"
-      && lib.elem "/srv/media" unit.ReadOnlyPaths
+      && lib.toList unit.ReadWritePaths == ["${state}/${name}"] ++ (mediaWrites.${name} or [])
       && lib.elem "-/srv/qbittorrent" unit.InaccessiblePaths
       && lib.elem "-/srv/media/torrent" unit.InaccessiblePaths
-      && unit.IPAddressAllow == ["localhost"]
-      && unit.IPAddressDeny == ["any"])
+      && (unit.IPAddressAllow or []) == []
+      && (unit.IPAddressDeny or []) == [])
     mediaDaemons;
     assert taiLung.services.qbittorrent.serverConfig == {} && taiLung.services.qbittorrent.configFile == null;
     assert !lib.any (lib.hasPrefix "media/") (builtins.attrNames taiLung.sops.secrets);
