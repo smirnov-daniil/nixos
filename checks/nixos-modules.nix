@@ -188,8 +188,8 @@
       "croc"
       "microbin"
       "vaultwarden"
-      "xray"
     ];
+    assert !taiLung.services.xray.enable && !(taiLung.sops.secrets ? xray);
     assert taiLung.sops.age.keyFile == "/home/server/.config/sops/age/keys.txt";
     assert lib.elem pkgs.ghostty.terminfo taiLung.environment.systemPackages;
     assert taiLung.users.users.server.linger && rexUnit.unitConfig.ConditionUser == "server";

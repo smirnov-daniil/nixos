@@ -62,7 +62,6 @@
             "microbin"
             "ttyd"
             "vaultwarden"
-            "xray"
           ];
           message = "Tai Lung Sanctum secrets are not fully declared";
         }
@@ -168,8 +167,6 @@
       age.keyFile = "/home/${config.preferences.user.name}/.config/sops/age/keys.txt";
     };
 
-    sops.secrets.xray = {};
-
     services = {
       blueman.enable = true;
       openssh = {
@@ -193,10 +190,6 @@
             echo 'target_sources(skinem-server PRIVATE src/tuple-get.cpp)' >> server/CMakeLists.txt
           '';
       });
-      xray = {
-        enable = true;
-        settingsFile = config.sops.secrets.xray.path;
-      };
       openvpn.servers.somevpn = {
         config = "config /root/nixos/openvpn/be.ovpn";
         autoStart = false;
