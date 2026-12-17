@@ -140,6 +140,8 @@
     rex = self.packages.${system}.rex;
     rexUnit = taiLung.systemd.user.services.rex;
     browsec = taiLung.services.browsec-headless;
+    browsecUnit = taiLung.systemd.services.browsec-headless;
+    browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     guard = taiLung.systemd.services.browsec-guard;
     searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
     hasPasswordlessSudo = lib.any (rule:
@@ -196,7 +198,8 @@
     assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
     assert browsec.tun.users == searchers && browsec.tun.routing.default == "proxy";
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
-    assert browsec.auth.credentialsFile == null && taiLung.systemd.services.browsec-headless.unitConfig.ConditionPathExists == browsec.profile;
+    assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
+    assert !(browsecUnit.unitConfig ? ConditionPathExists);
     assert browsec.socks.address == "127.0.0.1" && !lib.elem browsec.socks.port taiLung.networking.firewall.allowedTCPPorts;
     assert lib.elem browsec.controlGroup taiLung.users.users.server.extraGroups && browsec.tun.controlGroup == null;
     assert guard.requiredBy == [] && guard.onFailure == [] && lib.elem "sysinit.target" guard.wantedBy;
@@ -223,10 +226,13 @@
     assert self.deploy.nodes.tai-lung.hostname == "ssmirnovd.online";
       pkgs.runCommand "tai-lung-invariants" {
         systemPath = taiLung.system.build.toplevel;
+        systemClosure = pkgs.closureInfo {rootPaths = [taiLung.system.build.toplevel];};
       } ''
         test "$systemPath/sw/bin/browsec" -ef "${browsec.package}/bin/browsec"
         test -e "$systemPath/etc/systemd/system/multi-user.target.wants/browsec-mode-split.service"
         test -e "$systemPath/etc/systemd/system/multi-user.target.wants/browsec-headless.service"
+        grep -Fxq '${browsecProfile}' "$systemClosure/store-paths"
+        grep -Fq '${browsec.profile}' "$systemPath/etc/systemd/system/browsec-headless.service"
         test ! -e "$systemPath/etc/systemd/system/xray.service"
         test ! -e "$systemPath/sw/bin/ghostty"
         test -e "$systemPath/sw/share/terminfo/x/xterm-ghostty"
