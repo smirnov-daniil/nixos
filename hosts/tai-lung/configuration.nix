@@ -44,6 +44,7 @@
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media
       ./_browsec.nix
+      ./_updaterr.nix
       (import ./_media.nix {review = false;})
       (import ./_rex.nix {
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;

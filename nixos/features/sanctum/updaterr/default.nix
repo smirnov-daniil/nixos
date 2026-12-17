@@ -1,0 +1,124 @@
+import ../_service.nix "updaterr" ({
+  cfg,
+  lib,
+  pkgs,
+  self,
+  ...
+}: let
+  apps = ["radarr" "sonarr"];
+  units = map (app: "${app}.service") apps;
+  peer = app: port: {
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = port;
+    };
+    dataDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/${app}";
+    };
+  };
+in {
+  options = {
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 5290;
+    };
+    mediaDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/srv/media";
+    };
+    radarr = peer "radarr" 7878;
+    sonarr = peer "sonarr" 8989;
+    qbitPort = lib.mkOption {
+      type = lib.types.port;
+      default = 8888;
+    };
+    encryptedLogin = lib.mkOption {
+      type = lib.types.str;
+      default = "/etc/credstore.encrypted/updaterr-qbit";
+    };
+  };
+
+  registry = {
+    inherit (cfg) port;
+    description = "Updaterr";
+    allowedNetworks = lib.mkDefault ["100.64.0.0/10"];
+    homepage = {
+      enable = true;
+      name = "Updaterr";
+      category = "Media";
+      icon = "mdi-movie-open-play";
+      description = "Russian audio proposals";
+      siteMonitor = "http://127.0.0.1:${toString cfg.port}/api/health";
+    };
+  };
+
+  config = let
+    stage = "${cfg.mediaDir}/downloads/torrent/updaterr";
+    package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;
+  in {
+    users.groups.media = {};
+    users.users.updaterr = {
+      isSystemUser = true;
+      group = "media";
+    };
+    systemd.tmpfiles.settings.updaterr = {
+      "${stage}".d = {
+        user = "updaterr";
+        group = "media";
+        mode = "2770";
+      };
+      "${stage}/backup".d = {
+        user = "updaterr";
+        group = "media";
+        mode = "0700";
+      };
+    };
+    systemd.services.updaterr = {
+      description = "Updaterr manual Russian audio merges";
+      wantedBy = ["multi-user.target"];
+      after = units ++ ["qbittorrent.service"];
+      wants = units ++ ["qbittorrent.service"];
+      unitConfig = {
+        RequiresMountsFor = [cfg.mediaDir];
+        ConditionPathExists = [cfg.encryptedLogin];
+      };
+      environment =
+        {
+          PORT = toString cfg.port;
+          PRIMARY_LANGUAGE = "ru";
+          SECOND_LANGUAGE = "en";
+          UPDATE_CHECK = "false";
+          DATA_DIR = "/var/lib/updaterr";
+          STAGING_DIR = stage;
+          QBIT_URL = "http://127.0.0.1:${toString cfg.qbitPort}";
+        }
+        // lib.concatMapAttrs (app: peerCfg: {
+          "${lib.toUpper app}_URL" = "http://127.0.0.1:${toString peerCfg.port}";
+          "${lib.toUpper app}_CONFIG" = "%d/${app}.xml";
+        }) (lib.getAttrs apps cfg);
+      serviceConfig = {
+        User = "updaterr";
+        Group = "media";
+        StateDirectory = "updaterr";
+        StateDirectoryMode = "0700";
+        WorkingDirectory = "/var/lib/updaterr";
+        LoadCredential = map (app: "${app}.xml:${cfg.${app}.dataDir}/config.xml") apps;
+        LoadCredentialEncrypted = ["updaterr-qbit:${cfg.encryptedLogin}"];
+        ExecStart = lib.getExe package;
+        Restart = "on-failure";
+        RestartSec = 20;
+        UMask = "0007";
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectHome = true;
+        ProtectSystem = "strict";
+        NoNewPrivileges = true;
+        ReadWritePaths = [stage];
+        IPAddressDeny = "any";
+        IPAddressAllow = "localhost";
+        RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
+      };
+    };
+  };
+})
