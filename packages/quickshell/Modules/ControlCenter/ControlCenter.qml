@@ -25,9 +25,20 @@ PopupPanel {
     // "network" | "bluetooth" | "audio" | "system"
     property string tab: "network"
 
+    property bool routing: false
+
     function openTab(name) {
-        tab = name;
+        tab = name === "browsec" ? "network" : name;
+        routing = name === "browsec";
+        if (routing)
+            networkTab.clearPrompt();
         shown = true;
+    }
+
+    Binding {
+        target: Browsec
+        property: "watching"
+        value: root.shown && root.tab === "network"
     }
 
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -55,8 +66,10 @@ PopupPanel {
     onShownChanged: {
         if (shown)
             systemTab.refreshBrightness();
-        else
+        else {
+            routing = false;
             networkTab.clearPrompt();
+        }
         syncScans();
     }
 
@@ -128,7 +141,7 @@ PopupPanel {
             id: pillArea
             anchors.fill: parent
             hoverEnabled: true
-            onClicked: root.tab = pill.tabName
+            onClicked: root.openTab(pill.tabName)
         }
     }
 
@@ -167,8 +180,15 @@ PopupPanel {
         }
     }
 
+    BrowsecPanel {
+        anchors.fill: flick
+        visible: root.shown && root.routing
+        onBack: root.openTab("network")
+    }
+
     Flickable {
         id: flick
+        visible: !root.routing
 
         anchors {
             top: parent.top
@@ -191,6 +211,7 @@ PopupPanel {
             NetworkTab {
                 id: networkTab
                 visible: root.tab === "network"
+                onOpenRouting: root.openTab("browsec")
                 halfWidth: root.halfWidth
                 adapter: root.adapter
             }

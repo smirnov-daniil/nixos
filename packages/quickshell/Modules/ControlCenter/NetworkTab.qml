@@ -8,6 +8,7 @@ Column {
     required property int halfWidth
     required property var adapter
     property string pendingSsid: ""
+    signal openRouting()
 
     function clearPrompt() {
         pendingSsid = "";
@@ -170,7 +171,7 @@ Column {
     }
 
     Flow {
-        visible: Network.vpnConnections.length > 0 || Browsec.available
+        visible: Network.vpnConnections.length > 0
         width: parent.width
         spacing: 6
 
@@ -194,24 +195,39 @@ Column {
                 }
             }
         }
+    }
 
-        // Not a NetworkManager profile (see Services/Browsec.qml), so it
-        // sits beside the nmcli-driven entries rather than in their model.
-        MiniButton {
-            visible: Browsec.available
-            width: Math.min(150, Math.max(90, browsecName.implicitWidth + 30))
-            glyph: "󰦝"
-            text: Browsec.name
-            active: Browsec.active
+    // Not a NetworkManager profile (see Services/Browsec.qml), so it
+    // sits beside the nmcli-driven entries rather than in their model.
+    Row {
+        visible: Browsec.available
+        spacing: 8
+
+        BrowsecButton {
+            width: root.halfWidth
+            text: "󰦝  Browsec" + (Browsec.routing ? (Browsec.enabled ? " · On" : " · Off") : "")
+            active: Browsec.enabled
+            enabled: Browsec.ready
             onClicked: Browsec.toggle()
-
-            Text {
-                id: browsecName
-                visible: false
-                text: Browsec.name
-                font.pixelSize: 10
-                font.family: Theme.fontFamily
-            }
         }
+
+        BrowsecButton {
+            width: root.halfWidth
+            text: "Routing  ›"
+            onClicked: root.openRouting()
+        }
+    }
+
+    Text {
+        visible: Browsec.available
+        width: parent.width
+        text: Browsec.pending || Browsec.error || Browsec.status
+        textFormat: Text.PlainText
+        color: Browsec.error && !Browsec.pending ? Theme.danger : Theme.foreground
+        font.pixelSize: 11
+        font.family: Theme.fontFamily
+        maximumLineCount: 2
+        wrapMode: Text.Wrap
+        elide: Text.ElideRight
     }
 }
