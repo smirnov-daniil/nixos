@@ -2,7 +2,11 @@
   description = "A very basic flake";
 
   inputs = {
-    # Private source: fetched by the invoking user's SSH agent, never at runtime.
+    # Private sources: fetched by the invoking user's SSH agent, never at runtime.
+    browsec-headless = {
+      url = "git+ssh://git@github.com/smirnov-daniil/browsec-headless.git?ref=master";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     skinem.url = "git+ssh://git@github.com/smirnov-daniil/tributum.git?ref=master";
     flake-parts.url = "github:hercules-ci/flake-parts";
     deploy-rs = {

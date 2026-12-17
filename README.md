@@ -30,7 +30,7 @@ Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-chec
 
 Checks and builds use a filtered source snapshot. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
 
-The private `skinem` input still needs your SSH access (or an already fetched source) for whole-flake evaluation/builds. Devenv does not provide credentials. Activation and deployment remain explicit operations described below.
+Whole-flake evaluation and builds need SSH read access to `smirnov-daniil/tributum` (`skinem`) and `smirnov-daniil/browsec-headless`, or the locked Git trees already in the Nix store. Devenv does not provide credentials. Activation and deployment remain explicit operations described below.
 
 After changing the root `nixpkgs` input in `flake.lock`, run `python3 tools/sync_nixpkgs.py` and commit `devenv.yaml` and `devenv.lock` with it. The script copies the locked revision and metadata offline, without updating other inputs. `devenv --profile ci test` checks agreement. `devenv update` alone does not update the NixOS flake. Official references: [profiles](https://devenv.sh/profiles/), [tasks](https://devenv.sh/tasks/), and [auto-activation](https://devenv.sh/auto-activation/).
 
@@ -457,20 +457,20 @@ for setup, tests and independent updates.
 The `check` workflow uses the same pinned devenv environment, with read-only GitHub permissions and no deployment or full NixOS/package-bundle builds:
 
 - Every push, pull request, and manual run executes `devenv --profile ci test`: Alejandra, workflow/profile regression tests, [Sanctum registry fixtures](checks/_sanctum-registry.nix) with the pinned nixpkgs library, ShellCheck, and actionlint. This profile does not need private inputs or Claude authentication.
-- Pushes and manual runs additionally evaluate the entire flake using `devenv --profile ci tasks run flake:eval`. Pull request events do not receive the private source or its token; their coverage is intentionally narrower.
+- Pushes and manual runs additionally evaluate the entire flake using `devenv --profile ci tasks run flake:eval`. Pull request events do not receive either private source or token; their coverage is intentionally narrower.
 - `flake-eval` disables import-from-derivation (IFD) as well as check builds. Package expressions fetched from upstream must come from locked source inputs (as with `herdr`), not a derivation that needs building during evaluation. This keeps evaluation independent of a warm local build cache.
-- Devenv is bootstrapped directly from the public nixpkgs revision in `devenv.lock`. The private `tributum` source is checked out separately over HTTPS at the revision in `flake.lock`, with credential persistence disabled. `FLAKE_SKINEM_SOURCE` supplies this checkout as a temporary input override; neither lock file is rewritten. Local development keeps using the original SSH input unless this variable is explicitly set.
+- Devenv is bootstrapped directly from the public nixpkgs revision in `devenv.lock`. CI checks out both private repositories over HTTPS at the revisions in `flake.lock`, with credential persistence disabled. `FLAKE_SKINEM_SOURCE` supplies the `tributum` checkout as a temporary override. For `browsec-headless`, `nix flake prefetch` puts just the Git tree in the Nix store and CI verifies its NAR hash against the locked SSH input. Neither lock file is rewritten.
 
 #### Enable private-source evaluation
 
-The default `GITHUB_TOKEN` can read this repository, not a different private repository. Configure a separate read-only token:
+The default `GITHUB_TOKEN` can read this repository, not a different private repository. Configure one fine-grained read-only token per private repository:
 
 1. In your GitHub account, open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Select resource owner **smirnov-daniil**, **Only select repositories → tributum**, and repository permission **Contents: Read-only**. Set an expiration and rotate the token before it expires; no write permission is needed.
-3. In the **flake repository**, open **Settings → Secrets and variables → Actions → New repository secret**. Name it **`SKINEM_READ_TOKEN`** and paste the token as its value. Do not put it in `devenv.yaml`, a Nix expression, `.env`, or a commit.
+2. Select resource owner **smirnov-daniil**, **Only select repositories** and the single repository for that token. Set **Contents: Read-only**. Set an expiration and rotate the token before it expires; no write permission is needed.
+3. In the **flake repository**, open **Settings → Secrets and variables → Actions → New repository secret**. Use **`SKINEM_READ_TOKEN`** for `tributum` and **`BROWSEC_READ_TOKEN`** for `browsec-headless`. Paste each token into its own secret. Do not put it in `devenv.yaml`, a Nix expression, `.env`, or a commit.
 4. Publish the updated workflow and trigger a new push or **Actions → check → Run workflow**. Re-running an old workflow run still uses its old workflow revision.
 
-Without the secret, push/manual runs fail with an explicit setup message after the credential-free checks. Expired tokens, missing repository access, or organization approval requirements also need to be resolved in GitHub. Do not use `pull_request_target` to expose credentials to untrusted changes.
+If either secret is missing, push/manual runs fail with an explicit setup message after the credential-free checks. Expired tokens, missing repository access, or organization approval requirements also need to be resolved in GitHub. Do not use `pull_request_target` to expose credentials to untrusted changes.
 
 References: [fine-grained tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), [Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), [Claude Code integration](https://devenv.sh/integrations/claude-code/).
 

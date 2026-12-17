@@ -55,28 +55,53 @@ jobs:
 
       # Never expose the private source or token to pull request code, including
       # same-repository PRs. Full evaluation runs on pushes and manual runs only.
-      - name: Resolve the locked private source
+      - name: Resolve the locked private sources
         if: github.event_name != 'pull_request'
-        id: skinem
+        id: private-inputs
         env:
           SKINEM_READ_TOKEN: ${{ secrets.SKINEM_READ_TOKEN }}
+          BROWSEC_READ_TOKEN: ${{ secrets.BROWSEC_READ_TOKEN }}
         run: |
           if [[ -z "$SKINEM_READ_TOKEN" ]]; then
             echo '::error::Add the SKINEM_READ_TOKEN Actions secret with Contents: read access to smirnov-daniil/tributum. See README.md.'
             exit 1
           fi
-          revision=$(jq -er '.nodes[.nodes[.root].inputs.skinem].locked.rev | select(test("^[a-f0-9]{40}$"))' flake.lock)
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          if [[ -z "$BROWSEC_READ_TOKEN" ]]; then
+            echo '::error::Add the BROWSEC_READ_TOKEN Actions secret with Contents: read access to smirnov-daniil/browsec-headless. See README.md.'
+            exit 1
+          fi
+          for input in skinem browsec-headless; do
+            revision=$(jq -er --arg input "$input" '.nodes[.nodes[.root].inputs[$input]].locked.rev | select(test("^[a-f0-9]{40}$"))' flake.lock)
+            echo "$input=$revision" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Fetch the exact tributum revision over HTTPS
         if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: smirnov-daniil/tributum
-          ref: ${{ steps.skinem.outputs.revision }}
+          ref: ${{ steps.private-inputs.outputs.skinem }}
           token: ${{ secrets.SKINEM_READ_TOKEN }}
           path: .devenv/inputs/tributum
           persist-credentials: false
+
+      - name: Fetch the exact Browsec Headless revision over HTTPS
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: smirnov-daniil/browsec-headless
+          ref: ${{ steps.private-inputs.outputs.browsec-headless }}
+          token: ${{ secrets.BROWSEC_READ_TOKEN }}
+          path: .devenv/inputs/browsec-headless
+          persist-credentials: false
+
+      - name: Cache the Git tree matching the Browsec SSH input
+        if: github.event_name != 'pull_request'
+        run: |
+          revision=$(git -C .devenv/inputs/browsec-headless rev-parse HEAD)
+          expected=$(jq -er '.nodes[.nodes[.root].inputs["browsec-headless"]].locked.narHash' flake.lock)
+          nix flake prefetch --json "git+file://$PWD/.devenv/inputs/browsec-headless?ref=HEAD&shallow=1&rev=$revision" |
+            jq -e --arg hash "$expected" '.hash == $hash'
 
       - name: Evaluate all flake outputs without building systems
         if: github.event_name != 'pull_request'
@@ -89,7 +114,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           echo 'PR checks validate formatting, workflow tests, the Claude/CI profiles and the Sanctum registry without secrets.' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Whole-flake evaluation (private tributum input) runs after push or a trusted manual run.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Whole-flake evaluation (private tributum and browsec-headless inputs) runs after push or a trusted manual run.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload check diagnostics
         if: always()
