@@ -1,0 +1,78 @@
+{pkgs}: let
+  inherit (pkgs) lib;
+  python = pkgs.python3.withPackages (p: [p.ruamel-yaml]);
+  netflin = pkgs.fetchurl {
+    name = "Netflin.css";
+    url = "https://raw.githubusercontent.com/ahza-code/Netflin/v1.2.5/Theme/Netflin.css";
+    hash = "sha256-b8KS0W5+e3uOfUzSiojS/JWPsUzLxxP4VrNuqnBWb30=";
+  };
+  kefinRoot = "https://cdn.jsdelivr.net/gh/ranaldsgift/KefinTweaks@v0.5.3/";
+  plugin = name: version: url: hash: {
+    directory = "${name}_${version}";
+    archive = pkgs.fetchurl {
+      inherit url hash;
+      name = (lib.replaceStrings [" "] [""] name) + ".zip";
+    };
+  };
+  preferences = {
+    jellyfin = {
+      language = "ru";
+      country = "RU";
+      audio = "rus";
+      subtitles = "rus";
+      playDefaultAudioTrack = false;
+      internetLibraries = ["Movies" "Сериалы" "Shows" "Series"];
+      css = netflin;
+      plugins = [
+        (plugin "File Transformation" "3.0.3.0"
+          "https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/download/3.0.3.0/Release-12.4.0.zip"
+          "sha256-xgiyzPgCos1fpIYyVlSIo/DTrFLLtRqeoMG4hJ+IGek=")
+        (plugin "Media Bar" "3.0.2.0"
+          "https://github.com/IAmParadox27/jellyfin-plugin-media-bar/releases/download/3.0.2.0/Release-12.4.0.zip"
+          "sha256-OaWOJkTMUTprrLF6tI3qBiqyiNTp1eRg1UKe9fa7550=")
+        (plugin "JavaScript Injector" "4.2.0.0"
+          "https://github.com/n00bcodr/Jellyfin-JavaScript-Injector/releases/download/4.2.0.0/Jellyfin.Plugin.JavaScriptInjector_12.0.0.zip"
+          "sha256-AEE+BebTkUtnWsYVUF6+bLHDxCR8udEs+HV3DLy+xbY=")
+      ];
+      kefin =
+        (lib.importJSON ./kefin.json)
+        // {
+          kefinTweaksRoot = kefinRoot;
+          kefinTweaksRootResolved = kefinRoot;
+        };
+    };
+    sonarr = {
+      format = "Prefer Russian audio";
+      language = 11;
+      score = 100;
+    };
+    radarr.language = 11;
+    prowlarr = {
+      indexerId = 1;
+      indexer = "rutracker";
+      proxyId = 2;
+      implementation = "FlareSolverr";
+      tag = 1;
+    };
+    bazarr = {
+      profile = "Russian";
+      language = "ru";
+      general = {
+        enabled_providers = ["subf2m" "yifysubtitles" "gestdown"];
+        single_language = false;
+        subfolder = "current";
+        use_embedded_subs = true;
+        movie_default_enabled = true;
+        serie_default_enabled = true;
+      };
+    };
+    seerr = {
+      locale = "ru";
+      proxy = false;
+    };
+  };
+  configs = lib.mapAttrs (name: value: pkgs.writeText "${name}-preferences.json" (builtins.toJSON value)) preferences;
+in {
+  inherit configs python;
+  command = name: state: "${python}/bin/python3 -I -B ${./apply.py} ${name} ${state}/${name} ${configs.${name}}";
+}
