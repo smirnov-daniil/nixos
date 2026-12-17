@@ -236,6 +236,8 @@
     assert lib.hasInfix "--credentials-file %d/browsec.json --source-country ru --auto-login --auto-relogin" browsecUnit.serviceConfig.ExecStart;
     assert browsec.socks.address == "127.0.0.1" && !lib.elem browsec.socks.port taiLung.networking.firewall.allowedTCPPorts;
     assert taiLung.systemd.services.flaresolverr.environment.PROXY_URL == "socks5://127.0.0.1:${toString browsec.socks.port}";
+    assert taiLung.systemd.services.jellyfin.environment.HTTPS_PROXY == taiLung.systemd.services.flaresolverr.environment.PROXY_URL;
+    assert lib.elem "127.0.0.1" (lib.splitString "," taiLung.systemd.services.jellyfin.environment.NO_PROXY);
     assert lib.elem browsec.controlGroup taiLung.users.users.server.extraGroups && browsec.tun.controlGroup == null;
     assert guard.requiredBy == [] && guard.onFailure == [] && lib.elem "sysinit.target" guard.wantedBy;
     assert lib.all (name: !lib.elem "browsec-guard.service" taiLung.systemd.services.${name}.bindsTo) ["sshd" "qbittorrent" "jellyfin"];
