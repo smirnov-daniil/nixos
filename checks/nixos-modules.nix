@@ -144,6 +144,7 @@
     browsecSecret = taiLung.sops.secrets."browsec/credentials";
     browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     guard = taiLung.systemd.services.browsec-guard;
+    updaterr = taiLung.systemd.services.updaterr;
     searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
     hasPasswordlessSudo = lib.any (rule:
       lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands)
@@ -205,6 +206,13 @@
     assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
+    assert taiLung.sanctum.updaterr.enable && taiLung.sanctum.services.updaterr.allowedNetworks == ["100.64.0.0/10"];
+    assert updaterr.environment.RADARR_URL == "http://127.0.0.1:7878" && updaterr.environment.SONARR_URL == "http://127.0.0.1:8989";
+    assert updaterr.environment.QBIT_URL == "http://127.0.0.1:8888" && !(updaterr.environment ? QBIT_PASSWORD);
+    assert updaterr.serviceConfig.LoadCredential == ["radarr.xml:${state}/radarr/config.xml" "sonarr.xml:${state}/sonarr/config.xml"];
+    assert updaterr.serviceConfig.LoadCredentialEncrypted == ["updaterr-qbit:${state}/.updaterr-qbit.cred"];
+    assert updaterr.serviceConfig.ReadWritePaths == ["/srv/media/downloads/torrent/updaterr"];
+    assert lib.elem "${state}/.enabled" updaterr.unitConfig.ConditionPathExists;
     assert taiLung.systemd.services.qbittorrent.serviceConfig.LoadCredential == ["webui:${state}/.qbittorrent-webui"];
     assert lib.all (name: let
       unit = taiLung.systemd.services.${name}.serviceConfig;

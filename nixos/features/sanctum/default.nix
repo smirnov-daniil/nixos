@@ -15,6 +15,7 @@
     "sonarr"
     "skinem"
     "ttyd"
+    "updaterr"
     "vaultwarden"
   ];
 in {
