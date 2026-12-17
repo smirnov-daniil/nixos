@@ -23,6 +23,57 @@ Browser access lives in two more Sanctum leaves. `sanctum-ttyd` serves the `sanc
 
 Tai Lung runs a [personal Rex user service](../hosts/tai-lung/_rex.nix) for `server`. Lingering starts it at boot and keeps it running after logout. The service uses the account's private Unix socket, with no new network listener. From Gru, use `rex-tui -S ssh://server@homelab-tls ls` if `ssh homelab-tls` works, or substitute another working SSH alias. See [connecting to Tai Lung](../packages/rex/README.md#connecting-to-tai-lung) for session and update instructions.
 
+## Browsec on Gru
+
+[Gru](../hosts/gru/configuration.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `preferences.user.name`. Other accounts keep their normal routes.
+
+Before building Gru, make sure the locked client revision is available to Nix. In a private terminal, use `sops edit hosts/gru/secrets/secrets.yaml` to set Gru's own `browsec/credentials` to a single JSON string with `email` and `password`, as in the [credential example below](#one-time-setup-on-gru). Use a Premium account. The daemon signs in automatically and stores its own session. Do not copy a session or encryption key from another machine. The configured source country `ru` describes the physical network.
+
+After activation, start a fresh desktop session to pick up the `browsec-desktop` group and the new Quickshell wrapper. Open **Net → Routing** or run `qs ipc call controlcenter openTab browsec`. The VPN switch starts off. Check `browsec routing` for the switch and route settings. `browsec status` shows the account connection, which can be active while interception is off.
+
+Choose **Default route** for the main exit. **Best server** compares latency across available countries. Under **Add rule**, select a domain, an installed or running application, or a running PID. Choose **Default** to follow the mode, **Direct** to bypass the VPN, or a country or **Best server** to use an independent exit. A requested country that is unavailable blocks that connection. Explicit routes override the mode.
+
+| Panel | CLI mode | Which external TCP connections use the default exit |
+|---|---|---|
+| All | `all` | All |
+| Only selected | `include` | Matching connections |
+| Except selected | `exclude` | Unmatched connections |
+
+For example, to route a domain and its subdomains through Germany and let Browsec choose the exit for Firefox, use these commands or the equivalent panel controls.
+
+```sh
+browsec mode include
+browsec default best
+browsec route add domain example.org --country de
+browsec route add domain '*.example.org' --country de
+browsec route add app firefox --country best
+browsec enable
+browsec connections
+```
+
+Rules apply to new connections immediately, including those from running programs. **Connections** shows the route, country and process when known. **Reconnect** closes all intercepted TCP connections, including direct ones. Applications decide whether to reconnect. Use `browsec disable` to restore ordinary networking before removing the module. The switch survives a reboot. `browsec disconnect` leaves interception in place.
+
+The CLI and panel share `~/.config/browsec/routing.toml`. No rebuild is needed. This file gives the same routes as the CLI example.
+
+```toml
+mode = "include"
+default = "best"
+
+[[rules]]
+domains = ["example.org", "*.example.org"]
+route = "de"
+
+[[rules]]
+applications = ["firefox"]
+route = "best"
+```
+
+Replace the file atomically and keep it writable only by its owner. Invalid TOML blocks new intercepted connections. CLI edits rewrite the file and discard comments. PID rules exist only in memory. They match one process instance, exclude its children and expire when it exits or `browsec-policy` restarts.
+
+PID rules take precedence over domains, then applications. The first match within each group wins. Check `browsec processes` for the executable that owns the socket. A browser may use a separate network process. Domain rules use the visible HTTP Host or TLS server name (SNI). With ECH only the outer name is visible. Without a name, application rules and the mode still apply. A wildcard `*` can span dots, so `*.example.org` matches nested subdomains but excludes `example.org` itself.
+
+While enabled, DNS on port 53 uses HTTPS through the main exit, even for direct rules. Other external UDP, including QUIC, is blocked. Loopback, private and link-local networks, multicast, `tailscale0` and TCP port 22 bypass interception except for DNS. If the switch and connectivity disagree, check `systemctl status browsec-desktop-guard browsec-policy browsec-dns browsec-headless`.
+
 ## Browsec on Tai Lung
 
 [The host policy](../hosts/tai-lung/_browsec.nix) uses the private [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless) TUN module. It selects Radarr, Sonarr, Lidarr, Prowlarr, Bazarr and Seerr by service UID. This covers all their external TCP connections, including provider and metadata requests. DNS uses HTTPS through the tunnel. Other external UDP is blocked. Loopback connections between services stay local. In split mode sing-box sends TCP to RFC 1918 and IPv6 unique-local addresses directly. qBittorrent, Jellyfin, SSH and Rex are outside the policy. There is no new inbound firewall port. Any local process can use the unauthenticated SOCKS5 listener at `127.0.0.1:14080` while connected.
