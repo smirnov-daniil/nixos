@@ -1,0 +1,85 @@
+--- a/src/server.js
++++ b/src/server.js
+@@ -52,2 +52,4 @@
+ const store = new Store(env.DATA_DIR || path.join(__dirname, '..', 'data'));
++const manual = require('./manual');
++const qbit = manual.configure(store.settings, env);
+ 
+@@ -64,3 +66,3 @@
+ };
+-ctx.qbit = new QbitClient({ url: env.QBIT_URL, username: env.QBIT_USERNAME || 'admin', password: env.QBIT_PASSWORD });
++ctx.qbit = new QbitClient(qbit);
+ ctx.notify = new Notifier(ctx, env);
+@@ -460,3 +462,3 @@
+ route('POST', '/api/proposals/:id/grab/:ref', async (req, { params }) => {
+-  const d = await ctx.grab(params.id, params.ref);
++  const d = await ctx.grab(params.id, params.ref, { manual: true });
+   return { download: { id: d.id, type: d.type || 'download', title: d.title } };
+@@ -616,3 +618,3 @@
+   if (url.pathname.startsWith('/api/')) {
+-    if (csrfBlocked(req, url.pathname)) return send(res, 403, { error: I18N.t('server.err.crossSite') });
++    if (!manual.allowed(req.method, url.pathname) || csrfBlocked(req, url.pathname)) return send(res, 403, { error: I18N.t('server.err.crossSite') });
+     if (READ_ONLY && req.method !== 'GET' && !READ_ONLY_ALLOWED.some((re) => re.test(url.pathname))) {
+@@ -664,3 +666,3 @@
+   // Web naslouchá hned, ať je vidět stav (a projde kontrola zdraví), i když se ještě čeká na služby
+-  server.listen(PORT, () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
++  server.listen(PORT, '127.0.0.1', () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
+   // Po restartu serveru startují služby zároveň s Updaterrem: chvíli na ně počkat, chybu hlásit až potom
+--- a/src/jobs.js
++++ b/src/jobs.js
+@@ -30,3 +30,7 @@
+     try {
+-      const job = p.candidates[idx].kind === 'merge' ? await ctx.merger.start(proposalId, idx, opts) : await ctx.downloads.grab(proposalId, idx, opts);
++      const selected = p.candidates[idx];
++      if (!opts?.manual || selected.kind !== 'merge' || selected.mergeLang !== 'ru') {
++        throw Object.assign(new Error('Only manual Russian audio merges are enabled'), { status: 403 });
++      }
++      const job = await ctx.merger.start(proposalId, idx, opts);
+       // Kandidát se při ověření mohl nahradit čerstvým (jiné guid) – uložit ten, který se opravdu stáhl
+--- a/src/arr.js
++++ b/src/arr.js
+@@ -17,2 +17,5 @@
+   async req(method, path, { query, body, timeoutMs = 60_000 } = {}) {
++    if (method !== 'GET' && !(method === 'POST' && path === '/command' && body?.name === 'ManualImport')) {
++      throw new Error('Only manual imports are enabled');
++    }
+     const u = new URL(this.url + '/api/v3' + path);
+@@ -24,3 +27,3 @@
+     const res = await fetch(u, {
+-      method,
++      method, redirect: 'error',
+       headers: { 'X-Api-Key': this.apiKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+--- a/src/merge.js
++++ b/src/merge.js
+@@ -34,3 +34,3 @@
+   const t = item.current?.tier;
+-  const slot = t === 1 ? 'pri' : t === 2 && item.origLang !== L.primary() ? 'sec' : null;
++  const slot = t === 0 || t === 1 ? 'pri' : null;
+   return slot && (!want || want.includes(slot)) ? L.slotCode(slot) : null;
+@@ -61,3 +61,3 @@
+       if (free.bavail * free.bsize < size * 1.05) throw new Error(I18N.t('merge.backupNoSpace'));
+-      fs.copyFileSync(file, dest);
++      fs.copyFileSync(file, dest, fs.constants.COPYFILE_FICLONE | fs.constants.COPYFILE_EXCL);
+       return 'kopie';
+@@ -1270,3 +1270,3 @@
+     const other = need === L.primary() ? L.secondary() : need === L.secondary() ? L.primary() : (L.secondary() || L.primary());
+-    assertReplaceable(t.path);
++    fs.accessSync(t.path, fs.constants.R_OK);
+     const [tp, dp] = await Promise.all([A.probe(t.path), A.probe(donorPath)]);
+@@ -1292,3 +1292,3 @@
+       const c = part || j.candidate;
+-      if (dp.audio.length === 1 && !dp.audio[0].lang && c && !(c.dualDonor)) {
++      if (need !== 'ru' && dp.audio.length === 1 && !dp.audio[0].lang && c && !(c.dualDonor)) {
+         track = dp.audio[0];
+--- a/src/search.js
++++ b/src/search.js
+@@ -103,3 +103,3 @@
+   const c = item.current || {};
+-  const lang = L.wantScore(c.tier, want, item.origLang) < 3;
++  const lang = c.tier < 2;
+   // lepší kvalitu, novější kodek ani náhradu useknutého souboru přidání zvuku nevyřeší
+@@ -999,3 +999,3 @@
+   // Automatické stažení – globální nastavení, nebo hlídaná položka (sady epizod jen po schválení)
+-  if (W.autoAllowed(store, item, top[0])) {
++  if (!st.mergeOnly && W.autoAllowed(store, item, top[0])) {
+     try {
