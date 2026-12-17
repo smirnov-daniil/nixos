@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797524309,
-        "narHash": "sha256-vKku9NGjnLFbtAntIREm6704rUdjd2HVi3Lg4o/3aIQ=",
+        "lastModified": 1797535246,
+        "narHash": "sha256-EbygjjFd6lfXtgfIbTWdXOlf7YSPzjmAGkf6A3Vj1so=",
         "ref": "master",
-        "rev": "a882acf70fb60995567fd92ba841aea9fca09ca6",
-        "revCount": 18,
+        "rev": "6f096336a99c69a0cdbe54444ba53948ded2915d",
+        "revCount": 21,
         "type": "git",
         "url": "ssh://git@github.com/smirnov-daniil/browsec-headless.git"
       },
