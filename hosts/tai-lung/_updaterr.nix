@@ -13,6 +13,10 @@ in {
   in {
     enable = true;
     inherit mediaDir;
+    autoDownload = true;
+    minSeeders = 3;
+    maxMovieGiB = 20;
+    maxEpisodeGiB = 5;
     radarr = peer config.nixflix.radarr;
     sonarr = peer config.nixflix.sonarr;
     qbitPort = config.nixflix.torrentClients.qbittorrent.webuiPort;
