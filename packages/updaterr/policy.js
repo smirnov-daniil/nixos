@@ -2,16 +2,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function configure(settings, env) {
-  Object.assign(settings, {
-    language: 'ru', secondLanguage: 'en', extraLanguages: '',
-    autoGrab: 'any', autoMinSeeders: 3, autoWatchNew: 'off', firstGrab: false,
-    mergeOnly: true, mergeEnabled: true, mergePrimaryDefault: true,
-    qualityUpgrades: false, retryOnStall: false, verifySpeech: false,
-    qbitStopStalled: false, qbitRemoveImported: false, forceImport: false,
-    mergeDeleteDonor: true,
-    stagingDir: env.STAGING_DIR, stagingDirRadarr: '', stagingDirSonarr: '',
-    updateCheck: false, useGpu: false,
-  });
+  const policy = JSON.parse(fs.readFileSync(env.UPDATERR_POLICY, 'utf8'));
+  Object.assign(settings, policy, { stagingDir: env.STAGING_DIR });
   const file = path.join(env.CREDENTIALS_DIRECTORY, 'updaterr-qbit');
   const { username, password } = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!username || !password) throw new Error('Missing qBittorrent login');

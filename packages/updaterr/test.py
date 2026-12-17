@@ -1,8 +1,9 @@
 import json
 import os
-import socket
 import shutil
+import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -77,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
     movie["movieFile"]["path"] = str(root / "sample.mkv")
     (root / "updaterr-qbit").write_text(json.dumps({"username": "test", "password": "test"}))
     (root / "fixture.xml").write_text("<Config><ApiKey>fixture</ApiKey></Config>")
-    env = dict(PATH=os.environ["PATH"], PORT=str(port), DATA_DIR=tmp, STAGING_DIR=tmp, LIBRARY_ROOTS=json.dumps([tmp]),
+    env = dict(PATH=os.environ["PATH"], PORT=str(port), UPDATERR_POLICY=sys.argv[1], DATA_DIR=tmp, STAGING_DIR=tmp, LIBRARY_ROOTS=json.dumps([tmp]),
                CREDENTIALS_DIRECTORY=tmp, QBIT_URL=url, RADARR_URL=url, SONARR_URL=url,
                RADARR_CONFIG=str(root / "fixture.xml"), SONARR_CONFIG=str(root / "fixture.xml"))
     proc = subprocess.Popen(["updaterr"], env=env)
@@ -96,6 +97,8 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         settings = api("settings")["settings"]
         assert settings["mergeOnly"]
         assert settings["language"] == "ru" and settings["autoGrab"] == "any"
+        assert settings["autoMinSeeders"] == settings["minSeeders"] == 4
+        assert settings["mergeMaxDonorGB"] == 18 and settings["maxEpisodeSizeGB"] == 6
         api("settings", "PUT", 403)
         api("syncfix-all", "POST", 403)
         api("backups/test/delete", "POST", 403)

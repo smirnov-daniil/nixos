@@ -1,5 +1,11 @@
 {
   perSystem = {pkgs, ...}: let
+    testPolicy = pkgs.writeText "updaterr-test-policy.json" (builtins.toJSON (import ./_settings.nix {
+      autoDownload = true;
+      minSeeders = 4;
+      maxMovieGiB = 18;
+      maxEpisodeGiB = 6;
+    }));
     updaterr = pkgs.stdenvNoCC.mkDerivation {
       pname = "updaterr";
       version = "1.4.1";
@@ -38,7 +44,7 @@
         -f lavfi -i anoisesrc=sample_rate=8000:duration=240:seed=23 \
         -c:v ffv1 -c:a flac -metadata:s:a:0 language=eng original.mkv
       ffmpeg -v error -i original.mkv -c copy -metadata:s:a:0 language=rus donor.mkv
-      python3 ${./test.py}
+      python3 ${./test.py} ${testPolicy}
       node ${./test-merge.js} ${updaterr}/share/updaterr/src
       touch "$out"
     '';

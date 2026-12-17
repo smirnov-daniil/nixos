@@ -33,6 +33,19 @@ in {
       type = lib.types.port;
       default = 8888;
     };
+    autoDownload = lib.mkEnableOption "automatic downloads for missing Russian audio";
+    minSeeders = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 3;
+    };
+    maxMovieGiB = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 20;
+    };
+    maxEpisodeGiB = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 5;
+    };
     encryptedLogin = lib.mkOption {
       type = lib.types.str;
       default = "/etc/credstore.encrypted/updaterr-qbit";
@@ -56,6 +69,9 @@ in {
   config = let
     stage = "${cfg.mediaDir}/downloads/torrent/updaterr";
     libraries = ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
+    policy = import ../../../../packages/updaterr/_settings.nix {
+      inherit (cfg) autoDownload minSeeders maxMovieGiB maxEpisodeGiB;
+    };
     package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;
   in {
     users.groups.media = {};
@@ -82,8 +98,9 @@ in {
       environment =
         {
           PORT = toString cfg.port;
-          PRIMARY_LANGUAGE = "ru";
-          SECOND_LANGUAGE = "en";
+          UPDATERR_POLICY = pkgs.writeText "updaterr-policy.json" (builtins.toJSON policy);
+          PRIMARY_LANGUAGE = policy.language;
+          SECOND_LANGUAGE = policy.secondLanguage;
           UPDATE_CHECK = "false";
           DATA_DIR = "/var/lib/updaterr";
           STAGING_DIR = stage;
