@@ -9,10 +9,21 @@ in {
   users.groups.${operators} = {};
   users.users.${config.preferences.user.name}.extraGroups = [operators];
 
+  sops.secrets."browsec/credentials" = {
+    owner = "root";
+    restartUnits = ["browsec-headless.service"];
+  };
+
   services.browsec-headless = {
     enable = true;
     controlGroup = operators;
     country = "best:nl,de";
+    auth = {
+      credentialsFile = config.sops.secrets."browsec/credentials".path;
+      sourceCountry = "ru";
+      autoLogin = true;
+      autoRelogin = true;
+    };
     tun = {
       enable = true;
       users = searchers;

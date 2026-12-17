@@ -29,19 +29,25 @@ Tai Lung runs a [personal Rex user service](../hosts/tai-lung/_rex.nix) for `ser
 
 The six services lose public internet access **as soon as this configuration is activated**, until the first Premium login succeeds. The same restriction applies when Browsec disconnects. The packet filter starts before the six services. If the filter fails, they cannot start, but the host does not enter emergency mode for that failure. Leave in-app proxy settings off, including old HTTP proxies at `localhost:1080`. The standalone Xray service is retired. Browsec runs its own Xray process. No application databases are edited.
 
-### First login
+### One-time setup on Gru
 
 The pinned client fetches the official [Desktop 1.5.3 package](https://github.com/brwinfo/desktop-release/releases/tag/v1.5.3) and checks the SHA-256 of both the download and `app.asar`. The system closure includes the public profile without installing Electron. Do not copy a Desktop session, account or key to the server.
 
-On Gru check SSH read access to both private inputs and follow the [normal preflight and deployment](#tai-lung-normal-operation). Do not rerun the media migration. Reconnect as `server` in a fresh SSH login for membership in `browsec-operators`. Existing Rex shells may still have the old groups.
+Check SSH read access to the pinned revisions of both private inputs. From the repository root on Gru, run `sops edit hosts/tai-lung/secrets/secrets.yaml` in a private terminal. Remove the obsolete top-level `xray` entry if present. Add the Premium credentials as **one JSON string** under `browsec/credentials`, not two separate YAML fields:
 
-For `logged-out`, run this in a private terminal on Tai Lung. Enter the country code of the physical network, then the Premium email and password at the hidden prompts:
-
-```sh
-sudo -u browsec-headless -- /run/current-system/sw/bin/browsec --runtime /run/browsec-headless login
+```yaml
+browsec:
+  credentials: |-
+    {"email":"…","password":"…"}
 ```
 
-The daemon reuses the saved session across restarts. Wait for `connected` and `ready`, then check the catalog **as Radarr** with no explicit proxy and try `tmdb:273248` in Add New. A request as `server` follows the direct route and is not a test of this policy.
+Enter the real values only inside the SOPS editor. Use JSON escapes for quotes and backslashes. Save and commit only the encrypted file. The host build checks that the key exists. `auth.sourceCountry = "ru"` describes Tai Lung's physical network, independent of the exit policy `best:nl,de`.
+
+Follow the [normal preflight and deployment](#tai-lung-normal-operation) from Gru. Do not rerun the media migration. Systemd loads the root-only secret with `LoadCredential`. Browsec signs in automatically on first startup, reuses its saved session on restart and can sign in once more when the account API rejects an expired session. Changing the SOPS value restarts the daemon but does not replace a valid session.
+
+### Check the connection on Tai Lung
+
+Reconnect as `server` in a fresh SSH login for membership in `browsec-operators`. Existing Rex shells may still have the old groups. Wait for `connected` and `ready`, then check the catalog **as Radarr** with no explicit proxy and try `tmdb:273248` in Add New. A request as `server` follows the direct route and is not a test of this policy.
 
 ```sh
 browsec status
@@ -51,6 +57,8 @@ sudo -u radarr -- curl -q --noproxy '*' -sS --max-time 20 -o /dev/null \
 ```
 
 Expect `200 application/json`. `ready` alone does not establish that Cloudflare accepts the exit. Use `browsec countries` and `browsec connect de` to try another exit. `browsec connect` returns to `best:nl,de`. These operations affect all six services. `browsec disconnect` persists across restarts and keeps the filter in place.
+
+An explicit `logout` or a rejected sign-in can block automatic login across restarts. If the daemon remains `logged-out` after correcting the secret and deploying, retry once as the service owner: `sudo -u browsec-headless -- /run/current-system/sw/bin/browsec --runtime /run/browsec-headless login --configured`. This uses the loaded credential without prompting for the account password.
 
 If lookups fail, check `systemctl is-active browsec-guard browsec-tun browsec-headless` and `grep '^nameserver' /etc/resolv.conf`. The six services need a non-loopback DNS destination routed to the TUN. The module disables host lookups in nsncd system-wide so DNS queries originate from the application's UID. Other users, including the Browsec daemon itself, still need working system DNS.
 

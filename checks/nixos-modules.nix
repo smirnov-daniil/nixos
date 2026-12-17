@@ -141,6 +141,7 @@
     rexUnit = taiLung.systemd.user.services.rex;
     browsec = taiLung.services.browsec-headless;
     browsecUnit = taiLung.systemd.services.browsec-headless;
+    browsecSecret = taiLung.sops.secrets."browsec/credentials";
     browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     guard = taiLung.systemd.services.browsec-guard;
     searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
@@ -200,6 +201,10 @@
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
     assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
     assert !(browsecUnit.unitConfig ? ConditionPathExists);
+    assert browsecSecret.owner == "root" && browsecSecret.mode == "0400" && browsecSecret.restartUnits == ["browsec-headless.service"];
+    assert browsec.auth.credentialsFile == browsecSecret.path && browsecSecret.path == "/run/secrets/browsec/credentials";
+    assert browsecUnit.serviceConfig.LoadCredential == "browsec.json:${browsecSecret.path}";
+    assert lib.hasInfix "--credentials-file %d/browsec.json --source-country ru --auto-login --auto-relogin" browsecUnit.serviceConfig.ExecStart;
     assert browsec.socks.address == "127.0.0.1" && !lib.elem browsec.socks.port taiLung.networking.firewall.allowedTCPPorts;
     assert lib.elem browsec.controlGroup taiLung.users.users.server.extraGroups && browsec.tun.controlGroup == null;
     assert guard.requiredBy == [] && guard.onFailure == [] && lib.elem "sysinit.target" guard.wantedBy;
