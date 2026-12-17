@@ -23,6 +23,47 @@ Browser access lives in two more Sanctum leaves. `sanctum-ttyd` serves the `sanc
 
 Tai Lung runs a [personal Rex user service](../hosts/tai-lung/_rex.nix) for `server`. Lingering starts it at boot and keeps it running after logout. The service uses the account's private Unix socket, with no new network listener. From Gru, use `rex-tui -S ssh://server@homelab-tls ls` if `ssh homelab-tls` works, or substitute another working SSH alias. See [connecting to Tai Lung](../packages/rex/README.md#connecting-to-tai-lung) for session and update instructions.
 
+## Browsec on Tai Lung
+
+[The host policy](../hosts/tai-lung/_browsec.nix) uses the private [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless) TUN module. It selects Radarr, Sonarr, Lidarr, Prowlarr, Bazarr and Seerr by service UID. This covers all their external TCP connections, including provider and metadata requests. DNS uses HTTPS through the tunnel. Other external UDP is blocked. Loopback connections between services stay local. In split mode sing-box sends TCP to RFC 1918 and IPv6 unique-local addresses directly. qBittorrent, Jellyfin, SSH and Rex are outside the policy. There is no new inbound firewall port. Any local process can use the unauthenticated SOCKS5 listener at `127.0.0.1:14080` while connected.
+
+The six services lose public internet access **as soon as this configuration is activated**, until the first Premium login succeeds. The same restriction applies when Browsec disconnects. The packet filter starts before the six services. If the filter fails, they cannot start, but the host does not enter emergency mode for that failure. Leave in-app proxy settings off, including old HTTP proxies at `localhost:1080`. The standalone Xray service is retired. Browsec runs its own Xray process. No application databases are edited.
+
+### First login
+
+1. On Gru check SSH read access to both private flake inputs. Obtain `app.asar` from [Browsec Desktop 1.5.3](https://github.com/brwinfo/desktop-release/releases/tag/v1.5.3) as described in the [client README](https://github.com/smirnov-daniil/browsec-headless/blob/5ada180bc6854a98675d297be5dcb0d2e1c207c1/README.rst). Keep the archive outside the checkout and Nix store. Transfer only the static `app.asar` to `~/app.asar` on Tai Lung. Do not copy a Desktop account, token or session key.
+2. Follow the [normal preflight and deployment](#tai-lung-normal-operation) from Gru. Do not rerun the media migration. Reconnect as `server` in a fresh SSH login for membership in `browsec-operators`. Existing Rex shells may still have the old groups.
+3. On Tai Lung run the following in a private terminal. The service skips startup if its profile is missing. For `login`, enter the two-letter country code of the physical network, then the Premium email and password at the hidden prompts. The exit policy is independent of that code.
+
+```sh
+cd "$HOME" &&
+  echo 'f8714da5e24580845ca221527ff82129809064c94d0a19eae09514b23260ad4b  app.asar' | sha256sum -c - &&
+  sudo install -D -o root -g browsec-headless -m 0640 app.asar /etc/browsec-headless/app.asar &&
+  sudo systemctl start browsec-headless.service
+browsec status
+```
+
+The control socket can take a moment to appear after startup. Repeat `browsec status` if necessary. Only for `logged-out`:
+
+```sh
+sudo -u browsec-headless -- /run/current-system/sw/bin/browsec --runtime /run/browsec-headless login
+```
+
+The daemon reuses the saved session across restarts. Wait for `connected` and `ready`, then check the catalog **as Radarr** with no explicit proxy and try `tmdb:273248` in Add New. A request as `server` follows the direct route and is not a test of this policy.
+
+```sh
+browsec status
+browsec tun status
+sudo -u radarr -- curl -q --noproxy '*' -sS --max-time 20 -o /dev/null \
+  -w 'HTTP %{http_code} %{content_type}\n' https://api.radarr.video/v1/movie/273248
+```
+
+Expect `200 application/json`. `ready` alone does not establish that Cloudflare accepts the exit. Use `browsec countries` and `browsec connect de` to try another exit. `browsec connect` returns to `best:nl,de`. These operations affect all six services. `browsec disconnect` persists across restarts and keeps the filter in place.
+
+If lookups fail, check `systemctl is-active browsec-guard browsec-tun browsec-headless` and `grep '^nameserver' /etc/resolv.conf`. The six services need a non-loopback DNS destination routed to the TUN. The module disables host lookups in nsncd system-wide so DNS queries originate from the application's UID. Other users, including the Browsec daemon itself, still need working system DNS.
+
+Before intentionally removing the TUN module or rolling back to a generation without it, run `sudo browsec tun off` on Tai Lung. This explicitly restores direct access for the six users and removes the module's independent nftables table. Stopping sing-box alone does neither. If retaining this generation, `sudo browsec tun split` restores protection. Only administrators can change TUN mode.
+
 ## Optional Nixflix stack
 
 Tai Lung imports [sanctum-media](features/sanctum/media/default.nix) with a [guarded cutover](#tai-lung-media-cutover). On other hosts, import `self.nixosModules.sanctum-media` separately and set `sanctum.media.enable = true` to switch the eight media entries together. The module keeps the Sanctum registry, Homepage names and proxy ports. It runs the four Arr services, Jellyfin, Seerr and qBittorrent through Nixflix and uses the native Bazarr module. Do not separately enable their native daemons. This does not migrate files, provision indexer accounts or change a host's mount table.
@@ -68,7 +109,7 @@ The host selects `review = false`. Before switching, verify that the review gene
 
 Run the three preflight commands in step 1 on the deployment machine, then `devenv --profile tai-lung shell flake-deploy`. Do not repeat `prepare`, clear the client profile or recreate the approval markers. Startup reuses the working databases and the current qBittorrent queue. It reapplies the managed INI and category settings, so do not rely on UI-only changes to these settings surviving a restart.
 
-External requests and scheduled imports can resume immediately. No new management port is opened. qBittorrent can write downloads, Bazarr can write subtitles under TV and movies, and Jellyfin keeps read-only library access. Each importer needs downloads and its own library on one writable mount for hardlinks; the other two libraries stay read-only. Original application directories and the two old download paths remain hidden. A library file may still share an inode with an old download: editing its tags in place changes both names. Reverting to the review generation restricts further writes but does not undo changes or replace a backup.
+Scheduled imports can resume immediately. External search needs a [connected Browsec session](#browsec-on-tai-lung). No new management port is opened. qBittorrent can write downloads, Bazarr can write subtitles under TV and movies, and Jellyfin keeps read-only library access. Each importer needs downloads and its own library on one writable mount for hardlinks; the other two libraries stay read-only. Original application directories and the two old download paths remain hidden. A library file may still share an inode with an old download: editing its tags in place changes both names. Reverting to the review generation restricts further writes but does not undo changes or replace a backup.
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 

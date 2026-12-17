@@ -32,6 +32,7 @@
     persistentServicePaths;
   in {
     imports = [
+      inputs.browsec-headless.nixosModules.tun
       inputs.nix-minecraft.nixosModules.minecraft-servers
       inputs.sops-nix.nixosModules.default
       self.nixosModules.base
@@ -42,6 +43,7 @@
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media
+      ./_browsec.nix
       (import ./_media.nix {review = false;})
       (import ./_rex.nix {
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
