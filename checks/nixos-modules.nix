@@ -169,6 +169,35 @@
       bazarr = ["/srv/media/tv" "/srv/media/movies"];
       jellyfin = ["/srv/jellyfin"];
     };
+    gruBrowsec = let
+      client = gru.services.browsec-headless;
+      user = gru.preferences.user.name;
+      secret = gru.sops.secrets."browsec/credentials";
+      units = gru.systemd.services;
+      daemon = units.browsec-headless.serviceConfig;
+      policy = units.browsec-policy.serviceConfig;
+      ports = [client.socks.port 14081 14082];
+    in
+      assert client.enable && client.desktop.enable && client.desktop.user == user;
+      assert client.country == "best" && client.profile == "${browsecProfile}/app.asar";
+      assert client.controlGroup == "browsec-desktop" && lib.elem client.controlGroup gru.users.users.${user}.extraGroups;
+      assert client.auth.autoLogin && client.auth.autoRelogin && client.auth.sourceCountry == "ru";
+      assert secret.owner == "root" && secret.mode == "0400" && secret.restartUnits == ["browsec-headless.service"];
+      assert client.auth.credentialsFile == secret.path && daemon.LoadCredential == "browsec.json:${secret.path}";
+      assert daemon.User == "browsec-headless" && lib.hasInfix "--desktop-user ${user}" daemon.ExecStart;
+      assert policy.User == user && policy.CapabilityBoundingSet == "" && policy.ProtectHome == "tmpfs";
+      assert units.browsec-dns.serviceConfig.CapabilityBoundingSet == "";
+      assert units.browsec-desktop-guard.serviceConfig.CapabilityBoundingSet == ["CAP_NET_ADMIN"];
+      assert client.socks.address == "127.0.0.1" && lib.intersectLists ports (gru.networking.firewall.allowedTCPPorts ++ gru.networking.firewall.allowedUDPPorts) == [];
+      assert gru.services.tailscale.enable && gru.features.deploy-rs.initiator.enable && gru.networking.networkmanager.enable;
+      assert !(units ? browsec-tun) && !(gru.security.wrappers ? browsec-browbox);
+      assert lib.elem client.package gru.environment.systemPackages && !lib.elem self.packages.${system}.browsec gru.environment.systemPackages;
+        pkgs.runCommand "gru-browsec" {} ''
+          test -x ${lib.getExe client.package}
+          test -s ${client.profile}
+          test -f ${gru.environment.etc."browsec-desktop.json".source}
+          touch "$out"
+        '';
     taiLungInvariants = assert persistentPaths == expectedPaths;
     assert taiLung.nixflix.jellyfin.configDir == "${state}/jellyfin/config" && taiLung.nixflix.jellyfin.cacheDir == "${state}/jellyfin/cache";
     assert taiLung.sanctum.media.mode == "managed" && taiLung.sanctum.media.approved == [] && taiLung.sanctum.media.restoredCredentials;
@@ -264,6 +293,7 @@
       enabledLeaves
       // lib.mapAttrs hostEvaluationCheck hostsForSystem
       // {nixos-inventory = inventory;}
+      // lib.optionalAttrs (hostsForSystem ? gru) {gru-browsec = gruBrowsec;}
       // lib.optionalAttrs isTaiLungSystem {
         tai-lung-toplevel = taiLung.system.build.toplevel;
         tai-lung-invariants = taiLungInvariants;

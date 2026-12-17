@@ -17,7 +17,7 @@
       self.nixosModules.display-mirror
       self.nixosModules.apps
       self.nixosModules.solaar
-      self.nixosModules.browsec
+      inputs.browsec-headless.nixosModules.desktop
       self.nixosModules.wireguard
       self.nixosModules.deploy-rs-initiator
       inputs.sops-nix.nixosModules.default
@@ -49,12 +49,29 @@
     features.display-mirror.enable = true;
     features.deploy-rs.initiator.enable = true;
     sops = {
+      secrets."browsec/credentials" = {
+        owner = "root";
+        restartUnits = ["browsec-headless.service"];
+      };
       defaultSopsFile = ./secrets/secrets.yaml;
       defaultSopsFormat = "yaml";
       age.keyFile = "/home/${config.preferences.user.name}/.config/sops/age/keys.txt";
     };
 
     services = {
+      browsec-headless = {
+        enable = true;
+        desktop = {
+          enable = true;
+          user = config.preferences.user.name;
+        };
+        auth = {
+          credentialsFile = config.sops.secrets."browsec/credentials".path;
+          sourceCountry = "ru";
+          autoLogin = true;
+          autoRelogin = true;
+        };
+      };
       xserver.videoDrivers = [
         "modesetting"
         "nvidia"
