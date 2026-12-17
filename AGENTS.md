@@ -33,7 +33,7 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 Use the pinned devenv environment. Report what actually ran and any missing private inputs. Never substitute a stub for whole-flake validation.
 
 - `devenv --profile ci test`: formatting, workflow tests, ShellCheck and actionlint without private inputs. Shell command tests mock Nix; source fixtures run real Nix evaluations.
-- `devenv test`: formatting, workflow tests and whole-flake evaluation without check builds. Requires the locked private input.
+- `devenv test`: formatting, workflow tests and whole-flake evaluation without check builds. Requires the locked private inputs.
 - `devenv shell flake-test --list`: list checks for this system. `devenv shell flake-test NAME` builds one check and its dependencies. Check the cost first: `tai-lung-toplevel` and `tai-lung-invariants` build the host.
 - `devenv shell flake-build PACKAGE`: build one package. Run `devenv --profile full test` (all check builds) or a host build only when needed or requested.
 - `devenv tasks run flake:format`: rewrites Nix files. Inspect the diff first and preserve unrelated edits.
@@ -42,4 +42,4 @@ Use `statix check .` for advisory lint review. Use `nh os switch` for a local ho
 
 After changing the root `nixpkgs` pin in `flake.lock`, run `python3 tools/sync_nixpkgs.py` to update `devenv.yaml` and `devenv.lock`. Do not add automatic deployment, secret decryption, or Git hooks to shell entry. See README.md for bootstrap and standalone helper commands.
 
-The `ci` profile runs credential-free workflow checks and isolated Sanctum registry fixtures; whole-flake evaluation is a separate push/manual CI step using the locked private source and `SKINEM_READ_TOKEN`. Never expose this token or source to pull request events. The opt-in `claude` profile generates ignored settings and commands from `tools/_claude.nix`; preserve the profile in nested devenv invocations and never overwrite personal Claude settings.
+The `ci` profile runs credential-free workflow checks and isolated Sanctum registry fixtures; whole-flake evaluation is a separate push/manual CI step using the locked private sources and `SKINEM_READ_TOKEN` and `BROWSEC_READ_TOKEN`. Never expose either token or source to pull request events. The opt-in `claude` profile generates ignored settings and commands from `tools/_claude.nix`; preserve the profile in nested devenv invocations and never overwrite personal Claude settings.

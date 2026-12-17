@@ -1,5 +1,26 @@
 {
   "nodes": {
+    "browsec-headless": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797519339,
+        "narHash": "sha256-MssBssA7R4UjAIIr7nDtIt03Eg2sxPjui9qtn8YMs8c=",
+        "ref": "master",
+        "rev": "5ada180bc6854a98675d297be5dcb0d2e1c207c1",
+        "revCount": 17,
+        "type": "git",
+        "url": "ssh://git@github.com/smirnov-daniil/browsec-headless.git"
+      },
+      "original": {
+        "ref": "master",
+        "type": "git",
+        "url": "ssh://git@github.com/smirnov-daniil/browsec-headless.git"
+      }
+    },
     "bun2nix": {
       "inputs": {
         "flake-parts": [
@@ -471,6 +492,7 @@
     },
     "root": {
       "inputs": {
+        "browsec-headless": "browsec-headless",
         "ccmux": "ccmux",
         "deploy-rs": "deploy-rs",
         "flake-parts": "flake-parts",
