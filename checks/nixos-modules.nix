@@ -139,6 +139,9 @@
     deployPackage = inputs.deploy-rs.packages.${system}.default;
     rex = self.packages.${system}.rex;
     rexUnit = taiLung.systemd.user.services.rex;
+    browsec = taiLung.services.browsec-headless;
+    guard = taiLung.systemd.services.browsec-guard;
+    searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
     hasPasswordlessSudo = lib.any (rule:
       lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands)
     taiLung.security.sudo.extraRules;
@@ -190,6 +193,23 @@
       "vaultwarden"
     ];
     assert !taiLung.services.xray.enable && !(taiLung.sops.secrets ? xray);
+    assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
+    assert browsec.tun.users == searchers && browsec.tun.routing.default == "proxy";
+    assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
+    assert browsec.auth.credentialsFile == null && taiLung.systemd.services.browsec-headless.unitConfig.ConditionPathExists == browsec.profile;
+    assert browsec.socks.address == "127.0.0.1" && !lib.elem browsec.socks.port taiLung.networking.firewall.allowedTCPPorts;
+    assert lib.elem browsec.controlGroup taiLung.users.users.server.extraGroups && browsec.tun.controlGroup == null;
+    assert guard.requiredBy == [] && guard.onFailure == [] && lib.elem "sysinit.target" guard.wantedBy;
+    assert lib.all (name: !lib.elem "browsec-guard.service" taiLung.systemd.services.${name}.bindsTo) ["sshd" "qbittorrent" "jellyfin"];
+    assert lib.all (name: let
+      unit = taiLung.systemd.services.${name};
+    in
+      unit.serviceConfig.User
+      == name
+      && taiLung.users.users.${name}.uid == taiLung.sanctum.media.uids.${name}
+      && lib.elem "browsec-guard.service" unit.bindsTo
+      && lib.elem "${name}.service" guard.before)
+    searchers;
     assert taiLung.sops.age.keyFile == "/home/server/.config/sops/age/keys.txt";
     assert lib.elem pkgs.ghostty.terminfo taiLung.environment.systemPackages;
     assert taiLung.users.users.server.linger && rexUnit.unitConfig.ConditionUser == "server";
@@ -204,6 +224,10 @@
       pkgs.runCommand "tai-lung-invariants" {
         systemPath = taiLung.system.build.toplevel;
       } ''
+        test "$systemPath/sw/bin/browsec" -ef "${browsec.package}/bin/browsec"
+        test -e "$systemPath/etc/systemd/system/multi-user.target.wants/browsec-mode-split.service"
+        test -e "$systemPath/etc/systemd/system/multi-user.target.wants/browsec-headless.service"
+        test ! -e "$systemPath/etc/systemd/system/xray.service"
         test ! -e "$systemPath/sw/bin/ghostty"
         test -e "$systemPath/sw/share/terminfo/x/xterm-ghostty"
         test "$systemPath/sw/bin/rex" -ef "${rex}/bin/rex"
