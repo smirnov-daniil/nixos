@@ -211,7 +211,7 @@
     assert updaterr.environment.QBIT_URL == "http://127.0.0.1:8888" && !(updaterr.environment ? QBIT_PASSWORD);
     assert updaterr.serviceConfig.LoadCredential == ["radarr.xml:${state}/radarr/config.xml" "sonarr.xml:${state}/sonarr/config.xml"];
     assert updaterr.serviceConfig.LoadCredentialEncrypted == ["updaterr-qbit:${state}/.updaterr-qbit.cred"];
-    assert updaterr.serviceConfig.ReadWritePaths == ["/srv/media/downloads/torrent/updaterr"];
+    assert updaterr.serviceConfig.ReadWritePaths == ["/srv/media/downloads/torrent/updaterr" "/srv/media/movies" "/srv/media/tv"];
     assert lib.elem "${state}/.enabled" updaterr.unitConfig.ConditionPathExists;
     assert taiLung.systemd.services.qbittorrent.serviceConfig.LoadCredential == ["webui:${state}/.qbittorrent-webui"];
     assert lib.all (name: let

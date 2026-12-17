@@ -48,13 +48,14 @@ in {
       name = "Updaterr";
       category = "Media";
       icon = "mdi-movie-open-play";
-      description = "Russian audio proposals";
+      description = "External Russian audio";
       siteMonitor = "http://127.0.0.1:${toString cfg.port}/api/health";
     };
   };
 
   config = let
     stage = "${cfg.mediaDir}/downloads/torrent/updaterr";
+    libraries = ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
     package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;
   in {
     users.groups.media = {};
@@ -68,14 +69,9 @@ in {
         group = "media";
         mode = "2770";
       };
-      "${stage}/backup".d = {
-        user = "updaterr";
-        group = "media";
-        mode = "0700";
-      };
     };
     systemd.services.updaterr = {
-      description = "Updaterr manual Russian audio merges";
+      description = "Updaterr automatic external Russian audio";
       wantedBy = ["multi-user.target"];
       after = units ++ ["qbittorrent.service"];
       wants = units ++ ["qbittorrent.service"];
@@ -91,6 +87,7 @@ in {
           UPDATE_CHECK = "false";
           DATA_DIR = "/var/lib/updaterr";
           STAGING_DIR = stage;
+          LIBRARY_ROOTS = builtins.toJSON libraries;
           QBIT_URL = "http://127.0.0.1:${toString cfg.qbitPort}";
         }
         // lib.concatMapAttrs (app: peerCfg: {
@@ -114,7 +111,7 @@ in {
         ProtectHome = true;
         ProtectSystem = "strict";
         NoNewPrivileges = true;
-        ReadWritePaths = [stage];
+        ReadWritePaths = [stage] ++ libraries;
         IPAddressDeny = "any";
         IPAddressAllow = "localhost";
         RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
