@@ -1,0 +1,86 @@
+{
+  "enabled": true,
+  "scripts": {
+    "watchlist": true,
+    "homeScreen": false,
+    "search": true,
+    "headerTabs": true,
+    "customMenuLinks": false,
+    "hamburgerMenu": false,
+    "games": false,
+    "breadcrumbs": false,
+    "playlist": false,
+    "itemDetailsCollections": false,
+    "flattenSingleSeasonShows": false,
+    "seriesInfo": false,
+    "versionPreferences": false,
+    "collections": false,
+    "exclusiveElsewhere": false,
+    "backdropLeakFix": false,
+    "dashboardButtonFix": false,
+    "infiniteScroll": false,
+    "removeContinue": false,
+    "subtitleSearch": false,
+    "skinManager": false,
+    "thumbnailScrubber": false,
+    "watchTogether": false,
+    "userManager": false
+  },
+  "search": {
+    "enableJellyseerr": false
+  },
+  "flattenSingleSeasonShows": {
+    "hideSingleSeasonContainer": false
+  },
+  "seriesInfo": {
+    "use24HourTimeFormat": false
+  },
+  "versionPreferences": {
+    "versions": [
+      "4k",
+      "2160p",
+      "1080p",
+      "720p",
+      "576p",
+      "480p",
+      "360p",
+      "__none__"
+    ],
+    "editions": [
+      "Theatrical",
+      "Director's Cut",
+      "Extended Edition",
+      "Fan Edit",
+      "__none__"
+    ],
+    "showVersionBeforeEdition": false
+  },
+  "thumbnailScrubber": {
+    "PreviewOnHover": false,
+    "UseVideoStream": true,
+    "FallbackAfterMs": 500,
+    "HOVER_PREVIEW_TIMEOUT_MS": 800,
+    "HOVER_TIMEOUT": 800,
+    "HOVER_PREVIEW_FRAME_MS": 250,
+    "SCRUB_ACTIVATION_DELAY_MS": 300
+  },
+  "watchTogether": {
+    "sessionTimeout": 30
+  },
+  "userManager": {
+    "defaultTemplateName": "",
+    "templates": []
+  },
+  "exclusiveElsewhere": {
+    "hideServerName": false
+  },
+  "skins": [],
+  "defaultSkin": null,
+  "themes": [],
+  "customMenuLinks": [],
+  "optionalIncludes": [],
+  "updateState": {
+    "dismissed": true,
+    "latestVersion": ""
+  }
+}

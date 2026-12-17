@@ -45,6 +45,7 @@
       self.nixosModules.sanctum-media
       ./_browsec.nix
       ./_updaterr.nix
+      ./_preferences.nix
       (import ./_media.nix {review = false;})
       (import ./_rex.nix {
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
@@ -135,7 +136,7 @@
       useRoutingFeatures = "none";
       # Tailscale SSH: key-less login by tailnet identity, plus the browser
       # console in the Tailscale admin panel.
-      extraSetFlags = ["--ssh"];
+      extraSetFlags = ["--ssh" "--accept-dns=false"];
     };
 
     # Unattended recovery: reboot on kernel panic and when PID 1 stops

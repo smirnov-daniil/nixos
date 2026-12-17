@@ -206,6 +206,8 @@
     assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
+    assert lib.elem "--accept-dns=false" taiLung.services.tailscale.extraSetFlags;
+    assert lib.all (name: lib.hasInfix "apply.py ${name} ${state}/${name} " taiLung.systemd.units."${name}.service".text) ["jellyfin" "sonarr" "radarr" "bazarr" "seerr" "prowlarr"];
     assert taiLung.sanctum.updaterr.enable && taiLung.sanctum.services.updaterr.allowedNetworks == ["100.64.0.0/10"];
     assert updaterr.environment.RADARR_URL == "http://127.0.0.1:7878" && updaterr.environment.SONARR_URL == "http://127.0.0.1:8989";
     assert updaterr.environment.QBIT_URL == "http://127.0.0.1:8888" && !(updaterr.environment ? QBIT_PASSWORD);
