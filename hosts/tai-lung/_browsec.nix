@@ -5,6 +5,7 @@
 }: let
   searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
   operators = "browsec-operators";
+  socks = config.services.browsec-headless.socks;
 in {
   users.groups.${operators} = {};
   users.users.${config.preferences.user.name}.extraGroups = [operators];
@@ -42,6 +43,7 @@ in {
   systemd.services =
     lib.genAttrs searchers (_: {bindsTo = ["browsec-guard.service"];})
     // {
+      flaresolverr.environment.PROXY_URL = "socks5://${socks.address}:${toString socks.port}";
       browsec-guard = {
         requiredBy = lib.mkForce [];
         wantedBy = ["sysinit.target"];
