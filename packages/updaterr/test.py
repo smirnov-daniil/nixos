@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -33,6 +34,7 @@ class Peer(BaseHTTPRequestHandler):
             assert self.headers["X-Api-Key"] == "fixture"
         data = {
             "/api/v3/system/status": {"version": "test"},
+            "/api/v3/movie/7": movie,
             "/api/v3/movie": [movie],
             "/api/v3/series": [],
             "/api/v3/release": [release],
@@ -71,9 +73,11 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{peer.server_port}"
     root = Path(tmp)
+    shutil.copyfile("original.mkv", root / "sample.mkv")
+    movie["movieFile"]["path"] = str(root / "sample.mkv")
     (root / "updaterr-qbit").write_text(json.dumps({"username": "test", "password": "test"}))
     (root / "fixture.xml").write_text("<Config><ApiKey>fixture</ApiKey></Config>")
-    env = dict(PATH=os.environ["PATH"], PORT=str(port), DATA_DIR=tmp, STAGING_DIR=tmp,
+    env = dict(PATH=os.environ["PATH"], PORT=str(port), DATA_DIR=tmp, STAGING_DIR=tmp, LIBRARY_ROOTS=json.dumps([tmp]),
                CREDENTIALS_DIRECTORY=tmp, QBIT_URL=url, RADARR_URL=url, SONARR_URL=url,
                RADARR_CONFIG=str(root / "fixture.xml"), SONARR_CONFIG=str(root / "fixture.xml"))
     proc = subprocess.Popen(["updaterr"], env=env)
@@ -82,7 +86,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
             assert proc.poll() is None
             try:
                 proposals = api("proposals")
-                if proposals:
+                if proposals and writes:
                     break
             except URLError:
                 pass
@@ -90,16 +94,13 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         else:
             raise AssertionError(api("log"))
         settings = api("settings")["settings"]
-        assert settings["mergeOnly"] and settings["keepBackupDays"] == 30
-        assert settings["language"] == "ru" and settings["autoGrab"] == "off"
+        assert settings["mergeOnly"]
+        assert settings["language"] == "ru" and settings["autoGrab"] == "any"
         api("settings", "PUT", 403)
         api("syncfix-all", "POST", 403)
         api("backups/test/delete", "POST", 403)
         candidate = proposals[0]["candidates"][0]
         assert candidate["kind"] == "merge" and candidate["mergeLang"] == "ru"
-        assert not writes
-        action = f"proposals/{proposals[0]['id']}/grab/{candidate['cid']}"
-        assert api(action, "POST")["download"]["type"] == "merge"
         assert writes == ["/api/v2/torrents/add"]
     finally:
         proc.terminate()

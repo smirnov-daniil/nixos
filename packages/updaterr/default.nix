@@ -10,13 +10,14 @@
         hash = "sha256-imp0F5kbgX2sYFaYjKGUtB1ts0srzKLh5NRf/hnceb0=";
       };
 
-      patches = [./manual.patch];
+      patches = [./sidecar.patch];
       nativeBuildInputs = [pkgs.makeWrapper];
       installPhase = ''
         runHook preInstall
         mkdir -p "$out/share/updaterr"
         cp -r package.json src public public-classic "$out/share/updaterr/"
-        cp ${./manual.js} "$out/share/updaterr/src/manual.js"
+        cp ${./policy.js} "$out/share/updaterr/src/policy.js"
+        cp ${./sidecar.js} "$out/share/updaterr/src/sidecar.js"
         makeWrapper ${pkgs.lib.getExe pkgs.nodejs} "$out/bin/updaterr" \
           --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.ffmpeg-headless pkgs.mkvtoolnix-cli]} \
           --add-flags "$out/share/updaterr/src/server.js"
@@ -33,11 +34,11 @@
   in {
     packages.updaterr = updaterr;
     checks.updaterr = pkgs.runCommand "updaterr-test" {nativeBuildInputs = [updaterr pkgs.python3 pkgs.nodejs pkgs.ffmpeg-headless pkgs.mkvtoolnix-cli];} ''
-      python3 ${./test.py}
       ffmpeg -v error -f lavfi -i color=size=32x32:rate=1:duration=240 \
         -f lavfi -i anoisesrc=sample_rate=8000:duration=240:seed=23 \
         -c:v ffv1 -c:a flac -metadata:s:a:0 language=eng original.mkv
       ffmpeg -v error -i original.mkv -c copy -metadata:s:a:0 language=rus donor.mkv
+      python3 ${./test.py}
       node ${./test-merge.js} ${updaterr}/share/updaterr/src
       touch "$out"
     '';

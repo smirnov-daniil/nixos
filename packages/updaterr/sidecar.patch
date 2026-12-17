@@ -1,0 +1,280 @@
+--- a/src/server.js
++++ b/src/server.js
+@@ -52,2 +52,4 @@
+ const store = new Store(env.DATA_DIR || path.join(__dirname, '..', 'data'));
++const policy = require('./policy');
++const qbit = policy.configure(store.settings, env);
+ 
+@@ -64,3 +66,3 @@
+ };
+-ctx.qbit = new QbitClient({ url: env.QBIT_URL, username: env.QBIT_USERNAME || 'admin', password: env.QBIT_PASSWORD });
++ctx.qbit = new QbitClient(qbit);
+ ctx.notify = new Notifier(ctx, env);
+@@ -460,3 +462,3 @@
+ route('POST', '/api/proposals/:id/grab/:ref', async (req, { params }) => {
+-  const d = await ctx.grab(params.id, params.ref);
++  const d = await ctx.grab(params.id, params.ref, { manual: true });
+   return { download: { id: d.id, type: d.type || 'download', title: d.title } };
+@@ -616,3 +618,3 @@
+   if (url.pathname.startsWith('/api/')) {
+-    if (csrfBlocked(req, url.pathname)) return send(res, 403, { error: I18N.t('server.err.crossSite') });
++    if (!policy.allowed(req.method, url.pathname) || csrfBlocked(req, url.pathname)) return send(res, 403, { error: I18N.t('server.err.crossSite') });
+     if (READ_ONLY && req.method !== 'GET' && !READ_ONLY_ALLOWED.some((re) => re.test(url.pathname))) {
+@@ -664,3 +666,3 @@
+   // Web naslouchá hned, ať je vidět stav (a projde kontrola zdraví), i když se ještě čeká na služby
+-  server.listen(PORT, () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
++  server.listen(PORT, '127.0.0.1', () => store.log('info', I18N.t(READ_ONLY ? 'server.listeningReadOnly' : 'server.listening', { port: PORT })));
+   // Po restartu serveru startují služby zároveň s Updaterrem: chvíli na ně počkat, chybu hlásit až potom
+--- a/src/jobs.js
++++ b/src/jobs.js
+@@ -30,3 +30,11 @@
+     try {
+-      const job = p.candidates[idx].kind === 'merge' ? await ctx.merger.start(proposalId, idx, opts) : await ctx.downloads.grab(proposalId, idx, opts);
++      const selected = p.candidates[idx];
++      if (!(opts?.auto || opts?.manual) || selected.kind !== 'merge' || selected.mergeLang !== 'ru') {
++        throw Object.assign(new Error('Only external Russian audio is enabled'), { status: 403 });
++      }
++      const item = store.s.items[p.itemKey];
++      if (!item || item.missing || item.current.tier >= 2) throw new Error('No Russian audio needed');
++      const targets = await ctx.merger.targets({ ...item, itemKey: p.itemKey, need: 'ru' });
++      await require('./sidecar').preflight(targets, selected, store.settings.stagingDir);
++      const job = await ctx.merger.start(proposalId, idx, opts);
+       // Kandidát se při ověření mohl nahradit čerstvým (jiné guid) – uložit ten, který se opravdu stáhl
+--- a/src/arr.js
++++ b/src/arr.js
+@@ -17,2 +17,5 @@
+   async req(method, path, { query, body, timeoutMs = 60_000 } = {}) {
++    if (method !== 'GET') {
++      throw new Error('Read-only Arr API');
++    }
+     const u = new URL(this.url + '/api/v3' + path);
+@@ -24,3 +27,3 @@
+     const res = await fetch(u, {
+-      method,
++      method, redirect: 'error',
+       headers: { 'X-Api-Key': this.apiKey, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+--- a/src/library.js
++++ b/src/library.js
+@@ -24,2 +24,8 @@
+     source = 'nazev';
++  }
++  if (!audio.pri && require('./sidecar').present(file?.path)) {
++    audio.pri = true;
++    audio.raw = [audio.raw, 'ru'].filter(Boolean).join('/');
++    audio.langs ||= [];
++    source = 'mediainfo';
+   }
+--- a/src/merge.js
++++ b/src/merge.js
+@@ -5,2 +5,3 @@
+ const fs = require('node:fs');
++const sidecar = require('./sidecar');
+ const path = require('node:path');
+@@ -34,3 +35,3 @@
+   const t = item.current?.tier;
+-  const slot = t === 1 ? 'pri' : t === 2 && item.origLang !== L.primary() ? 'sec' : null;
++  const slot = t === 0 || t === 1 ? 'pri' : null;
+   return slot && (!want || want.includes(slot)) ? L.slotCode(slot) : null;
+@@ -731,3 +732,3 @@
+     const heard = this.ctx.store.s.items[j.itemKey]?.current?.audioSource === 'poslech';
+-    const has = (f) => !heard && L.audioFromMediaInfo(f.mediaInfo?.audioLanguages).langs.includes(need);
++    const has = (f) => sidecar.present(f.path) || (!heard && L.audioFromMediaInfo(f.mediaInfo?.audioLanguages).langs.includes(need));
+     if (j.app === 'radarr') {
+@@ -824,3 +825,3 @@
+   async swapPart(j, x, reason) {
+-    if (!x.alts?.length) return false;
++    if (!this.st.retryOnStall || !x.alts?.length) return false;
+     const { store } = this.ctx;
+@@ -1085,8 +1086,4 @@
+ 
+-    // Místo na disku: výsledek je zhruba velikost stávajícího souboru + zvuková stopa (+ případně přepočtená stopa)
+-    const need = targets.reduce((s, t) => s + (fs.existsSync(t.path) ? fs.statSync(t.path).size : 0), 0) * 1.1 + 2 * 1024 ** 3;
+-    // Staging úlohy (j.dir = <staging>/<id>); starší úlohy bez dir → staging aplikace položky
+-    const jobStaging = j.dir ? path.dirname(j.dir) : stagingFor(st, j.app);
+-    const sfs = fs.statfsSync(jobStaging);
+-    if (sfs.bavail * sfs.bsize < need) return this.fail(j, I18N.t('common.lowDisk', { gb: (need / 1024 ** 3).toFixed(1) }));
++    const free = fs.statfsSync(j.dir);
++    if (free.bavail * free.bsize < 2 * 1024 ** 3) return this.fail(j, I18N.t('common.lowDisk', { gb: 2 }));
+ 
+@@ -1136,21 +1133,2 @@
+ 
+-    // Záloha původních souborů (hardlink = nezabírá místo navíc; jinak kopie). Bez zálohy se neimportuje.
+-    j.backupDir = path.join(jobStaging, 'backup', j.id);
+-    for (const r of ok) {
+-      try {
+-        if (backupOriginal(r.path, j.backupDir) === 'kopie') r.backup = 'kopie';
+-      } catch (e) {
+-        j.backupUntil = Date.now() + 86400e3;
+-        return this.fail(j, I18N.t('common.backupAbort', { error: e.message }));
+-      }
+-    }
+-    const client = this.client(j.app);
+-    const files2 = ok.map((r) => {
+-      const base = { path: r.out, quality: r.quality, languages: r.languages, releaseGroup: r.releaseGroup || '', indexerFlags: 0 };
+-      return j.app === 'radarr'
+-        ? { ...base, movieId: j.arrId }
+-        : { ...base, seriesId: j.arrId, episodeIds: r.episodeIds, releaseType: 'singleEpisode' };
+-    });
+-    // Stav "importing" ještě před odesláním (jako u opravy synchronizace): když odpověď nedorazí (timeout),
+-    // import možná proběhl – sloučené soubory se nesmí smazat ani znovu vyrobit a záloha musí vydržet
+     j.state = 'importing';
+@@ -1158,3 +1136,2 @@
+     j.importedFileIds = ok.map((r) => r.fileId);
+-    j.backupUntil = Date.now() + Math.max(this.st.keepBackupDays, 30) * 86400e3; // zkrátí se po úspěšném importu
+     if (batch) {
+@@ -1164,12 +1141,2 @@
+     this.ctx.store.save();
+-    try {
+-      await client.command({ name: 'ManualImport', importMode: 'move', files: files2 });
+-    } catch (e) {
+-      if (e.status && e.status < 500) { // jasné odmítnutí → nic se nestalo
+-        j.state = 'processing';
+-        if (batch) { j.doneResults = prior; for (const x of batch) { delete x.state; delete x.reason; delete x.attempted; } }
+-        throw e;
+-      }
+-      j.message = I18N.t('merge.importNoReply', { error: e.message });
+-    }
+     const failed = results.filter((r) => !r.ok);
+@@ -1270,3 +1237,4 @@
+     const other = need === L.primary() ? L.secondary() : need === L.secondary() ? L.primary() : (L.secondary() || L.primary());
+-    assertReplaceable(t.path);
++    const identity = sidecar.original(t.path);
++    if (sidecar.present(t.path)) return { skipped: true, target: path.basename(t.path) };
+     const [tp, dp] = await Promise.all([A.probe(t.path), A.probe(donorPath)]);
+@@ -1292,3 +1260,3 @@
+       const c = part || j.candidate;
+-      if (dp.audio.length === 1 && !dp.audio[0].lang && c && !(c.dualDonor)) {
++      if (need !== 'ru' && dp.audio.length === 1 && !dp.audio[0].lang && c && !(c.dualDonor)) {
+         track = dp.audio[0];
+@@ -1317,5 +1285,5 @@
+       fs.mkdirSync(outDir, { recursive: true });
+-      const out = path.join(outDir, name.replace(/\.[^.]+$/, '') + '.mkv');
++      const out = path.join(outDir, String(t.fileId) + '.ru.mka');
+       try {
+-        const res = await this.mkvMerge(j, { t, tp, tagged, donorPath: found.src.p.file, track: found.src.track, ref, relabel, sync, out, name, need, via, direct, notes });
++        const res = await sidecar.extract({ t, tp, donorPath: found.src.p.file, track: found.src.track, ref, sync, out, name, need, via, direct, notes }, identity);
+         return speed === 1 ? res : { ...res, retimed: { speed, fromFps: fps.donor, toFps: fps.target, pitch: found.pitch?.raised ? 'restore' : 'keep', codec: found.src.codec } };
+@@ -1457,51 +1425,27 @@
+     const now = Date.now();
+-    const item0 = store.s.items[j.itemKey];
+-    const cur = item0 ? await refreshItem(this.ctx, item0) : null;
+-    const replaced = cur && j.importedFileIds.every((id) => !cur.fileIds.includes(id));
+-    if (replaced && (cur.mediaInfoKnown || now - j.importAt > 15 * 60e3)) {
+-      const { mediaInfoKnown, ...current } = cur;
+-      const item = store.s.items[j.itemKey] || item0;
+-      item.current = current;
++    const item = store.s.items[j.itemKey];
++    const cur = (item && await refreshItem(this.ctx, item)) || j.prev;
++    if (item) {
++      item.current = cur;
+       item.lastSearchedAt = new Date().toISOString();
+-      if (j.parts?.some((x) => !x.state)) {
+-        // Dávka sady je v knihovně, ostatní torrenty se ještě stahují
+-        const batchEps = j.parts.filter((x) => x.state === 'processed' && !x.released);
+-        if (this.st.mergeDeleteDonor) await this.releaseParts(j, batchEps);
+-        for (const x of batchEps) x.released = true;
+-        fs.rmSync(path.join(j.dir, 'out'), { recursive: true, force: true });
+-        this.log(j, 'info', I18N.t('merge.set.batchImported', { count: j.importedFileIds.length, eps: epLabel(batchEps.flatMap((x) => x.episodes || [])) }));
+-        return this.resumeDownload(j);
+-      }
+-      j.result = { tier: cur.tier, audio: cur.audio, quality: cur.quality };
+-      // Další dabing úroveň nemění – u něj se hlídá jen to, jestli stopa ve výsledku opravdu je
+-      const lacking = j.candidate?.extraLang ? (cur.extraMissing || []).includes(j.need) : cur.tier < 3 && j.app === 'radarr';
+-      if (lacking) j.warning = I18N.t('merge.warn.afterImport', { app: j.app, audio: cur.audio });
+-      await this.cleanup(j, { deleteTorrent: this.st.mergeDeleteDonor });
+-      j.active = false;
+-      j.state = 'done';
+-      j.finishedAt = now;
+-      j.progress = 1;
+-      j.backupUntil = now + this.st.keepBackupDays * 86400e3;
+-      const offs = (j.results || []).filter((r) => r.ok && !r.skipped).map((r) => `${r.offsetMs > 0 ? '+' : ''}${r.offsetMs} ms`);
+-      this.log(j, 'info', I18N.t('merge.done', {
+-        from: L.tierLabel(j.prev.tier), to: L.tierLabel(cur.tier), audio: cur.audio, offsets: [...new Set(offs)].join(', '),
+-        count: this.st.keepBackupDays, dir: j.backupDir,
+-      }));
+-      notify.download(j, 'done').catch(() => {});
+-      if (j.parts?.some((x) => x.state === 'failed')) await this.followUpMissing(j);
+-      return;
+-    }
+-    if (now - j.importAt > 20 * 60e3) {
+-      const outDir = path.join(j.dir, 'out');
+-      const left = fs.existsSync(outDir) ? fs.readdirSync(outDir).length : 0;
+-      const moved = (j.importedFileIds?.length || 0) - left;
+-      j.active = false;
+-      j.state = 'blocked';
+-      j.finishedAt = now;
+-      j.backupUntil = now + Math.max(this.st.keepBackupDays, 30) * 86400e3;
+-      this.log(j, 'warn', I18N.t('merge.importFailed', {
+-        moved: moved > 0 ? I18N.t('merge.importFailedPartial', { moved, total: j.importedFileIds.length }) : '', outDir, dir: j.backupDir,
+-      }));
+-      notify.download(j, 'blocked').catch(() => {});
+-    }
++    }
++    if (j.parts?.some((x) => !x.state)) {
++      // Dávka sady je v knihovně, ostatní torrenty se ještě stahují
++      const batchEps = j.parts.filter((x) => x.state === 'processed' && !x.released);
++      if (this.st.mergeDeleteDonor) await this.releaseParts(j, batchEps);
++      for (const x of batchEps) x.released = true;
++      fs.rmSync(path.join(j.dir, 'out'), { recursive: true, force: true });
++      this.log(j, 'info', I18N.t('merge.set.batchImported', { count: j.importedFileIds.length, eps: epLabel(batchEps.flatMap((x) => x.episodes || [])) }));
++      return this.resumeDownload(j);
++    }
++    j.result = { tier: cur.tier, audio: cur.audio, quality: cur.quality };
++    if (j.results?.some(r => !r.ok)) j.warning = 'Some episodes have no external audio';
++    await this.cleanup(j, { deleteTorrent: this.st.mergeDeleteDonor });
++    j.active = false;
++    j.state = 'done';
++    j.finishedAt = now;
++    j.progress = 1;
++    this.log(j, 'info', 'External Russian audio saved (.ru.mka)');
++    notify.download(j, 'done').catch(() => {});
++    if (j.parts?.some((x) => x.state === 'failed')) await this.followUpMissing(j);
+   }
+--- a/src/watch.js
++++ b/src/watch.js
+@@ -109,3 +109,3 @@
+   const st = store.settings;
+-  if (!cand || cand.set) return false;
++  if (!cand || cand.kind !== 'merge' || cand.mergeLang !== 'ru') return false;
+   // Výměna za jinou verzi filmu kvůli dabingu (search.js cutMatchCandidates) – přijdeš o stávající střih
+--- a/src/search.js
++++ b/src/search.js
+@@ -103,3 +103,3 @@
+   const c = item.current || {};
+-  const lang = L.wantScore(c.tier, want, item.origLang) < 3;
++  const lang = c.tier < 2;
+   // lepší kvalitu, novější kodek ani náhradu useknutého souboru přidání zvuku nevyřeší
+@@ -698,2 +698,3 @@
+     .filter((e) => e.seasonNumber === item.season && e.hasFile && files[e.episodeFileId])
++    .filter((e) => !require('./sidecar').present(files[e.episodeFileId].path))
+     .filter((e) => heard || !L.audioFromMediaInfo(files[e.episodeFileId].mediaInfo?.audioLanguages)[slotOf(need)]);
+@@ -999,5 +1000,6 @@
+   // Automatické stažení – globální nastavení, nebo hlídaná položka (sady epizod jen po schválení)
+-  if (W.autoAllowed(store, item, top[0])) {
++  const autoIndex = top.findIndex(c => W.autoAllowed(store, item, c));
++  if (autoIndex >= 0) {
+     try {
+-      await ctx.grab(proposal.id, 0, { auto: true });
++      await ctx.grab(proposal.id, autoIndex, { auto: true });
+       return { proposal, groupProposal, candidates: top };
+@@ -1050,3 +1052,3 @@
+   async tick() {
+-    if (this.busy) return;
++    if (this.busy || this.ctx.merger.active().length) return;
+     const { store } = this.ctx;
+--- a/src/qbit.js
++++ b/src/qbit.js
+@@ -33,2 +33,9 @@
+   async req(path, { method = 'GET', query, form, retry = true } = {}) {
++    const hashes = form?.get('hashes') || form?.get('hash');
++    if (method === 'POST' && hashes) {
++      const ids = hashes.split('|');
++      const torrents = await this.byHashes(ids);
++      if (torrents.length !== ids.length || !torrents.every(t => require('./policy').isDonor(t)))
++        throw new Error('Refusing to modify a torrent outside Updaterr');
++    }
+     if (!this.sid) await this.login();
+@@ -99,2 +106,2 @@
+-    return list?.[0] || null;
++    return list?.find(t => require('./policy').isDonor(t)) || null;
+   }
