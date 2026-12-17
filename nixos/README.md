@@ -31,19 +31,11 @@ The six services lose public internet access **as soon as this configuration is 
 
 ### First login
 
-1. On Gru check SSH read access to both private flake inputs. Obtain `app.asar` from [Browsec Desktop 1.5.3](https://github.com/brwinfo/desktop-release/releases/tag/v1.5.3) as described in the [client README](https://github.com/smirnov-daniil/browsec-headless/blob/5ada180bc6854a98675d297be5dcb0d2e1c207c1/README.rst). Keep the archive outside the checkout and Nix store. Transfer only the static `app.asar` to `~/app.asar` on Tai Lung. Do not copy a Desktop account, token or session key.
-2. Follow the [normal preflight and deployment](#tai-lung-normal-operation) from Gru. Do not rerun the media migration. Reconnect as `server` in a fresh SSH login for membership in `browsec-operators`. Existing Rex shells may still have the old groups.
-3. On Tai Lung run the following in a private terminal. The service skips startup if its profile is missing. For `login`, enter the two-letter country code of the physical network, then the Premium email and password at the hidden prompts. The exit policy is independent of that code.
+The pinned client fetches the official [Desktop 1.5.3 package](https://github.com/brwinfo/desktop-release/releases/tag/v1.5.3) and checks the SHA-256 of both the download and `app.asar`. The system closure includes the public profile without installing Electron. Do not copy a Desktop session, account or key to the server.
 
-```sh
-cd "$HOME" &&
-  echo 'f8714da5e24580845ca221527ff82129809064c94d0a19eae09514b23260ad4b  app.asar' | sha256sum -c - &&
-  sudo install -D -o root -g browsec-headless -m 0640 app.asar /etc/browsec-headless/app.asar &&
-  sudo systemctl start browsec-headless.service
-browsec status
-```
+On Gru check SSH read access to both private inputs and follow the [normal preflight and deployment](#tai-lung-normal-operation). Do not rerun the media migration. Reconnect as `server` in a fresh SSH login for membership in `browsec-operators`. Existing Rex shells may still have the old groups.
 
-The control socket can take a moment to appear after startup. Repeat `browsec status` if necessary. Only for `logged-out`:
+For `logged-out`, run this in a private terminal on Tai Lung. Enter the country code of the physical network, then the Premium email and password at the hidden prompts:
 
 ```sh
 sudo -u browsec-headless -- /run/current-system/sw/bin/browsec --runtime /run/browsec-headless login

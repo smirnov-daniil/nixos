@@ -3,7 +3,6 @@
   lib,
   ...
 }: let
-  cfg = config.services.browsec-headless;
   searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
   operators = "browsec-operators";
 in {
@@ -32,7 +31,6 @@ in {
   systemd.services =
     lib.genAttrs searchers (_: {bindsTo = ["browsec-guard.service"];})
     // {
-      browsec-headless.unitConfig.ConditionPathExists = cfg.profile;
       browsec-guard = {
         requiredBy = lib.mkForce [];
         wantedBy = ["sysinit.target"];
