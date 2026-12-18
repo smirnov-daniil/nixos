@@ -30,7 +30,7 @@ in {
     description = "Read-only FLAC tracks for Jellyfin";
     after = [setup];
     requires = [setup];
-    wants = ["jellyfin.service"];
+    wantedBy = ["multi-user.target"];
     unitConfig = {
       ConditionPathExists = "${stateDir}/.enabled";
       RequiresMountsFor = [library downloads];
@@ -57,25 +57,27 @@ in {
     '';
     postStart = ''
       for attempt in {1..100}; do
-        if mountpoint -q ${mount}; then exit 0; fi
+        if mountpoint -q ${mount}; then
+          ln -s view /run/trackfs/ready
+          exit 0
+        fi
         sleep 0.1
       done
       exit 1
     '';
     postStop = ''
+      unlink /run/trackfs/ready || true
       fusermount3 -uz ${mount} || true
     '';
   };
-  systemd.services.lidarr = lib.mkIf (mappedAlbums != []) {
+  systemd.services.lidarr = {
     after = ["trackfs.service"];
-    bindsTo = ["trackfs.service"];
-    partOf = ["trackfs.service"];
-    serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-${mount}/${album}:${library}/${album}") mappedAlbums;
+    wants = ["trackfs.service"];
+    serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-/run/trackfs/ready/${album}:${library}/${album}") (mappedAlbums ++ ["CUE Albums"]);
   };
   systemd.services.jellyfin = {
     after = ["trackfs.service"];
-    bindsTo = ["trackfs.service"];
-    partOf = ["trackfs.service"];
-    serviceConfig.BindReadOnlyPaths = ["${mount}:${library}"];
+    wants = ["trackfs.service"];
+    serviceConfig.BindReadOnlyPaths = ["-/run/trackfs/ready:${library}"];
   };
 }
