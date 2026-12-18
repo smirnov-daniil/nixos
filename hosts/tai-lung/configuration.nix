@@ -46,6 +46,7 @@
       ./_browsec.nix
       ./_updaterr.nix
       ./_media-extras.nix
+      ./_yandex-music.nix
       ./_media-report.nix
       ./_media-arr.nix
       ./_media-backup.nix

@@ -1,0 +1,170 @@
+import csv
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import mutagen
+from yandex_music import Client
+
+
+def login(target, creds):
+    def show(code):
+        print(f"Открой {code.verification_url} и введи код {code.user_code}", flush=True)
+
+    client = Client()
+    token = client.device_auth(on_code=show, device_name="Tai Lung")
+    client.init()
+    if not client.account_uid or not token.access_token:
+        raise ValueError("account")
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        encrypted = Path(tmp) / target.name
+        subprocess.run([creds, "encrypt", "--with-key=host", "--name=yandex-music", "-", encrypted],
+                       input=token.access_token.encode(), check=True)
+        encrypted.replace(target)
+    print("Вход подтверждён. Начинаю сверку с медиатекой.")
+
+
+def norm(value):
+    return re.sub(r"[\W_]+", "", (value or "").casefold().replace("ё", "е"))
+
+
+def library(root):
+    index = defaultdict(list)
+
+    def fail(error):
+        raise error
+
+    for folder, dirs, names in os.walk(root, onerror=fail):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "Playlists"]
+        for name in names:
+            path = Path(folder) / name
+            if path.suffix.lower() not in {".mp3", ".flac", ".m4a", ".ogg", ".opus", ".wav", ".wma", ".ape"}:
+                continue
+            relative = str(path.relative_to(root))
+            if path.is_symlink() or not relative.isprintable():
+                continue
+            try:
+                audio = mutagen.File(path, easy=True)
+            except mutagen.MutagenError:
+                continue
+            if not audio or not audio.get("title"):
+                continue
+            title = norm(audio["title"][0])
+            album = norm(audio.get("album", [""])[0])
+            for artist in set(map(norm, audio.get("artist", []))):
+                if artist and title:
+                    index[artist, title].append((album, audio.info.length, relative))
+    if not index:
+        raise RuntimeError("empty library")
+    return index
+
+
+def match(index, artists, title, album, seconds):
+    candidates = set()
+    for artist in artists:
+        for record in index.get((norm(artist), norm(title)), []):
+            if seconds and abs(record[1] - seconds) <= 3:
+                candidates.add(record)
+    exact = [r for r in candidates if norm(album) and r[0] == norm(album)]
+    choices = exact or list(candidates)
+    if len(choices) == 1:
+        return "matched", choices[0][2]
+    return ("ambiguous" if choices else "missing"), ""
+
+
+def rows_for(client, index):
+    likes = client.users_likes_tracks().tracks
+    if not likes:
+        raise RuntimeError("empty response")
+    for start in range(0, len(likes), 50):
+        batch = likes[start:start + 50]
+        tracks = client.tracks([like.track_id for like in batch])
+        found = {str(t.id): t for t in tracks if t}
+        for track in tracks:
+            if track and track.real_id:
+                found.setdefault(str(track.real_id), track)
+        if not found:
+            raise RuntimeError("empty batch")
+        for like in batch:
+            track = found.get(str(like.id))
+            base = [like.track_id, like.timestamp]
+            if not track or not track.title:
+                yield base + ["", "", "", "", "unavailable", ""]
+                continue
+            artists = [a.name for a in track.artists or [] if a.name]
+            albums = track.albums or []
+            album = next((a for a in albums if str(a.id) == str(like.album_id)), None)
+            album = (album or albums[0]).title if albums else ""
+            title = track.title + (f" ({track.version})" if track.version else "")
+            seconds = (track.duration_ms or 0) / 1000
+            status, path = match(index, artists, title, album, seconds)
+            yield base + [", ".join(artists), title, album, seconds, status, path]
+        if start + 50 < len(likes):
+            time.sleep(0.5)
+
+
+def safe(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def table(path, header, rows):
+    with path.open("w", encoding="utf-8-sig", newline="") as output:
+        writer = csv.writer(output)
+        writer.writerow(header)
+        writer.writerows(map(safe, row) for row in rows)
+
+
+def export(client, index, state, playlists):
+    rows = list(rows_for(client, index))
+    paths = [row[-1] for row in rows if row[-1]]
+    missing = [row for row in rows if not row[-1]]
+    albums = Counter((r[2], r[4]) for r in missing if r[2] and r[4])
+    counts = dict(total=len(rows), **Counter(r[-2] for r in rows))
+    header = ["id", "liked_at", "artist", "title", "album", "seconds", "status", "path"]
+    playlist = playlists / "Яндекс Музыка — Мне нравится.m3u"
+    with tempfile.TemporaryDirectory(dir=state) as tmp:
+        folder = Path(tmp)
+        table(folder / "likes.csv", header, rows)
+        table(folder / "missing.csv", header, missing)
+        table(folder / "albums.csv", ["artist", "album", "missing"],
+              ([*key, count] for key, count in albums.most_common()))
+        (folder / "status.json").write_text(json.dumps(counts) + "\n")
+        if paths or playlist.exists():
+            if playlist.is_symlink():
+                raise RuntimeError("playlist symlink")
+            with tempfile.TemporaryDirectory(dir=playlists) as staging:
+                new = Path(staging) / playlist.name
+                new.write_text("#EXTM3U\n" + "".join(f"../{p}\n" for p in paths))
+                new.chmod(0o640)
+                new.replace(playlist)
+        for name in ["likes.csv", "missing.csv", "albums.csv", "status.json"]:
+            (folder / name).replace(state / name)
+    print(json.dumps(counts))
+
+
+def main():
+    logging.disable(logging.CRITICAL)
+    if sys.argv[1] == "login":
+        login(Path(sys.argv[2]), sys.argv[3])
+    elif sys.argv[1] == "sync":
+        token = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "yandex-music").read_text().strip()
+        client = Client(token).init()
+        if not client.account_uid:
+            raise ValueError("account")
+        export(client, library(Path("/run/trackfs/view")), Path(os.environ["STATE_DIRECTORY"]), Path(sys.argv[2]))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        sys.exit(f"Yandex Music {sys.argv[1]} failed ({type(error).__name__})")

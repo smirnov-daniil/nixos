@@ -1,5 +1,9 @@
 {...}: {
   perSystem = {pkgs, ...}: {
+    checks.tai-lung-yandex-music = pkgs.runCommand "tai-lung-yandex-music" {} ''
+      ${import ../hosts/tai-lung/_yandex-python.nix pkgs}/bin/python3 -I -B ${./yandex-music.py} ${../hosts/tai-lung/media/yandex-music.py}
+      touch "$out"
+    '';
     checks.tai-lung-kuma = pkgs.runCommand "tai-lung-kuma" {} ''
       ${pkgs.python3}/bin/python3 -I -B ${./media-kuma.py} ${pkgs.uptime-kuma} ${pkgs.lib.getExe pkgs.nodejs} ${../hosts/tai-lung/media/kuma.js}
       touch "$out"
