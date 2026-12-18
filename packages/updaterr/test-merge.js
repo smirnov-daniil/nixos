@@ -92,3 +92,14 @@ async function test() {
 }
 
 test().catch(error => { console.error(error); process.exitCode = 1; });
+
+const voices = require(src + '/policy');
+for (const name of ['Гоблин', 'Голбин', 'Д. Пучков', 'Пучкова', 'Goblin', 'PUCHKOV']) {
+  assert(voices.goblin('Перевод [' + name + ']'));
+}
+assert(!voices.goblin('Гоблины'));
+const ordinary = { lang: 'ru', from: 'tag', title: 'Дубляж' };
+const preferred = { ...ordinary, title: 'Гоблин' };
+assert.equal(voices.voiceTrack([ordinary, preferred], 'ru'), preferred);
+assert.equal(voices.voiceTrack([ordinary, { ...preferred, lang: 'en' }], 'ru'), ordinary);
+assert.equal(voices.voiceTrack([preferred], 'ja'), undefined);

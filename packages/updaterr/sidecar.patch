@@ -278,3 +278,26 @@
 -    return list?.[0] || null;
 +    return list?.find(t => require('./policy').isDonor(t)) || null;
    }
+--- a/src/merge.js
++++ b/src/merge.js
+@@ -407,3 +407,4 @@
+   // Napřed donory stejné verze filmu (Extended k Extended) – jiný střih sloučit nejde
+-  const cut = (a, b) => Number(a.otherCut) - Number(b.otherCut);
++  const cut = (a, b) => Number(a.otherCut) - Number(b.otherCut) ||
++    conf[b.confidence] - conf[a.confidence] || require('./policy').voiceOrder(a, b);
+   out.sort(st.mergeSaveData
+@@ -1254,3 +1255,3 @@
+     // Jazyk podle skutečných zvukových stop donoru
+-    let track = dp.audio.find((a) => a.lang === need && a.from === 'tag') || dp.audio.find((a) => a.lang === need);
++    let track = require('./policy').voiceTrack(dp.audio, need);
+     const notes = relabel.map((r) => (r.was
+--- a/src/search.js
++++ b/src/search.js
+@@ -726,5 +726,5 @@
+   const better = (min) => (st.mergeSaveData
+-    ? (a, b) => down(a) - down(b) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || sizeRank(a, min) - sizeRank(b, min) ||
++    ? (a, b) => down(a) - down(b) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || require('./policy').voiceOrder(a.r, b.r) || sizeRank(a, min) - sizeRank(b, min) ||
+       Number(b.dual) - Number(a.dual) || seeds(b) - seeds(a) || epSize(a) - epSize(b)
+-    : (a, b) => down(a) - down(b) || Number(b.dual) - Number(a.dual) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || seeds(b) - seeds(a) || (a.r.size || 0) - (b.r.size || 0));
++    : (a, b) => down(a) - down(b) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || require('./policy').voiceOrder(a.r, b.r) || Number(b.dual) - Number(a.dual) || seeds(b) - seeds(a) || (a.r.size || 0) - (b.r.size || 0));
+   const sizeRank = (o, min) => (epSize(o) <= min * 1.1 ? 0 : epSize(o));

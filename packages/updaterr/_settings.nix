@@ -8,6 +8,7 @@
   secondLanguage = "en";
   extraLanguages = "";
   scannerEnabled = true;
+  recheckDays = 3;
   scanRadarr = true;
   scanSonarr = true;
   autoGrab =
