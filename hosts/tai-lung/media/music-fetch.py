@@ -1,0 +1,432 @@
+import base64
+import csv
+import fcntl
+import hashlib
+import hmac
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import time
+import uuid
+import xml.etree.ElementTree as ET
+from collections import defaultdict
+from pathlib import Path, PureWindowsPath
+from urllib.parse import quote, urlsplit
+
+import fastbencode
+import mutagen
+import requests
+
+MEDIA = Path("/srv/media")
+MUSIC = MEDIA / "music"
+TARGET = MUSIC / "Yandex"
+ALBUMS = MEDIA / "likes/tai-albums"
+SONGS = MEDIA / "likes/tai-soul"
+STATE = Path("/var/lib/tai-music-fetch")
+LIKES = Path("/var/lib/tai-yandex-music/likes.csv")
+GIB = 1024 ** 3
+LIMIT = {"album": 5, "song": 20}
+QB = "http://127.0.0.1:8896/api/v2/"
+SL = "http://127.0.0.1:5048/api/v0/"
+PROW = "http://127.0.0.1:9696"
+LOCAL = requests.Session()
+LOCAL.trust_env = False
+
+
+def credential(name):
+    return Path(os.environ["CREDENTIALS_DIRECTORY"]) / name
+
+
+def secret(label):
+    return hmac.digest(credential("music-fetch").read_bytes(), label.encode(), "sha256").hex()
+
+
+def header(app):
+    key = ET.parse(credential(app + ".xml")).findtext("ApiKey")
+    if not key:
+        raise ValueError("api")
+    return {"X-Api-Key": key}
+
+
+def write(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def daemon(name, binary):
+    home = Path.cwd()
+    os.environ["HOME"] = str(home)
+    if name == "tai-soul":
+        for part in ("partial", "done"):
+            (SONGS / part).mkdir(mode=0o750, exist_ok=True)
+        os.environ.update(
+            SLSKD_SLSK_USERNAME="tl" + secret("id")[:14],
+            SLSKD_SLSK_PASSWORD=secret("soul")[:28],
+            SLSKD_USERNAME="local", SLSKD_PASSWORD=secret("web"),
+            SLSKD_API_KEY=secret("api"), SLSKD_HTTP_IP_ADDRESS="127.0.0.1",
+            SLSKD_HTTP_PORT="5048", SLSKD_NO_HTTPS="true",
+            SLSKD_SLSK_LISTEN_IP_ADDRESS="127.0.0.1",
+            SLSKD_DOWNLOADS_DIR=str(SONGS / "done"),
+            SLSKD_INCOMPLETE_DIR=str(SONGS / "partial"),
+            SLSKD_NO_VERSION_CHECK="true", SLSKD_NO_DISK_LOGGER="true",
+        )
+        os.execl(binary, binary, "--app-dir", str(home))
+    config = home / "qBittorrent/config/qBittorrent.conf"
+    config.parent.mkdir(parents=True, exist_ok=True)
+    salt = os.urandom(16)
+    hashed = hashlib.pbkdf2_hmac("sha512", secret("qb").encode(), salt, 100000)
+    value = ":".join(base64.b64encode(b).decode() for b in (salt, hashed))
+    write(config, rf"""[Preferences]
+WebUI\Address=127.0.0.1
+WebUI\Username=local
+WebUI\Password_PBKDF2="@ByteArray({value})"
+WebUI\LocalHostAuth=true
+WebUI\UPnP=false
+[Network]
+PortForwardingEnabled=false
+[BitTorrent]
+Session\DefaultSavePath={ALBUMS}
+Session\DHTEnabled=false
+Session\PeXEnabled=false
+Session\LSDEnabled=false
+Session\BTProtocol=TCP
+Session\MaxActiveDownloads=2
+Session\QueueingSystemEnabled=true
+""")
+    os.execl(binary, binary, "--confirm-legal-notice", f"--profile={home}",
+             "--webui-port=8896", "--torrenting-port=48996")
+
+
+def norm(s):
+    return re.sub(r"[\W_]+", "", s.casefold().replace("ё", "е"))
+
+
+def key(row, column):
+    return norm(row["artist"]), norm(row[column])
+
+
+def plan(rows, existing, folders):
+    groups = defaultdict(list)
+    seen = {key(r, "title") for r in rows if r["status"] != "missing"} | existing
+    for row in rows:
+        song = key(row, "title")
+        if row["status"] != "missing" or not all(song) or song in seen or not float(row["seconds"]):
+            continue
+        seen.add(song)
+        groups[key(row, "album")].append(row)
+    albums, songs = [], []
+    for pair, group in groups.items():
+        if pair in folders:
+            continue
+        if len(group) >= 5 and pair[1]:
+            if not re.search("boxset|discography|collection|дискография", pair[1]):
+                albums.append(group)
+        else:
+            songs.extend([row] for row in group)
+    return {"album": sorted(albums, key=len, reverse=True), "song": songs}
+
+
+def info(path):
+    try:
+        audio = mutagen.File(path, easy=True)
+        if audio and audio.get("artist") and audio.get("title"):
+            return norm(audio["artist"][0]), norm(audio["title"][0]), audio.info.length
+    except (mutagen.MutagenError, ValueError):
+        pass
+    return None
+
+
+def inventory():
+    tracks, folders = set(), set()
+    cache_path = STATE / "tags.json"
+    cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
+    current = {}
+    for folder, dirs, names in MUSIC.walk(on_error=fail):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        parts = folder.relative_to(MUSIC).parts
+        if len(parts) >= 2:
+            folders.add((norm(parts[-2]), norm(parts[-1])))
+        for name in names:
+            path = folder / name
+            if path.suffix.lower() in {".flac", ".mp3", ".ogg", ".opus", ".m4a"} and not path.is_symlink():
+                st = path.stat()
+                stamp = f"{st.st_ino}-{st.st_mtime_ns}-{st.st_size}"
+                tag = cache[stamp] if stamp in cache else info(path)
+                current[stamp] = tag
+                if tag:
+                    tracks.add(tuple(tag[:2]))
+    if not tracks:
+        raise RuntimeError("empty")
+    write(cache_path, json.dumps(current))
+    return tracks, folders
+
+
+def fail(error):
+    raise error
+
+
+def request(url, **kw):
+    method = "POST" if "data" in kw or "json" in kw or "files" in kw else "GET"
+    response = LOCAL.request(method, url, allow_redirects=False, timeout=70, **kw)
+    response.raise_for_status()
+    if response.is_redirect:
+        raise ValueError("redirect")
+    return response
+
+
+def sl(path, **kw):
+    return request(SL + path, headers={"X-API-Key": secret("api")}, **kw)
+
+
+def choose(group, responses):
+    row = group[0]
+    artist, title = key(row, "title")
+    choices = []
+    for user in responses:
+        if not user.get("hasFreeUploadSlot"):
+            continue
+        for item in user.get("files", []):
+            path = PureWindowsPath(item["filename"])
+            seconds = item.get("length") or 0
+            if path.suffix.lower() != ".flac" or abs(seconds - float(row["seconds"])) > 3:
+                continue
+            if not 1024 ** 2 <= item["size"] <= 150 * 1024 ** 2:
+                continue
+            stem = norm(re.sub(r"^\s*\d{1,3}[\s._-]+", "", path.stem))
+            if stem not in {title, artist + title} or artist not in norm(str(path)):
+                continue
+            choices.append((user.get("uploadSpeed", 0), user["username"], item))
+    return max(choices, key=lambda x: x[0], default=None)
+
+
+def soul(group):
+    row = group[0]
+    query = row["artist"] + " " + row["title"]
+    search = str(uuid.uuid4())
+    sl("searches", json={"id": search, "searchText": query, "searchTimeout": 10000,
+                         "fileLimit": 2000, "responseLimit": 80})
+    time.sleep(11)
+    result = choose(group, sl(f"searches/{search}/responses").json())
+    if not result:
+        return None
+    _, user, item = result
+    endpoint = "transfers/downloads/" + quote(user, safe="")
+    return item["size"], lambda: sl(endpoint, json=[item])
+
+
+def metadata(raw, group):
+    meta = fastbencode.bdecode(raw)
+    data = meta[b"info"]
+    files = data.get(b"files", [])
+    if not files or len(files) > 400 or b"meta version" in data or b"symlink path" in data:
+        return None
+    names, total = [], 0
+    for file in files:
+        parts = [data[b"name"], *file[b"path"]]
+        if any(p in (b"", b".", b"..") or re.search(rb"[/\\\x00-\x1f]", p) for p in parts):
+            return None
+        if b"symlink path" in file or b"l" in file.get(b"attr", b"") or file[b"length"] < 0:
+            return None
+        total += file[b"length"]
+        if parts[-1].lower().endswith(b".flac"):
+            names.append(norm(parts[-1][:-5].decode("utf8", "ignore")))
+    hits = sum(any(norm(row["title"]) in name for name in names) for row in group)
+    if hits < max(3, len(group) // 2) or total > 2 * GIB or len(names) > 45:
+        return None
+    return total, hashlib.sha1(fastbencode.bencode(data)).hexdigest()
+
+
+def torrent(group):
+    row = group[0]
+    artist, album = key(row, "album")
+    query = row["artist"] + " " + row["album"]
+    for index in (3, 1):
+        try:
+            response = request(f"{PROW}/{index}/api", headers=header("prowlarr"),
+                               params={"t": "search", "q": query, "cat": "3000"})
+        except requests.HTTPError:
+            continue
+        for item in ET.fromstring(response.content).iter("item"):
+            title = norm(item.findtext("title", ""))
+            if not all(x in title for x in (artist, album, "flac")):
+                continue
+            if re.search("discography|дискография|boxset", title):
+                continue
+            link = item.findtext("link", "")
+            parsed = urlsplit(link)
+            if parsed.scheme != "http" or parsed.netloc not in ("localhost:9696", "127.0.0.1:9696"):
+                continue
+            if not parsed.path.startswith(f"/{index}/download"):
+                continue
+            raw = request(link, headers=header("prowlarr")).content
+            if len(raw) > 8 * 1024 * 1024 or not raw.startswith(b"d"):
+                continue
+            check = metadata(raw, group)
+            if not check:
+                continue
+            size, digest = check
+            def add():
+                response = request(QB + "torrents/add", data={"savepath": str(ALBUMS / digest)},
+                                   files={"torrents": ("album.torrent", raw)})
+                if digest not in response.json()["added_torrent_ids"]:
+                    raise RuntimeError("queue")
+            return size, add
+    return None
+
+
+def budget(jobs, size, free):
+    return free >= 100 * GIB + 2 * (size + sum(j["bytes"] for j in jobs))
+
+
+def reserve(jobs, kind, group, size, free):
+    if not budget(jobs, size, free) or sum(j["kind"] == kind for j in jobs) >= LIMIT[kind]:
+        return False
+    if any(key(row, "title") == key(old, "title") for job in jobs for old in job["rows"] for row in group):
+        return False
+    jobs.append({"kind": kind, "rows": group, "bytes": size, "status": "reserved"})
+    return True
+
+
+def publish(path, row):
+    folder = TARGET / hashlib.sha256((row["artist"] + "\n" + row["album"]).encode()).hexdigest()[:16]
+    folder.mkdir(mode=0o750, exist_ok=True)
+    if folder.is_symlink():
+        raise ValueError("directory")
+    filename = re.sub(r"[/\\\x00-\x1f]", "_", row["artist"] + " - " + row["title"])[:52].strip(". ")
+    name = folder / (filename + " [" + re.sub(r"\D", "", row["id"])[:24] + "].flac")
+    if name.exists() or name.is_symlink():
+        return False
+    if shutil.disk_usage(MEDIA).free < 100 * GIB + path.stat().st_size:
+        return False
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        target = Path(tmp) / "music"
+        with path.open("rb") as src, target.open("xb") as dst:
+            fcntl.ioctl(dst, 0x40049409, src.fileno())
+        target.chmod(0o640)
+        os.link(target, name)
+    return True
+
+
+def import_ready(jobs, existing, completed):
+    wanted = {}
+    for job in jobs:
+        for row in job["rows"]:
+            wanted[key(row, "title")] = row
+    for root in [SONGS / "done", *completed]:
+        if not root.is_dir() or root.is_symlink() or not root.resolve().is_relative_to(MEDIA / "likes"):
+            continue
+        for path in root.rglob("*"):
+            if path.suffix.lower() != ".flac" or path.is_symlink() or not path.is_file():
+                continue
+            tags = info(path)
+            if not tags or tags[:2] in existing:
+                continue
+            row = wanted.get(tags[:2])
+            if row and abs(tags[2] - float(row["seconds"])) <= 3:
+                if publish(path, row):
+                    existing.add(tags[:2])
+
+
+def report(state):
+    write(STATE / "ledger.json", json.dumps(state, ensure_ascii=False))
+    status = {k: sum(j["kind"] == k for j in state["jobs"]) for k in LIMIT}
+    status.update(state["stats"])
+    write(STATE / "status.json", json.dumps(status))
+
+
+def worker():
+    ledger = STATE / "ledger.json"
+    state = json.loads(ledger.read_text()) if ledger.exists() else {"jobs": [], "tried": {}}
+    jobs = state["jobs"]
+    stats = state["stats"] = {}
+    with LIKES.open(encoding="utf-8-sig", newline="") as src:
+        rows = list(csv.DictReader(src))
+    if not rows or time.time() - LIKES.stat().st_mtime > 36 * 3600:
+        raise RuntimeError("stale")
+    existing, folders = inventory()
+    completed = []
+    try:
+        login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
+                        headers={"Referer": "http://127.0.0.1:8896/"})
+        if not login.cookies:
+            raise RuntimeError("login")
+        torrents = request(QB + "torrents/info").json()
+        completed = [ALBUMS / t["hash"] for t in torrents if t["progress"] == 1 and
+                     re.fullmatch("[0-9a-f]{40}", t["hash"]) and t["state"] not in ("missingFiles", "error", "checkingUP")]
+        stats["completed"] = len(completed)
+        stats["torrents"] = len(torrents)
+        lidarr = "http://127.0.0.1:8686/api/v1/"
+        artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
+        albums = request(lidarr + "album", headers=header("lidarr")).json()
+        for album in albums:
+            if (album.get("statistics") or {}).get("trackFileCount") and album["artistId"] in artists:
+                folders.add((norm(artists[album["artistId"]]), norm(album["title"])))
+    except Exception as error:
+        stats["album_error"] = type(error).__name__
+    try:
+        server = sl("server").json()
+        if not server.get("isLoggedIn"):
+            stats["song_error"] = "offline"
+    except Exception as error:
+        stats["song_error"] = type(error).__name__
+    import_ready(jobs, existing, completed)
+    stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
+    report(state)
+    candidates = plan(rows, existing, folders)
+    for kind, fetch in (("album", torrent), ("song", soul)):
+        if kind + "_error" in stats:
+            continue
+        attempts = 0
+        for group in candidates[kind]:
+            if sum(j["kind"] == kind for j in jobs) >= LIMIT[kind] or attempts >= (22 if kind == "song" else 6):
+                break
+            if any(key(r, "title") == key(old, "title") for j in jobs for old in j["rows"] for r in group):
+                continue
+            token = kind + ":" + group[0]["id"]
+            if sum(t.startswith(kind + ":") for t in state["tried"]) >= (120 if kind == "song" else 36):
+                stats[kind + "_search_limit"] = True
+                break
+            if token in state["tried"]:
+                continue
+            if not budget(jobs, 2 * GIB if kind == "album" else 150 * 1024 ** 2, shutil.disk_usage(MEDIA).free):
+                stats["disk_limit"] = True
+                break
+            attempts += 1
+            state["tried"][token] = "search"
+            stats[kind + "_attempts"] = attempts
+            report(state)
+            try:
+                result = fetch(group)
+                if not result:
+                    state["tried"][token] = "no_match"
+                    continue
+                size, enqueue = result
+                if reserve(jobs, kind, group, size, shutil.disk_usage(MEDIA).free):
+                    report(state)
+                    enqueue()
+                    jobs[-1]["status"] = "submitted"
+                    state["tried"][token] = "submitted"
+            except Exception as error:
+                state["tried"][token] = type(error).__name__
+                stats[kind + "_last_error"] = type(error).__name__
+                if isinstance(error, requests.RequestException):
+                    break
+            finally:
+                report(state)
+        report(state)
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1] == "run":
+            worker()
+        else:
+            daemon(*sys.argv[1:])
+    except Exception as error:
+        sys.exit(type(error).__name__)

@@ -47,6 +47,7 @@
       ./_updaterr.nix
       ./_media-extras.nix
       ./_yandex-music.nix
+      ./_music-fetch.nix
       ./_media-report.nix
       ./_media-arr.nix
       ./_media-backup.nix

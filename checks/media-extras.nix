@@ -1,5 +1,9 @@
 {...}: {
   perSystem = {pkgs, ...}: {
+    checks.tai-lung-music-fetch = pkgs.runCommand "tai-lung-music-fetch" {} ''
+      ${pkgs.python3.withPackages (ps: [ps.fastbencode ps.requests ps.mutagen])}/bin/python3 -I -B ${./music-fetch.py} ${../hosts/tai-lung/media/music-fetch.py} ${pkgs.qbittorrent-nox}/bin/qbittorrent-nox ${pkgs.slskd}/bin/slskd
+      touch "$out"
+    '';
     checks.tai-lung-yandex-music = pkgs.runCommand "tai-lung-yandex-music" {} ''
       ${import ../hosts/tai-lung/_yandex-python.nix pkgs}/bin/python3 -I -B ${./yandex-music.py} ${../hosts/tai-lung/media/yandex-music.py}
       touch "$out"
