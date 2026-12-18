@@ -1,13 +1,14 @@
-{
+{inputs, ...}: {
   flake.nixosModules.gru-hardware = {
     config,
     lib,
-    pkgs,
     modulesPath,
     ...
   }: {
     imports = [
       (modulesPath + "/installer/scan/not-detected.nix")
+      inputs.disko.nixosModules.disko
+      ./_disko.nix
     ];
 
     boot = {
@@ -20,20 +21,6 @@
       initrd.kernelModules = [];
       kernelModules = ["kvm-intel"];
       extraModulePackages = [];
-    };
-
-    fileSystems."/" = {
-      device = "/dev/disk/by-uuid/9d94b5eb-e70c-4189-8bec-e23fe27364d2";
-      fsType = "ext4";
-    };
-
-    fileSystems."/boot" = {
-      device = "/dev/disk/by-uuid/F14B-6470";
-      fsType = "vfat";
-      options = [
-        "fmask=0022"
-        "dmask=0022"
-      ];
     };
 
     swapDevices = [
