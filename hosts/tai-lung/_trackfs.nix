@@ -9,7 +9,14 @@
   downloads = config.nixflix.torrentClients.qbittorrent.categories.music;
   mount = "/run/trackfs/view";
   setup = "nixflix-setup-dirs.service";
-  mappedAlbums = [];
+  mappedAlbums = [
+    "Metallica/72 Seasons"
+    "Metallica/Death Magnetic"
+    "Metallica/Reload"
+    "Сектор Газа/Гуляй, мужик!"
+    "Сектор Газа/Зловещие мертвецы"
+    "Сектор Газа/Ядрена вошь"
+  ];
 in {
   programs.fuse = {
     enable = true;
@@ -63,7 +70,7 @@ in {
     after = ["trackfs.service"];
     bindsTo = ["trackfs.service"];
     partOf = ["trackfs.service"];
-    serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "${mount}/${album}:${library}/${album}") mappedAlbums;
+    serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-${mount}/${album}:${library}/${album}") mappedAlbums;
   };
   systemd.services.jellyfin = {
     after = ["trackfs.service"];
