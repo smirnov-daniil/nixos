@@ -7,8 +7,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-script, manifest = sys.argv[1:]
-configs = json.loads(Path(manifest).read_text())
+handlers, configs = [json.loads(Path(path).read_text()) for path in sys.argv[1:]]
 
 
 def file(name, content):
@@ -27,7 +26,7 @@ def database(name, sql):
 
 
 def apply(app):
-    subprocess.run([sys.executable, "-I", "-B", script, app, app, configs[app]], check=True)
+    subprocess.run([sys.executable, "-I", "-B", handlers[app], app, app, configs[app]], check=True)
 
 
 system = file("jellyfin/config/system.xml", "<ServerConfiguration><Other>keep</Other></ServerConfiguration>")

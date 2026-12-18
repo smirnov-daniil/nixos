@@ -76,7 +76,11 @@
     };
   };
   configs = lib.mapAttrs (name: value: pkgs.writeText "${name}-preferences.json" (builtins.toJSON value)) preferences;
+  script = name:
+    if name == "lidarr"
+    then ./lidarr-apply.py
+    else ./apply.py;
 in {
-  inherit configs python;
-  command = name: state: "${python}/bin/python3 -I -B ${./apply.py} ${name} ${state}/${name} ${configs.${name}}";
+  inherit configs python script;
+  command = name: state: "${python}/bin/python3 -I -B ${script name} ${name} ${state}/${name} ${configs.${name}}";
 }
