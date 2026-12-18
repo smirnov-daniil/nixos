@@ -8,10 +8,11 @@ import stat
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+import catalog
 import cuesheet
 from lark.exceptions import LarkError
 from mfusepy import FUSE, FuseOSError, Operations
@@ -27,6 +28,8 @@ class Source:
     version: tuple
     cue: Path | None = None
     cue_version: tuple = ()
+    metadata: Path | None = None
+    metadata_version: tuple = ()
 
 
 def version(info):
@@ -111,6 +114,12 @@ def tracks(source):
         return []
 
 
+@lru_cache(maxsize=64)
+def record(path, stamp):
+    with reader(path, stamp) as stream:
+        return json.load(stream)
+
+
 @lru_cache(maxsize=2)
 def render(source, index):
     start, end, tags = tracks(source)[index]
@@ -135,6 +144,10 @@ def render(source, index):
         for key, value in tags.items():
             if value:
                 audio[key] = value
+        if source.metadata:
+            data = record(source.metadata, source.metadata_version)
+            row = data["tracks"][index]
+            catalog.restore(audio, dict(row, pictures=[data["artwork"][key] for key in row["pictures"]]))
         audio.save()
         return target.open("rb")
 
@@ -147,12 +160,37 @@ def size(source, index):
 class Music(Operations):
     use_ns = True
 
-    def __init__(self, library, downloads):
+    def __init__(self, library, downloads, catalogs=None):
         self.library = library.resolve(strict=True)
         self.downloads = downloads.resolve(strict=True)
         self.folder = "CUE Albums"
         while (self.library / self.folder).exists():
             self.folder += "+"
+
+        self.albums = {}
+        self.mapped = set()
+        if catalogs:
+            for path in sorted(catalogs.glob("*.json")):
+                stamp = version(path.lstat())
+                data = record(path, stamp)
+                album, image = Path(data["album"]), Path(data["image"])
+                if any(p.is_absolute() or ".." in p.parts or len(p.parts) < 2 for p in (album, image)):
+                    raise ValueError("Invalid catalog path")
+                folder = self.library / album
+                if folder.resolve() != folder or not folder.is_dir() or folder in self.albums:
+                    raise ValueError("Missing or duplicate album folder")
+                items = self.entries("/" + self.folder + "/" + str(image.parent))
+                sources = {s for s, i in items.values() if i is not None and s.path == self.downloads / image}
+                if len(sources) != 1:
+                    raise ValueError("Missing or duplicate catalog image")
+                source = replace(sources.pop(), metadata=path, metadata_version=stamp)
+                rows = data["tracks"]
+                names = [row["name"] for row in rows]
+                if len(set(names)) != len(tracks(source)) or len(rows) != len(names) or any(
+                        Path(n).name != n or not n.lower().endswith(".flac") for n in names):
+                    raise ValueError("Invalid catalog tracks")
+                self.albums[folder] = {n: (source, i) for i, n in enumerate(names)}
+                self.mapped.add(source.path)
 
     def directory(self, path):
         parts = Path(path).parts[1:]
@@ -205,6 +243,8 @@ class Music(Operations):
         albums = {}
         for name, src in files.items():
             ext = src.path.suffix.lower()
+            if downloaded and src.path in self.mapped:
+                continue
             if ext in FORMATS:
                 if src.version[:2] in linked and src.version[:2] in self.linked_images(int(time.monotonic() // 60)):
                     continue
@@ -231,6 +271,7 @@ class Music(Operations):
                     n += 1
                     candidate = f"{label} ({n}).flac"
                 result[candidate] = (src, i)
+        result.update(self.albums.get(folder, {}))
         return result
 
     @lru_cache(maxsize=32)
@@ -284,9 +325,10 @@ if __name__ == "__main__":
     parser.add_argument("library", type=Path)
     parser.add_argument("downloads", type=Path)
     parser.add_argument("mount")
+    parser.add_argument("--catalogs", type=Path)
     parser.add_argument("--allow-other", action="store_true")
     args = parser.parse_args()
     if not os.getuid():
         parser.error("run as an unprivileged user")
-    FUSE(Music(args.library, args.downloads), args.mount, foreground=True, ro=True,
+    FUSE(Music(args.library, args.downloads, args.catalogs), args.mount, foreground=True, ro=True,
          default_permissions=True, allow_other=args.allow_other, nothreads=True)
