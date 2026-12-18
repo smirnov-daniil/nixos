@@ -207,6 +207,9 @@
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
     assert lib.elem "trackfs.service" taiLung.systemd.services.jellyfin.bindsTo;
+    assert lib.elem "trackfs.service" taiLung.systemd.services.lidarr.bindsTo;
+    assert lib.elem (builtins.toJSON "-/run/trackfs/view/Metallica/72 Seasons:/srv/media/music/Metallica/72 Seasons") taiLung.systemd.services.lidarr.serviceConfig.BindReadOnlyPaths;
+    assert !(lib.elem "/run/trackfs/view:/srv/media/music" taiLung.systemd.services.lidarr.serviceConfig.BindReadOnlyPaths);
     assert lib.elem "/run/trackfs/view:/srv/media/music" taiLung.systemd.services.jellyfin.serviceConfig.BindReadOnlyPaths;
     assert lib.hasInfix "/srv/media/music /srv/media/downloads/torrent/music /run/trackfs/view --allow-other" taiLung.systemd.services.trackfs.serviceConfig.ExecStart;
     assert lib.elem "--accept-dns=false" taiLung.services.tailscale.extraSetFlags;
