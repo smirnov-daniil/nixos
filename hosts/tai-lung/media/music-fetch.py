@@ -252,18 +252,39 @@ def metadata(raw, group):
     return total, hashlib.sha1(fastbencode.bencode(data)).hexdigest()
 
 
-def torrent(group):
+def indexers():
+    order = {"nonameclub": 0, "nonameclubl": 1, "rutracker": 2, "rutrackerorg": 2}
+    configured = request(PROW + "/api/v1/indexer", headers=header("prowlarr")).json()
+    enabled = [(order[norm(i["name"])], int(i["id"])) for i in configured
+               if i.get("enable") and norm(i["name"]) in order]
+    return [i for _, i in sorted(enabled)]
+
+
+class Unavailable(Exception):
+    pass
+
+
+def torrent(group, sources, stats):
     row = group[0]
     artist, album = key(row, "album")
     query = row["artist"] + " " + row["album"]
-    for index in (3, 1):
+    reached = False
+    for index in sources:
         try:
             response = request(f"{PROW}/{index}/api", headers=header("prowlarr"),
                                params={"t": "search", "q": query, "cat": "3000"})
-        except requests.HTTPError:
+        except requests.HTTPError as error:
+            stats[f"index_{index}"] = error.response.status_code
             continue
+        feed = ET.fromstring(response.content)
+        if feed.tag != "rss" or feed.find(".//error") is not None:
+            stats[f"index_{index}"] = "invalid"
+            continue
+        reached = True
+        stats[f"index_{index}"] = 200
         attempts = 0
-        for item in ET.fromstring(response.content).iter("item"):
+        for item in feed.iter("item"):
+            stats["results"] = stats.get("results", 0) + 1
             title = norm(item.findtext("title", ""))
             if not all(x in title for x in (artist, album, "flac")):
                 continue
@@ -281,13 +302,18 @@ def torrent(group):
             try:
                 raw = request(link, headers=header("prowlarr")).content
             except requests.HTTPError as error:
+                stats["download_errors"] = stats.get("download_errors", 0) + 1
                 if error.response.status_code == 429:
                     break
                 continue
             if len(raw) > 8 * 1024 * 1024 or not raw.startswith(b"d"):
                 continue
-            check = metadata(raw, group)
+            try:
+                check = metadata(raw, group)
+            except (ValueError, KeyError, TypeError):
+                continue
             if not check:
+                stats["rejected"] = stats.get("rejected", 0) + 1
                 continue
             size, digest = check
             def add():
@@ -296,6 +322,8 @@ def torrent(group):
                 if digest not in response.json()["added_torrent_ids"]:
                     raise RuntimeError("queue")
             return size, add
+    if not reached:
+        raise Unavailable
     return None
 
 
@@ -374,6 +402,14 @@ def worker():
     existing, folders = inventory()
     completed = []
     try:
+        sources = indexers()
+        stats["sources"] = len(sources)
+        if not sources:
+            raise Unavailable
+        if state.get("sources") != sources:
+            state["tried"] = {k: v for k, v in state["tried"].items()
+                              if not k.startswith("album:") or v in ("submitted", "reserved")}
+            state["sources"] = sources
         login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
                         headers={"Referer": "http://127.0.0.1:8896/"})
         if not login.cookies:
@@ -401,7 +437,7 @@ def worker():
     stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
     report(state)
     candidates = plan(rows, existing, folders)
-    for kind, fetch in (("album", torrent), ("song", soul)):
+    for kind, fetch in (("album", lambda group: torrent(group, sources, stats)), ("song", soul)):
         if kind + "_error" in stats:
             continue
         attempts = 0
@@ -434,6 +470,10 @@ def worker():
                     enqueue()
                     jobs[-1]["status"] = "submitted"
                     state["tried"][token] = "submitted"
+            except Unavailable:
+                del state["tried"][token]
+                stats["album_error"] = "unavailable"
+                break
             except Exception as error:
                 state["tried"][token] = type(error).__name__
                 stats[kind + "_last_error"] = type(error).__name__

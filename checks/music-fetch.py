@@ -106,3 +106,29 @@ def cached(path, **kw):
 
 with patch.dict(m["soul"].__globals__, sl=cached):
     assert m["soul"]([single])[0] == item["size"]
+
+def indexer_api(url, **kw):
+    if url.endswith("/indexer"):
+        return SimpleNamespace(json=lambda: [
+            dict(name="NoNaMe ClubL", id=3, enable=True),
+            dict(name="RuTracker", id=1, enable=True),
+            dict(name="NoNaMe Club", id=8, enable=True),
+            dict(name="NoNaMe Club", id=9, enable=False),
+            dict(name="Other", id=7, enable=True),
+        ])
+    if url.endswith("/8/api"):
+        return SimpleNamespace(content=b"<rss><channel/></rss>")
+    raise m["requests"].HTTPError(response=SimpleNamespace(status_code=429))
+
+
+with patch.dict(m["torrent"].__globals__, request=indexer_api, header=lambda app: {}):
+    assert m["indexers"]() == [8, 3, 1]
+    stats = {}
+    assert m["torrent"](rows, [8, 3, 1], stats) is None
+    assert stats == {"index_8": 200, "index_3": 429, "index_1": 429}
+    try:
+        m["torrent"](rows, [1], {})
+    except m["Unavailable"]:
+        pass
+    else:
+        raise AssertionError
