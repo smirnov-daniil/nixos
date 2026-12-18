@@ -206,6 +206,14 @@
     assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
+    assert taiLung.services.navidrome.settings.Address == "127.0.0.1";
+    assert taiLung.services.scrutiny.settings.web.listen.host == "127.0.0.1";
+    assert taiLung.services.uptime-kuma.settings.HOST == "127.0.0.1";
+    assert taiLung.systemd.services.jellystat.environment.JS_LISTEN_IP == "127.0.0.1";
+    assert taiLung.systemd.services.tai-media-report.environment.TELEGRAM_ENABLED == "0";
+    assert taiLung.services.restic.backups.tai-media.repository == "/srv/backups/tai-media";
+    assert lib.length taiLung.systemd.services.unpackerr.serviceConfig.LoadCredential == 3;
+    assert lib.length taiLung.systemd.services.recyclarr.serviceConfig.LoadCredential == 2;
     assert lib.all (name: let
       unit = taiLung.systemd.services.${name};
     in
