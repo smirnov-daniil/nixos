@@ -2,11 +2,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./audio');
 
-function destination(video) {
-  return path.join(path.dirname(video), path.parse(video).name + '.ru.mka');
+const { goblin } = require('./policy');
+
+function preferred(candidate) {
+  if (candidate?.set) return !!candidate.parts?.length && candidate.parts.every(p => goblin(p.title));
+  return goblin(candidate?.title);
 }
 
-function present(video) {
+function destination(video, named) {
+  return path.join(path.dirname(video), path.parse(video).name + (named ? '.Goblin.ru.mka' : '.ru.mka'));
+}
+
+function present(video, named = false) {
   if (!video) return false;
   const dir = path.dirname(video);
   const prefix = path.parse(video).name.toLowerCase() + '.';
@@ -15,6 +22,7 @@ function present(video) {
     const lower = name.toLowerCase();
     if (!lower.startsWith(prefix) || !/\.(mka|aac|ac3|eac3|dts|flac|mp3|m4a|ogg|opus|wav)$/.test(lower)) return false;
     if (!/(^|[. _-])(ru|rus|russian|рус)([. _-]|$)/.test(lower.slice(prefix.length))) return false;
+    if (named && !goblin(lower.slice(prefix.length))) return false;
     const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
     return Boolean(stat?.isFile() && stat.size);
   });
@@ -24,9 +32,10 @@ async function preflight(targets, candidate, staging) {
   const missing = new Set();
   for (const target of targets) {
     original(target.path);
-    if (present(target.path)) continue;
+    const named = preferred(candidate);
+    if (present(target.path, named)) continue;
     const probe = await A.probe(target.path);
-    if (!probe.video || !probe.audio.length || probe.audio.some(a => a.lang === 'ru')) continue;
+    if (!probe.video || !probe.audio.length || probe.audio.some(a => a.lang === 'ru' && (!named || goblin(a.title)))) continue;
     fs.accessSync(path.dirname(target.path), fs.constants.W_OK);
     missing.add(target);
   }
@@ -70,7 +79,9 @@ async function extract({ t, tp, donorPath, track, ref, sync, out, name, need, vi
   const stream = (p, a) => ({ file: p.file, duration: p.duration, startTime: p.startTime, stream: a.index });
   const verify = await A.checkSync(stream(tp, ref), stream(op, audio), A.verifyOpts(sync, { maxOffsetSec: 5, anchors: 6, minValid: 4 }));
   if (!verify.ok || Math.abs(verify.offsetMs) > 80) throw new Error('External audio is out of sync');
-  const dest = destination(t.path);
+  const named = goblin(track.title);
+  if (present(t.path, named)) throw new Error('Russian audio appeared during processing');
+  const dest = destination(t.path, named);
   const dir = fs.mkdtempSync(path.join(path.dirname(dest), '.updaterr-'));
   const temp = path.join(dir, 'audio');
   try {
@@ -89,4 +100,4 @@ async function extract({ t, tp, donorPath, track, ref, sync, out, name, need, vi
   };
 }
 
-module.exports = { present, original, extract, preflight };
+module.exports = { preferred, present, original, extract, preflight };

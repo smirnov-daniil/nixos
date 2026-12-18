@@ -68,6 +68,20 @@ async function test() {
     ? [{ seasonNumber: 1, hasFile: true, episodeFileId: 1 }]
     : [{ ...media, id: 1 }] };
   assert.deepEqual(await ctx.merger.targets({ app: 'sonarr', need: 'ru', season: 1 }), []);
+  const candidate = { title: 'AVO [Пучков]', size: 1024 };
+  const upgrade = { ...job, candidate, dir: 'stage2' };
+  const targets = await ctx.merger.targets(upgrade);
+  assert.equal(targets.length, 1);
+  await preflight(targets, candidate, '.');
+  await assert.rejects(ctx.merger.mergeOne(upgrade, media, 'donor.mkv'), /Unconfirmed/);
+  execFileSync('ffmpeg', ['-v', 'error', '-i', 'donor.mkv', '-map', '0', '-c', 'copy', '-metadata:s:a:0', 'title=Пучков', 'preferred.mkv']);
+  const addition = await ctx.merger.mergeOne(upgrade, media, 'preferred.mkv');
+  assert.equal(addition.out, 'original.Goblin.ru.mka');
+  assert.deepEqual(fs.readFileSync(result.out), saved);
+  assert.deepEqual(fs.readFileSync(media.path), before);
+  assert.equal(fileState(media, 'en').preferredAudio, true);
+  assert.deepEqual(await ctx.merger.targets(upgrade), []);
+  assert.ok((await ctx.merger.mergeOne(upgrade, media, 'preferred.mkv')).skipped);
   fs.linkSync(media.path, 'episode.mkv');
   execFileSync('ffmpeg', ['-v', 'error', '-i', 'donor.mkv', '-af', 'adelay=500:all=1', '-c:a', 'flac', '-vn', 'delayed.mka']);
   const episode = await ctx.merger.mergeOne({ ...job, app: 'sonarr' }, { path: 'episode.mkv', fileId: 2 }, 'delayed.mka');
