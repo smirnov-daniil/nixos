@@ -46,6 +46,7 @@
       ./_browsec.nix
       ./_updaterr.nix
       ./_preferences.nix
+      (import ./_trackfs.nix {inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;})
       (import ./_media.nix {review = false;})
       (import ./_rex.nix {
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
