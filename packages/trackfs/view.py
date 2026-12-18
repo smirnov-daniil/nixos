@@ -1,5 +1,6 @@
 import argparse
 import errno
+import json
 import logging
 import os
 import re
@@ -15,6 +16,9 @@ import cuesheet
 from lark.exceptions import LarkError
 from mfusepy import FUSE, FuseOSError, Operations
 from mutagen.flac import FLAC, error as FlacError
+
+
+FORMATS = {".ape": "ape", ".wv": "wv", ".flac": "flac"}
 
 
 @dataclass(frozen=True)
@@ -41,8 +45,23 @@ def reader(path, expected):
 def tracks(source):
     try:
         with reader(source.path, source.version) as stream:
-            audio = FLAC(stream)
-        text = audio.get("cuesheet", [""])[0]
+            fmt = FORMATS[source.path.suffix.lower()]
+            if fmt == "flac":
+                audio = FLAC(stream)
+                rate, total = audio.info.sample_rate, audio.info.total_samples
+                text = audio.get("cuesheet", [""])[0]
+            else:
+                if not source.cue:
+                    return []
+                fd = stream.fileno()
+                raw = subprocess.check_output(["ffprobe", "-v", "error", "-f", fmt, "-select_streams", "a:0",
+                                               "-show_entries", "stream=sample_rate,time_base,duration_ts,bits_per_raw_sample",
+                                               "-of", "json", f"/proc/self/fd/{fd}"], pass_fds=(fd,))
+                info = json.loads(raw)["streams"][0]
+                rate, total = int(info["sample_rate"]), int(info["duration_ts"])
+                if info["time_base"] != f"1/{rate}" or int(info.get("bits_per_raw_sample", 0)) not in (16, 24):
+                    return []
+                text = ""
         if source.cue:
             with reader(source.cue, source.cue_version) as stream:
                 raw = stream.read(1024 * 1024 + 1)
@@ -52,7 +71,7 @@ def tracks(source):
                 text = raw.decode("utf-8-sig")
             except UnicodeDecodeError:
                 text = raw.decode("cp1251")
-        if not text and audio.cuesheet:
+        if fmt == "flac" and not text and audio.cuesheet:
             rows = []
             for track in audio.cuesheet.tracks[:-1]:
                 if track.type:
@@ -67,7 +86,7 @@ def tracks(source):
             return []
         if not text or len(text) > 1024 * 1024 or len(re.findall(r"^\s*FILE\s", text, re.M | re.I)) > 1:
             return []
-        sheet = cuesheet.parse(text.strip() + "\n", audio.info.length)
+        sheet = cuesheet.parse(text.strip() + "\n", total / rate)
         if not 2 <= len(sheet.tracks) <= 99:
             return []
         starts = []
@@ -75,8 +94,8 @@ def tracks(source):
             t = track.start
             if track.type != "AUDIO" or not t or t.ss >= 60 or t.ff >= 75:
                 return []
-            starts.append(((60 * t.mm + t.ss) * 75 + t.ff) * audio.info.sample_rate // 75)
-        starts.append(audio.info.total_samples)
+            starts.append(((60 * t.mm + t.ss) * 75 + t.ff) * rate // 75)
+        starts.append(total)
         if any(a >= b for a, b in zip(starts, starts[1:])):
             return []
         result = []
@@ -87,7 +106,7 @@ def tracks(source):
                         date=sheet.year, discnumber=sheet.discnumber)
             result.append((starts[i], starts[i + 1], tags))
         return result
-    except (OSError, FlacError, ValueError, AttributeError, IndexError, LarkError, TypeError):
+    except (OSError, FlacError, ValueError, AttributeError, IndexError, LarkError, TypeError, KeyError, subprocess.CalledProcessError):
         logging.warning("Invalid album %s", source.path)
         return []
 
@@ -98,8 +117,14 @@ def render(source, index):
     with tempfile.TemporaryDirectory() as work, reader(source.path, source.version) as stream:
         target = Path(work) / "track.flac"
         fd = stream.fileno()
-        subprocess.run(["flac", "-s", "-0", f"--skip={start}", f"--until={end}",
-                        "-o", target, f"/proc/self/fd/{fd}"], pass_fds=(fd,), check=True)
+        fmt = FORMATS[source.path.suffix.lower()]
+        if fmt == "flac":
+            command = ["flac", "-s", "-0", f"--skip={start}", f"--until={end}", "-o", target, f"/proc/self/fd/{fd}"]
+        else:
+            command = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-f", fmt, "-i", f"/proc/self/fd/{fd}",
+                       "-map", "0:a:0", "-af", f"atrim=start_sample={start}:end_sample={end}",
+                       "-map_metadata", "-1", "-c:a", "flac", "-compression_level", "0", target]
+        subprocess.run(command, pass_fds=(fd,), check=True)
         audio = FLAC(target)
         if audio.info.total_samples != end - start:
             raise FuseOSError(errno.EIO)
@@ -143,7 +168,7 @@ class Music(Operations):
         images = set()
         for folder, dirs, names in self.downloads.walk():
             dirs[:] = [name for name in dirs if not name.startswith(".")]
-            if any(name.lower().endswith(".flac") for name in names):
+            if any(Path(name).suffix.lower() in FORMATS for name in names):
                 path = Path("/") / self.folder / folder.relative_to(self.downloads)
                 try:
                     entries = self.entries(str(path))
@@ -174,16 +199,16 @@ class Music(Operations):
                     result[entry.name] = (src, None)
                 elif stat.S_ISREG(info.st_mode):
                     files[entry.name] = src
-                    if not downloaded and info.st_nlink > 1 and entry.name.lower().endswith(".flac"):
+                    if not downloaded and info.st_nlink > 1 and src.path.suffix.lower() in FORMATS:
                         linked.add(src.version[:2])
         cues = {name.lower(): src for name, src in files.items() if name.lower().endswith(".cue")}
         albums = {}
         for name, src in files.items():
             ext = src.path.suffix.lower()
-            if ext == ".flac":
+            if ext in FORMATS:
                 if src.version[:2] in linked and src.version[:2] in self.linked_images(int(time.monotonic() // 60)):
                     continue
-                cue = cues.get(name.lower() + ".cue") or cues.get(name.lower()[:-5] + ".cue")
+                cue = cues.get(name.lower() + ".cue") or cues.get(src.path.stem.lower() + ".cue")
                 if cue:
                     src = Source(src.path, src.version, cue.path, cue.version)
                 if tracks(src):
