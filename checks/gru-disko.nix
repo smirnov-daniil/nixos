@@ -18,6 +18,7 @@
     assert partitions.esp._index == 1 && partitions.root._index == 3;
     assert lib.all (mount: !mount.autoFormat && !mount.autoResize) (lib.attrValues fs);
     assert fs."/".fsType == "ext4" && fs."/".device == "/dev/disk/by-uuid/9d94b5eb-e70c-4189-8bec-e23fe27364d2";
+    assert fs."/".options == ["x-initrd.mount"];
     assert fs."/boot".fsType == "vfat" && fs."/boot".device == "/dev/disk/by-uuid/F14B-6470";
     assert fs."/boot".options == ["fmask=0022" "dmask=0022"];
     assert map (swap: {inherit (swap) device size;}) host.swapDevices

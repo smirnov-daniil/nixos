@@ -1,5 +1,6 @@
-{
+{lib, ...}: {
   config.disko.rootMountPoint = "/mnt/disko-gru";
+  config.fileSystems."/".options = lib.mkForce ["x-initrd.mount"];
   config.disko.devices.disk.system = {
     device = "/dev/disk/by-id/nvme-eui.0000000001000000e4d25c08cac55501";
     destroy = false;
