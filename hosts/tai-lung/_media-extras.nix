@@ -54,6 +54,11 @@ in {
       EnableDownloads = false;
     };
   };
+  sanctum.services.feishin = {
+    enable = true;
+    domain = "music.${config.sanctum.domain}";
+    port = 4534;
+  };
   services.feishin = {
     enable = true;
     domain = "music.localhost";
@@ -68,7 +73,7 @@ in {
       virtualHost.listen = [
         {
           addr = local;
-          port = 4534;
+          port = config.sanctum.services.feishin.port;
         }
       ];
     };
