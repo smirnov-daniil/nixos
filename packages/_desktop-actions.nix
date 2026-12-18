@@ -3,6 +3,7 @@
   pkgs,
   terminal,
   quickshell,
+  windowsCommand ? null,
   ...
 }: let
   inherit (pkgs) lib;
@@ -18,7 +19,10 @@
     launcher = ipc "launcher";
     history = ipc "history";
     clipboard = ipc "clipboard";
-    windows = ipc "windows";
+    windows =
+      if windowsCommand == null
+      then ipc "windows"
+      else windowsCommand;
     session = ipc "session";
     control = ipc "controlcenter";
     microphone = "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle";

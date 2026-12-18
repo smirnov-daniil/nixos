@@ -101,7 +101,7 @@
     };
 
     config = lib.mkIf cfg.enable {
-      preferences.autostart = [kanshi];
+      preferences.niri.autostart = [kanshi];
       preferences.niri.binds."Mod+P".spawn = lib.getExe displayMode;
       environment.systemPackages = [
         mirror

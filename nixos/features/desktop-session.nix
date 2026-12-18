@@ -11,20 +11,42 @@
   }: let
     cfg = config."desktop-session";
     quickshellExe = lib.getExe cfg.quickshellPackage;
-    idle = pkgs.writeShellApplication {
-      name = "idle";
-      runtimeInputs = [pkgs.swayidle];
-      text = ''
-        exec swayidle -w \
-          timeout 300 '${quickshellExe} ipc call lock lock' \
-          timeout 600 '${lib.getExe pkgs.niri} msg action power-off-monitors' \
-          before-sleep '${quickshellExe} ipc call lock lock'
-      '';
+    primary = builtins.head cfg.compositors;
+    useGreetd = cfg.loginManager == "greetd";
+    sessions = config.services.displayManager.sessionData.desktops;
+    umbriel = config.programs.umbriel.package;
+    startSession = {
+      niri = "niri-session";
+      umbriel = "${umbriel}/bin/start-umbriel";
     };
+    idle = compositor:
+      pkgs.writeShellApplication {
+        name = "idle";
+        runtimeInputs = [pkgs.swayidle];
+        text = ''
+          exec swayidle -w \
+            timeout 300 '${quickshellExe} ipc call lock lock' \
+            ${
+            if compositor == "niri"
+            then "timeout 600 '${lib.getExe pkgs.niri} msg action power-off-monitors'"
+            else "timeout 600 '${umbriel}/bin/umbriel msg dpms-off' resume '${umbriel}/bin/umbriel msg dpms-on'"
+          } \
+            before-sleep '${quickshellExe} ipc call lock lock'
+        '';
+      };
   in {
     imports = [self.nixosModules.preferences];
 
     options."desktop-session" = {
+      compositors = lib.mkOption {
+        type = lib.types.nonEmptyListOf (lib.types.enum ["niri" "umbriel"]);
+        default = ["niri"];
+        description = "Wayland sessions to install, default first.";
+      };
+      loginManager = lib.mkOption {
+        type = lib.types.enum ["greetd" "ly"];
+        default = "greetd";
+      };
       terminalPackage = lib.mkOption {
         type = lib.types.package;
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.terminal;
@@ -36,13 +58,22 @@
     };
 
     config = {
-      programs.niri.enable = true;
+      programs.niri.enable = builtins.elem "niri" cfg.compositors;
+      programs.umbriel.enable = builtins.elem "umbriel" cfg.compositors;
+      environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
+        source = (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_umbriel.nix {
+          inherit self pkgs lib umbriel;
+          terminal = lib.getExe cfg.terminalPackage;
+          quickshell = cfg.quickshellPackage;
+          autostart = config.preferences.autostart ++ [(idle "umbriel")];
+        });
+      };
       programs.niri.package = inputs.wrapper-modules.wrappers.niri.wrap {
         inherit pkgs;
         imports = [self.wrappersModules.niri];
         terminal = lib.getExe cfg.terminalPackage;
         quickshell = cfg.quickshellPackage;
-        autostart = config.preferences.autostart ++ [idle];
+        autostart = config.preferences.autostart ++ config.preferences.niri.autostart ++ [(idle "niri")];
         renderDrmDevice = config.preferences.niri.renderDrmDevice;
         settings.binds = config.preferences.niri.binds;
       };
@@ -63,11 +94,18 @@
       ];
 
       services = {
-        greetd = {
+        displayManager = {
+          defaultSession = primary;
+          ly = lib.mkIf (!useGreetd) {
+            enable = true;
+            x11Support = false;
+          };
+        };
+        greetd = lib.mkIf useGreetd {
           enable = true;
           useTextGreeter = true;
           settings.default_session = {
-            command = "${lib.getExe pkgs.tuigreet} --time --remember --cmd niri-session";
+            command = "${lib.getExe pkgs.tuigreet} --time --remember --kb-sessions 2 --sessions ${sessions}/share/wayland-sessions --cmd ${startSession.${primary}}";
             user = "greeter";
           };
         };
@@ -75,7 +113,7 @@
         power-profiles-daemon.enable = true;
       };
 
-      systemd.tmpfiles.rules = ["d /var/cache/tuigreet 0755 greeter greeter -"];
+      systemd.tmpfiles.rules = lib.optional useGreetd "d /var/cache/tuigreet 0755 greeter greeter -";
     };
   };
 }

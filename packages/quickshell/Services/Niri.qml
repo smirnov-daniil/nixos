@@ -144,12 +144,12 @@ Singleton {
     Process {
         id: stream
         command: ["niri", "msg", "--json", "event-stream"]
-        running: true
+        running: !!Quickshell.env("NIRI_SOCKET")
         stdout: SplitParser {
             onRead: data => root.handleEvent(data)
         }
         onRunningChanged: {
-            if (!running)
+            if (!running && Quickshell.env("NIRI_SOCKET"))
                 restartTimer.start();
         }
     }
