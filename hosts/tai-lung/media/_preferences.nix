@@ -15,6 +15,10 @@
     };
   };
   preferences = {
+    lidarr = {
+      profiles = ["Any" "Lossless"];
+      preferred = [6 21];
+    };
     jellyfin = {
       language = "ru";
       country = "RU";
