@@ -17,7 +17,7 @@
         cp LICENSE.md trackfs/cuesheet.py "$out/share/trackfs/"
         cp ${./view.py} "$out/share/trackfs/view.py"
         makeWrapper ${python}/bin/python3 "$out/bin/trackfs" \
-          --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.flac]} \
+          --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.flac pkgs.ffmpeg-headless]} \
           --add-flags "-B $out/share/trackfs/view.py"
       '';
       meta = {
@@ -29,7 +29,7 @@
     };
   in {
     packages.trackfs = trackfs;
-    checks.trackfs = pkgs.runCommand "trackfs-test" {nativeBuildInputs = [python pkgs.flac];} ''
+    checks.trackfs = pkgs.runCommand "trackfs-test" {nativeBuildInputs = [python pkgs.flac pkgs.ffmpeg-headless];} ''
       PYTHONPATH=${trackfs}/share/trackfs python3 ${./test.py}
       touch "$out"
     '';

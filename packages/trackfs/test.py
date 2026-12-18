@@ -84,3 +84,16 @@ fd = view.open(first, os.O_RDONLY)
 audio = FLAC(io.BytesIO(view.read(first, view.getattr(first)["st_size"], 0, fd)))
 view.release(first, fd)
 assert audio.info.total_samples == 44688 and audio.cuesheet is None
+wv = downloads / "wavpack"
+wv.mkdir()
+subprocess.run(["ffmpeg", "-v", "error", "-i", album, "-c:a", "wavpack", wv / "disc.wv"], check=True)
+(wv / "disc.wv.cue").write_text(text)
+decoded = b""
+for name in names:
+    path = root + "/wavpack/" + name
+    fd = view.open(path, os.O_RDONLY)
+    data = view.read(path, view.getattr(path)["st_size"], 0, fd)
+    view.release(path, fd)
+    decoded += subprocess.run(["flac", "-s", "-d", "-c", "--force-raw-format", "--endian=little",
+                               "--sign=signed", "-"], input=data, capture_output=True, check=True).stdout
+assert decoded == pcm
