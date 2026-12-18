@@ -190,12 +190,17 @@ in {
           Nice = 15;
         };
       };
+      postgresql-setup.preStart = ''
+        if [ "$(psql -X -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT NOT EXISTS (SELECT FROM pg_database WHERE datname = 'jellystat')")" = t ]; then
+          psql -X -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE jellystat TEMPLATE template0'
+        fi
+      '';
       jellystat = lib.mkMerge [
         (withKey "jwt")
         {
           wantedBy = ["multi-user.target"];
-          after = ["postgresql.service"];
-          requires = ["postgresql.service"];
+          after = ["postgresql-setup.service"];
+          requires = ["postgresql-setup.service"];
           environment = {
             POSTGRES_USER = "jellystat";
             POSTGRES_DB = "jellystat";
