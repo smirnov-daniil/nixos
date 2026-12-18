@@ -261,7 +261,7 @@
     assert !taiLung.services.xray.enable && !(taiLung.sops.secrets ? xray);
     assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
     assert browsec.country == "de";
-    assert browsec.tun.users == searchers && browsec.tun.routing.default == "proxy";
+    assert browsec.tun.users == searchers ++ ["tai-albums" "tai-soul"] && browsec.tun.routing.default == "proxy";
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
     assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
     assert !(browsecUnit.unitConfig ? ConditionPathExists);
