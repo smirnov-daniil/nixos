@@ -164,6 +164,14 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### FLAC albums on Tai Lung
+
+For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC and FLAC 24bit entries to the preferred end of the `Any` and `Lossless` profiles. Other profiles and cutoff IDs stay unchanged.
+
+Jellyfin sees a read-only view at its existing music path. The virtual `CUE Albums` directory includes images from `/srv/media/downloads/torrent/music`. Keep those downloads while they are part of the library, even when Lidarr reports a failed import. Run a music library scan after adding an album or wait for the scheduled scan. Changes behind FUSE can go unnoticed by the real-time monitor.
+
+Check `systemctl status trackfs jellyfin` and `journalctl -u trackfs` if the library is unavailable. Jellyfin depends on the mount to avoid indexing an empty view. TrackFS reads the source files and temporarily encodes individual tracks under `/var/cache/trackfs`. The first scan computes exact sizes for seeking. It can take longer than subsequent scans. qBittorrent and Lidarr see the original filesystem.
+
 ## Add a Sanctum service
 
 A typical service needs two changes: define a leaf and register its name. For example, to add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:
