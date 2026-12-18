@@ -31,7 +31,7 @@
     after = [keys guard "browsec-tun.service" "network-online.target"];
     bindsTo = [guard];
     requires = [keys];
-    wants = ["browsec-tun.service"];
+    wants = ["browsec-tun.service" "network-online.target"];
     serviceConfig =
       shared
       // {

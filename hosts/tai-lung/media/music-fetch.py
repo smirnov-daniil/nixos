@@ -192,6 +192,8 @@ def choose(group, responses):
         if not user.get("hasFreeUploadSlot"):
             continue
         for item in user.get("files", []):
+            if item.get("isLocked"):
+                continue
             path = PureWindowsPath(item["filename"])
             seconds = item.get("length") or 0
             if path.suffix.lower() != ".flac" or abs(seconds - float(row["seconds"])) > 3:
@@ -208,10 +210,18 @@ def choose(group, responses):
 def soul(group):
     row = group[0]
     query = row["artist"] + " " + row["title"]
-    search = str(uuid.uuid4())
-    sl("searches", json={"id": search, "searchText": query, "searchTimeout": 10000,
-                         "fileLimit": 2000, "responseLimit": 80})
-    time.sleep(11)
+    search = next((s["id"] for s in sl("searches").json()
+                   if s["searchText"] == query and s.get("isComplete") and s["responseCount"]), None)
+    if not search:
+        search = str(uuid.uuid4())
+        sl("searches", json={"id": search, "searchText": query, "searchTimeout": 10000,
+                             "fileLimit": 2000, "responseLimit": 80})
+        for _ in range(25):
+            time.sleep(2)
+            if sl(f"searches/{search}").json().get("isComplete"):
+                break
+        else:
+            raise TimeoutError("search")
     result = choose(group, sl(f"searches/{search}/responses").json())
     if not result:
         return None
@@ -252,6 +262,7 @@ def torrent(group):
                                params={"t": "search", "q": query, "cat": "3000"})
         except requests.HTTPError:
             continue
+        attempts = 0
         for item in ET.fromstring(response.content).iter("item"):
             title = norm(item.findtext("title", ""))
             if not all(x in title for x in (artist, album, "flac")):
@@ -264,7 +275,15 @@ def torrent(group):
                 continue
             if not parsed.path.startswith(f"/{index}/download"):
                 continue
-            raw = request(link, headers=header("prowlarr")).content
+            if attempts >= 3:
+                break
+            attempts += 1
+            try:
+                raw = request(link, headers=header("prowlarr")).content
+            except requests.HTTPError as error:
+                if error.response.status_code == 429:
+                    break
+                continue
             if len(raw) > 8 * 1024 * 1024 or not raw.startswith(b"d"):
                 continue
             check = metadata(raw, group)
@@ -343,6 +362,9 @@ def report(state):
 def worker():
     ledger = STATE / "ledger.json"
     state = json.loads(ledger.read_text()) if ledger.exists() else {"jobs": [], "tried": {}}
+    if "completed_searches" not in state:
+        state["tried"] = {k: v for k, v in state["tried"].items() if v in ("submitted", "reserved")}
+        state["completed_searches"] = True
     jobs = state["jobs"]
     stats = state["stats"] = {}
     with LIKES.open(encoding="utf-8-sig", newline="") as src:

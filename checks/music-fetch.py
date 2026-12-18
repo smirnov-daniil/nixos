@@ -75,3 +75,34 @@ m["daemon"](*sys.argv[2:])"""
         finally:
             proc.terminate()
             proc.wait(timeout=20)
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+def responses(path, **kw):
+    if path == "searches":
+        return SimpleNamespace(json=lambda: [])
+    if path.endswith("/responses"):
+        assert len(polls) == 3
+        return SimpleNamespace(json=lambda: response_list)
+    polls.append(path)
+    return SimpleNamespace(json=lambda: {"isComplete": len(polls) == 3})
+
+
+polls = []
+item["length"] = 180
+response_list = [dict(hasFreeUploadSlot=True, username="peer", files=[item])]
+with patch.dict(m["soul"].__globals__, sl=responses), patch("time.sleep"):
+    assert m["soul"]([single])[0] == item["size"]
+
+
+def cached(path, **kw):
+    if path == "searches":
+        assert not kw
+        return SimpleNamespace(json=lambda: [dict(id="old", isComplete=True, searchText="Other Песня 0", responseCount=1)])
+    assert path == "searches/old/responses"
+    return SimpleNamespace(json=lambda: response_list)
+
+
+with patch.dict(m["soul"].__globals__, sl=cached):
+    assert m["soul"]([single])[0] == item["size"]
