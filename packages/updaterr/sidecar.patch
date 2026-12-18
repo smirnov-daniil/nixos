@@ -301,3 +301,83 @@
 -    : (a, b) => down(a) - down(b) || Number(b.dual) - Number(a.dual) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || seeds(b) - seeds(a) || (a.r.size || 0) - (b.r.size || 0));
 +    : (a, b) => down(a) - down(b) || CONF_RANK[b.lang.confidence] - CONF_RANK[a.lang.confidence] || require('./policy').voiceOrder(a.r, b.r) || Number(b.dual) - Number(a.dual) || seeds(b) - seeds(a) || (a.r.size || 0) - (b.r.size || 0));
    const sizeRank = (o, min) => (epSize(o) <= min * 1.1 ? 0 : epSize(o));
+--- a/src/library.js
++++ b/src/library.js
+@@ -33,2 +33,3 @@
+     tier: L.tierOf(audio, origLang),
++    preferredAudio: require('./sidecar').present(file?.path, true),
+     audio: audio.raw || '?',
+@@ -77,2 +78,3 @@
+     tier: Math.min(...states.map((x) => x.tier)),
++    preferredAudio: states.every(x => x.preferredAudio),
+     audio: [...new Set(states.map((x) => x.audio))].join(' | '),
+--- a/src/jobs.js
++++ b/src/jobs.js
+@@ -35,4 +35,4 @@
+       const item = store.s.items[p.itemKey];
+-      if (!item || item.missing || item.current.tier >= 2) throw new Error('No Russian audio needed');
+-      const targets = await ctx.merger.targets({ ...item, itemKey: p.itemKey, need: 'ru' });
++      if (!item || item.missing || (item.current.tier >= 2 && !require('./sidecar').preferred(selected))) throw new Error('No Russian audio needed');
++      const targets = await ctx.merger.targets({ ...item, itemKey: p.itemKey, need: 'ru', candidate: selected });
+       await require('./sidecar').preflight(targets, selected, store.settings.stagingDir);
+--- a/src/merge.js
++++ b/src/merge.js
+@@ -35,3 +35,3 @@
+   const t = item.current?.tier;
+-  const slot = t === 0 || t === 1 ? 'pri' : null;
++  const slot = t === 0 || t === 1 || (t >= 2 && !item.current.preferredAudio) ? 'pri' : null;
+   return slot && (!want || want.includes(slot)) ? L.slotCode(slot) : null;
+@@ -353,2 +353,3 @@
+     if (r.protocol === 'usenet') continue;
++    if (cur.tier >= 2 && !sidecar.preferred(r)) continue;
+     if (item.app === 'sonarr' && (!r.fullSeason || (r.seasonNumber != null && r.seasonNumber !== item.season))) continue;
+@@ -542,3 +543,3 @@
+     const episodeNumbers = item.app === 'sonarr'
+-      ? (await this.targets({ itemKey: item.key, app: item.app, arrId: item.arrId, season: item.season, need: cand.mergeLang })).flatMap((t) => t.episodeNumbers)
++      ? (await this.targets({ itemKey: item.key, app: item.app, arrId: item.arrId, season: item.season, need: cand.mergeLang, candidate: cand })).flatMap((t) => t.episodeNumbers)
+       : null;
+@@ -609,3 +610,3 @@
+     const st = this.st;
+-    const episodeNumbers = (await this.targets({ itemKey: item.key, app: item.app, arrId: item.arrId, season: item.season, need: cand.mergeLang }))
++    const episodeNumbers = (await this.targets({ itemKey: item.key, app: item.app, arrId: item.arrId, season: item.season, need: cand.mergeLang, candidate: cand }))
+       .flatMap((t) => t.episodeNumbers);
+@@ -733,3 +734,3 @@
+     const heard = this.ctx.store.s.items[j.itemKey]?.current?.audioSource === 'poslech';
+-    const has = (f) => sidecar.present(f.path) || (!heard && L.audioFromMediaInfo(f.mediaInfo?.audioLanguages).langs.includes(need));
++    const has = (f) => sidecar.preferred(j.candidate) ? sidecar.present(f.path, true) : sidecar.present(f.path) || (!heard && L.audioFromMediaInfo(f.mediaInfo?.audioLanguages).langs.includes(need));
+     if (j.app === 'radarr') {
+@@ -1239,3 +1240,4 @@
+     const identity = sidecar.original(t.path);
+-    if (sidecar.present(t.path)) return { skipped: true, target: path.basename(t.path) };
++    const upgrade = sidecar.preferred(part || j.candidate);
++    if (sidecar.present(t.path, upgrade)) return { skipped: true, target: path.basename(t.path) };
+     const [tp, dp] = await Promise.all([A.probe(t.path), A.probe(donorPath)]);
+@@ -1252,3 +1254,3 @@
+     });
+-    if (tp.audio.some((a) => a.lang === need)) return { skipped: true, target: name, reason: I18N.t('merge.hasTrack') };
++    if (tp.audio.some((a) => a.lang === need && (!upgrade || require('./policy').goblin(a.title)))) return { skipped: true, target: name, reason: I18N.t('merge.hasTrack') };
+ 
+@@ -1256,2 +1258,5 @@
+     let track = require('./policy').voiceTrack(dp.audio, need);
++    if (upgrade && !require('./policy').goblin(track?.title) && (sidecar.present(t.path) || tp.audio.some(a => a.lang === need))) {
++      throw donorError('Unconfirmed Puchkov track', { code: 'track' });
++    }
+     const notes = relabel.map((r) => (r.was
+--- a/src/search.js
++++ b/src/search.js
+@@ -107,3 +107,3 @@
+   const extra = Boolean(settings.mergeEnabled) && L.audioVerified(c) && (c.extraMissing || []).some((x) => L.extra().includes(x));
+-  if (mergeOnly(settings)) return { lang, quality: false, codec: false, broken: false, extra, any: lang || extra };
++  if (mergeOnly(settings)) return { lang, quality: false, codec: false, broken: false, extra, any: lang || extra || (c.tier >= 2 && !c.preferredAudio && L.audioVerified(c)) };
+   const quality = settings.qualityUpgrades && c.res > 0 && c.res < settings.maxResolution;
+@@ -698,4 +698,4 @@
+     .filter((e) => e.seasonNumber === item.season && e.hasFile && files[e.episodeFileId])
+-    .filter((e) => !require('./sidecar').present(files[e.episodeFileId].path))
+-    .filter((e) => heard || !L.audioFromMediaInfo(files[e.episodeFileId].mediaInfo?.audioLanguages)[slotOf(need)]);
++    .filter((e) => !require('./sidecar').present(files[e.episodeFileId].path, item.current.tier >= 2))
++    .filter((e) => item.current.tier >= 2 || heard || !L.audioFromMediaInfo(files[e.episodeFileId].mediaInfo?.audioLanguages)[slotOf(need)]);
+   if (!needing.length) return null;
+@@ -705,2 +705,3 @@
+     if (r.fullSeason || r.protocol === 'usenet') continue;
++    if (item.current.tier >= 2 && !require('./sidecar').preferred(r)) continue;
+     const eps = (r.mappedEpisodeInfo || []).filter((e) => e.seasonNumber === item.season);
