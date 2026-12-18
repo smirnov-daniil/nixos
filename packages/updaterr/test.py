@@ -25,6 +25,12 @@ release = {
 }
 
 
+preferred = dict(release, guid="puchkov", title="Sample.1080p.RUS.ENG.[Гоблин]", seeders=7, size=2**31)
+second = "second" in sys.argv
+if second:
+    movie["movieFile"]["mediaInfo"]["audioLanguages"] = "rus / eng"
+
+
 class Peer(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -38,7 +44,7 @@ class Peer(BaseHTTPRequestHandler):
             "/api/v3/movie/7": movie,
             "/api/v3/movie": [movie],
             "/api/v3/series": [],
-            "/api/v3/release": [release],
+            "/api/v3/release": [release, preferred],
             "/api/v2/app/version": "v5.3.1",
             "/api/v2/torrents/categories": {"updaterr": {}},
         }
@@ -74,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{peer.server_port}"
     root = Path(tmp)
-    shutil.copyfile("original.mkv", root / "sample.mkv")
+    shutil.copyfile("donor.mkv" if second else "original.mkv", root / "sample.mkv")
     movie["movieFile"]["path"] = str(root / "sample.mkv")
     (root / "updaterr-qbit").write_text(json.dumps({"username": "test", "password": "test"}))
     (root / "fixture.xml").write_text("<Config><ApiKey>fixture</ApiKey></Config>")
@@ -104,6 +110,9 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         api("backups/test/delete", "POST", 403)
         candidate = proposals[0]["candidates"][0]
         assert candidate["kind"] == "merge" and candidate["mergeLang"] == "ru"
+        assert candidate["title"] == preferred["title"]
+        if second:
+            assert len(proposals[0]["candidates"]) == 1
         assert writes == ["/api/v2/torrents/add"]
     finally:
         proc.terminate()
