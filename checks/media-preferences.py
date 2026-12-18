@@ -39,6 +39,12 @@ jf = database("jellyfin/data/data/jellyfin.db", """
 CREATE TABLE Users(AudioLanguagePreference TEXT,SubtitleLanguagePreference TEXT,PlayDefaultAudioTrack INTEGER,Other TEXT);
 INSERT INTO Users VALUES(NULL,'eng',1,'keep');
 """)
+lidarr = database("lidarr/lidarr.db", """
+CREATE TABLE QualityProfiles(Id INTEGER PRIMARY KEY,Name TEXT,Items TEXT,Cutoff INTEGER);
+INSERT INTO QualityProfiles VALUES
+(1,'Any','[{"id":1004,"allowed":true,"items":[{"quality":6,"allowed":true},{"quality":7,"allowed":true},{"quality":21,"allowed":true}]},{"quality":2,"allowed":true}]',1004),
+(2,'Custom','[{"quality":6,"allowed":true},{"quality":2,"allowed":true}]',2);
+""")
 radarr = database("radarr/radarr.db", "CREATE TABLE QualityProfiles(Language INTEGER); INSERT INTO QualityProfiles VALUES(1);")
 sonarr = database("sonarr/sonarr.db", """
 CREATE TABLE CustomFormats(Id INTEGER PRIMARY KEY,Name TEXT,Specifications TEXT,IncludeCustomFormatWhenRenaming INTEGER);
@@ -81,6 +87,11 @@ entries = ET.parse(injector).findall(".//CustomJavaScriptEntry")
 assert [x.findtext("Name") for x in entries] == ["other", "KefinTweaks-Config", "KefinTweaks"]
 scripts = json.loads(entries[1].findtext("Script").split(" = ")[1][:-1])["scripts"]
 assert {key for key, enabled in scripts.items() if enabled} == {"headerTabs", "watchlist", "search"}
+items, cutoff = lidarr.execute("SELECT Items,Cutoff FROM QualityProfiles WHERE Id=1").fetchone()
+items = json.loads(items)
+assert cutoff == items[0]["id"] == 1004 and items[0]["items"] == [{"quality": 7, "allowed": True}]
+assert [i["quality"] for i in items[1:]] == [2, 6, 21]
+assert json.loads(lidarr.execute("SELECT Items FROM QualityProfiles WHERE Id=2").fetchone()[0])[0]["quality"] == 6
 assert radarr.execute("SELECT Language FROM QualityProfiles").fetchone() == (11,)
 assert sonarr.execute("SELECT count(*) FROM CustomFormats").fetchone() == (2,)
 assert [json.loads(row[0]) for row in sonarr.execute("SELECT FormatItems FROM QualityProfiles ORDER BY Id")] == [

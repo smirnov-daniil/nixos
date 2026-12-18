@@ -100,6 +100,34 @@ def jellyfin(cfg):
                       OR PlayDefaultAudioTrack IS NOT ?""", values * 2)
 
 
+def lidarr(cfg):
+    with database("lidarr.db") as db:
+        for key, name, raw in db.execute("SELECT Id,Name,Items FROM QualityProfiles"):
+            if name not in cfg["profiles"]:
+                continue
+            items = json.loads(raw)
+            preferred = []
+            remaining = []
+            for item in items:
+                children = item.get("items") or []
+                if not item.get("allowed"):
+                    remaining.append(item)
+                elif item.get("quality") in cfg["preferred"]:
+                    preferred.append(item)
+                elif children:
+                    matches = [child for child in children if child.get("quality") in cfg["preferred"] and child.get("allowed")]
+                    if len(matches) == len(children):
+                        preferred.append(item)
+                    else:
+                        preferred.extend(matches)
+                        remaining.append({**item, "items": [child for child in children if child not in matches]})
+                else:
+                    remaining.append(item)
+            updated = remaining + preferred
+            if updated != items:
+                db.execute("UPDATE QualityProfiles SET Items=? WHERE Id=?", (json.dumps(updated), key))
+
+
 def radarr(cfg):
     with database("radarr.db") as db:
         db.execute("UPDATE QualityProfiles SET Language=? WHERE Language IS NOT ?", (cfg["language"],) * 2)
@@ -187,7 +215,7 @@ def bazarr(cfg):
 
 if __name__ == "__main__":
     app, state, config = sys.argv[1:]
-    actions = {fn.__name__: fn for fn in (jellyfin, sonarr, radarr, prowlarr, seerr, bazarr)}
+    actions = {fn.__name__: fn for fn in (jellyfin, lidarr, sonarr, radarr, prowlarr, seerr, bazarr)}
     try:
         os.chdir(state)
         actions[app](json.loads(Path(config).read_bytes()))
