@@ -169,8 +169,18 @@ class Music(Operations):
 
         self.albums = {}
         self.mapped = set()
+        self.manual = {}
         if catalogs:
+            catalogs = catalogs.resolve()
+            exclusions = catalogs / "manual.json"
+            if exclusions.exists():
+                for release, album in record(exclusions, version(exclusions.lstat())).items():
+                    if Path(release).name != release or Path(album).is_absolute() or ".." in Path(album).parts:
+                        raise ValueError("Invalid manual album path")
+                    self.manual[release] = self.library / album
             for path in sorted(catalogs.glob("*.json")):
+                if path == exclusions:
+                    continue
                 stamp = version(path.lstat())
                 data = record(path, stamp)
                 album, image = Path(data["album"]), Path(data["image"])
@@ -221,6 +231,10 @@ class Music(Operations):
         folder, downloaded = self.directory(path)
         files = {}
         linked = set()
+        if downloaded:
+            album = self.manual.get(folder.relative_to(self.downloads).parts[0]) if folder != self.downloads else None
+            if album and album.resolve() == album and any(album.glob("*.flac")):
+                return {}
         result = {}
         if path == "/":
             result[self.folder] = (Source(self.downloads, version(self.downloads.stat())), None)

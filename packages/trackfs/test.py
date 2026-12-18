@@ -134,3 +134,11 @@ for name, metadata in expected.items():
     audio = FLAC(io.BytesIO(mapped.read(path, mapped.getattr(path)["st_size"], 0, fd)))
     mapped.release(path, fd)
     assert catalog.snapshot(audio) == metadata
+
+(catalogs / "manual.json").write_text(json.dumps({"wavpack": "previous"}))
+(catalogs / "album.json").rename(catalogs / "album.disabled")
+manual_view = Music(library, downloads, catalogs)
+assert not manual_view.entries(root + "/wavpack")
+assert set(manual_view.entries("/previous")) == set(expected)
+(library / "previous").rename(library / "moved")
+assert sorted(manual_view.entries(root + "/wavpack")) == names
