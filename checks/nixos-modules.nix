@@ -145,6 +145,7 @@
     browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     guard = taiLung.systemd.services.browsec-guard;
     updaterr = taiLung.systemd.services.updaterr;
+    musicHost = taiLung.services.nginx.virtualHosts."navidrome.ssmirnovd.online";
     searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
     hasPasswordlessSudo = lib.any (rule:
       lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands)
@@ -207,6 +208,9 @@
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
     assert taiLung.services.navidrome.settings.Address == "127.0.0.1";
+    assert musicHost.forceSSL && musicHost.enableACME && musicHost.locations."/".proxyPass == "http://127.0.0.1:4533";
+    assert lib.hasInfix "if (!-f /run/navidrome-public/ready) { return 503; }" musicHost.locations."/".extraConfig;
+    assert taiLung.services.feishin.settings.SERVER_URL == "https://navidrome.ssmirnovd.online";
     assert taiLung.services.scrutiny.settings.web.listen.host == "127.0.0.1";
     assert taiLung.services.uptime-kuma.settings.HOST == "127.0.0.1";
     assert taiLung.systemd.services.jellystat.environment.JS_LISTEN_IP == "127.0.0.1";
