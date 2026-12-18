@@ -9,6 +9,7 @@
   downloads = config.nixflix.torrentClients.qbittorrent.categories.music;
   mount = "/run/trackfs/view";
   setup = "nixflix-setup-dirs.service";
+  mappedAlbums = [];
 in {
   programs.fuse = {
     enable = true;
@@ -35,7 +36,7 @@ in {
       CacheDirectory = "trackfs";
       CacheDirectoryMode = "0700";
       UMask = "0077";
-      ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other";
+      ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other --catalogs ${stateDir}/trackfs";
       Restart = "on-failure";
       RestartSec = 5;
     };
@@ -57,6 +58,12 @@ in {
     postStop = ''
       fusermount3 -uz ${mount} || true
     '';
+  };
+  systemd.services.lidarr = lib.mkIf (mappedAlbums != []) {
+    after = ["trackfs.service"];
+    bindsTo = ["trackfs.service"];
+    partOf = ["trackfs.service"];
+    serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "${mount}/${album}:${library}/${album}") mappedAlbums;
   };
   systemd.services.jellyfin = {
     after = ["trackfs.service"];

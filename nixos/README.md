@@ -166,11 +166,15 @@ Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$downloa
 
 ### FLAC albums on Tai Lung
 
-For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC and FLAC 24bit entries to the preferred end of the `Any` and `Lossless` profiles. Other profiles and cutoff IDs stay unchanged.
+For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. TrackFS can also read 16-bit and 24-bit APE and WavPack images with matching external CUE files. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC and FLAC 24bit entries to the preferred end of the `Any` and `Lossless` profiles. Other profiles and cutoff IDs stay unchanged.
 
 Jellyfin sees a read-only view at its existing music path. The virtual `CUE Albums` directory includes images from `/srv/media/downloads/torrent/music`. Keep those downloads while they are part of the library, even when Lidarr reports a failed import. Run a music library scan after adding an album or wait for the scheduled scan. Changes behind FUSE can go unnoticed by the real-time monitor.
 
 Check `systemctl status trackfs jellyfin` and `journalctl -u trackfs` if the library is unavailable. Jellyfin depends on the mount to avoid indexing an empty view. TrackFS reads the source files and temporarily encodes individual tracks under `/var/cache/trackfs`. The first scan computes exact sizes for seeking. It can take longer than subsequent scans. qBittorrent and Lidarr see the original filesystem.
+
+For a verified single-image album already split into individual FLAC files, `trackfs-catalog LIBRARY DOWNLOADS ARTIST/ALBUM RELEASE/IMAGE OUTPUT.json` compares the stream properties and PCM digests and saves the names, tags and artwork. Quote paths containing spaces. Independently compare decoded samples and check the new view before removing any originals. Keep the release and its CUE file available. Store reviewed catalogs under `/var/lib/sanctum-media/trackfs` with read access for TrackFS. The generated view keeps the existing artist and album paths. A catalog applies to the specific image and track order it verified.
+
+Add only verified relative album paths to `mappedAlbums` in [the host module](../hosts/tai-lung/_trackfs.nix). Lidarr then sees those albums through read-only bind mounts. Keep the artist root writable for ordinary imports and disable automatic retagging or upgrades for virtual albums. Rescan the artist and check the track associations before removing any files.
 
 ## Add a Sanctum service
 
