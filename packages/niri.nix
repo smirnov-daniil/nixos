@@ -10,17 +10,9 @@
     ...
   }: let
     selfpkgs = self.packages.${config.pkgs.stdenv.hostPlatform.system};
-    quickshellExe = lib.getExe config.quickshell;
-    # Media keys must not depend on session PATH — bare `wpctl` silently
-    # fails when wireplumber's bin isn't in systemPackages.
-    wpctl = "${config.pkgs.wireplumber}/bin/wpctl";
-    playerctl = lib.getExe config.pkgs.playerctl;
-    clipboardWatcher = config.pkgs.writeShellApplication {
-      name = "clipboard-watcher";
-      runtimeInputs = [config.pkgs.cliphist config.pkgs.wl-clipboard];
-      text = ''
-        exec wl-paste --watch cliphist store
-      '';
+    desktop = import ./_desktop-actions.nix {
+      inherit self pkgs;
+      inherit (config) terminal quickshell;
     };
 
     # Named workspaces w0..w9, reachable with Mod+1..Mod+0.
@@ -54,7 +46,7 @@
     };
     config = {
       # The quickshell bar/launcher/notifications are part of the desktop.
-      autostart = [config.quickshell clipboardWatcher];
+      autostart = [config.quickshell desktop.clipboardWatcher];
 
       settings = {
         prefer-no-csd = {};
@@ -95,9 +87,8 @@
 
         binds =
           workspaceBinds
+          // lib.mapAttrs (_: spawn: {inherit spawn;}) desktop.bindings
           // {
-            "Mod+Return".spawn = config.terminal;
-
             "Mod+Q".close-window = {};
             "Mod+F".maximize-column = {};
             "Mod+G".fullscreen-window = {};
@@ -121,24 +112,6 @@
             "Mod+Shift+J".move-window-down = {};
 
             "Mod+Space".switch-layout = "next";
-            "Mod+S".spawn-sh = "${quickshellExe} ipc call launcher toggle";
-            "Mod+N".spawn-sh = "${quickshellExe} ipc call history toggle";
-            "Mod+V".spawn-sh = "${quickshellExe} ipc call clipboard toggle";
-            "Mod+Tab".spawn-sh = "${quickshellExe} ipc call windows toggle";
-            "Mod+Escape".spawn-sh = "${quickshellExe} ipc call session toggle";
-            "Mod+Ctrl+V".spawn-sh = "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
-
-            "XF86AudioRaiseVolume".spawn-sh = "${wpctl} set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 5%+";
-            "XF86AudioLowerVolume".spawn-sh = "${wpctl} set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 5%-";
-            "XF86AudioMute".spawn-sh = "${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle";
-            "XF86AudioMicMute".spawn-sh = "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
-            "XF86AudioPlay".spawn-sh = "${playerctl} play-pause";
-            "XF86AudioPause".spawn-sh = "${playerctl} play-pause";
-            "XF86AudioNext".spawn-sh = "${playerctl} next";
-            "XF86AudioPrev".spawn-sh = "${playerctl} previous";
-            "XF86MonBrightnessUp".spawn-sh = "${lib.getExe config.pkgs.brightnessctl} set 5%+";
-            "XF86MonBrightnessDown".spawn-sh = "${lib.getExe config.pkgs.brightnessctl} set 5%-";
-
             "Mod+Ctrl+H".set-column-width = "-5%";
             "Mod+Ctrl+L".set-column-width = "+5%";
             "Mod+Ctrl+J".set-window-height = "-5%";
@@ -148,66 +121,6 @@
             "Mod+WheelScrollUp".focus-column-right = {};
             "Mod+Ctrl+WheelScrollDown".focus-workspace-down = {};
             "Mod+Ctrl+WheelScrollUp".focus-workspace-up = {};
-
-            "Mod+Ctrl+S".spawn-sh = "${lib.getExe config.pkgs.grim} -l 0 - | ${config.pkgs.wl-clipboard}/bin/wl-copy";
-
-            "Mod+Shift+E".spawn-sh = "${config.pkgs.wl-clipboard}/bin/wl-paste | ${lib.getExe config.pkgs.swappy} -f -";
-
-            "Mod+Shift+S".spawn-sh = lib.getExe (config.pkgs.writeShellApplication {
-              name = "screenshot";
-              text = ''
-                ${lib.getExe config.pkgs.grim} -g "$(${lib.getExe config.pkgs.slurp} -w 0)" - \
-                | ${config.pkgs.wl-clipboard}/bin/wl-copy
-              '';
-            });
-
-            "Mod+d".spawn-sh = self.mkWhichKeyExe config.pkgs [
-              {
-                key = "c";
-                desc = "Control center";
-                cmd = "${quickshellExe} ipc call controlcenter toggle";
-              }
-              {
-                key = "n";
-                desc = "Notifications";
-                cmd = "${quickshellExe} ipc call history toggle";
-              }
-              {
-                key = "v";
-                desc = "Clipboard";
-                cmd = "${quickshellExe} ipc call clipboard toggle";
-              }
-              {
-                key = "w";
-                desc = "Windows";
-                cmd = "${quickshellExe} ipc call windows toggle";
-              }
-              {
-                key = "f";
-                desc = "Firefox";
-                cmd = "firefox";
-              }
-              {
-                key = "t";
-                desc = "Telegram";
-                cmd = "Telegram";
-              }
-              {
-                key = "d";
-                desc = "Discord";
-                cmd = "vesktop";
-              }
-              {
-                key = "m";
-                desc = "Youtube Music";
-                cmd = "pear-desktop";
-              }
-              {
-                key = "s";
-                desc = "Pavucontrol";
-                cmd = lib.getExe config.pkgs.pavucontrol;
-              }
-            ];
           };
 
         layout = {
