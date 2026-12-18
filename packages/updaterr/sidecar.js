@@ -59,8 +59,9 @@ async function extract({ t, tp, donorPath, track, ref, sync, out, name, need, vi
   const shift = Math.round(sync.offsetMs);
   const filter = shift > 0 ? 'adelay=' + shift + ':all=1' : 'atrim=start=' + (-shift / 1000) + ',asetpts=PTS-STARTPTS';
   const codec = shift === 0 ? ['-c:a', 'copy'] : ['-af', filter, '-c:a', 'flac'];
+  const label = require('./policy').goblin(track.title) ? ['-metadata:s:a:0', 'title=Гоблин (Дмитрий Пучков)'] : [];
   await A.run('ffmpeg', ['-nostdin', '-v', 'error', '-n', '-i', donorPath, '-map', '0:' + track.index,
-    '-map_metadata', '-1', '-map_chapters', '-1', ...codec, '-metadata:s:a:0', 'language=rus', out], { timeoutMs: 3600000 });
+    '-map_metadata', '-1', '-map_chapters', '-1', ...codec, '-metadata:s:a:0', 'language=rus', ...label, out], { timeoutMs: 3600000 });
   const op = await A.probe(out);
   const audio = op.audio[0];
   if (op.video || op.audio.length !== 1 || audio.lang !== 'ru' || op.duration < tp.duration - 2) {

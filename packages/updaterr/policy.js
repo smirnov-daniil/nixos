@@ -25,3 +25,19 @@ function isDonor(torrent) {
 }
 
 module.exports = { configure, allowed, isDonor };
+
+function goblin(title) {
+  return /(?:^|[^\p{L}\p{N}])(?:гоблин[а]?|голбин[а]?|пучков[а]?|goblin|golbin|puchkov)(?![\p{L}\p{N}])/iu.test(title || '');
+}
+
+function voiceOrder(a, b) {
+  return Number(goblin(b.title)) - Number(goblin(a.title));
+}
+
+function voiceTrack(audio, need) {
+  const available = audio.filter(a => a.lang === need);
+  if (need === 'ru') available.sort(voiceOrder);
+  return available.find(a => a.from === 'tag') || available[0];
+}
+
+Object.assign(module.exports, { goblin, voiceOrder, voiceTrack });
