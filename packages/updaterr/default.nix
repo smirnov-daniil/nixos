@@ -45,6 +45,7 @@
         -c:v ffv1 -c:a flac -metadata:s:a:0 language=eng original.mkv
       ffmpeg -v error -i original.mkv -c copy -metadata:s:a:0 language=rus donor.mkv
       python3 ${./test.py} ${testPolicy}
+      python3 ${./test.py} ${testPolicy} second
       node ${./test-merge.js} ${updaterr}/share/updaterr/src
       touch "$out"
     '';
