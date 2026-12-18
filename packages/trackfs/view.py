@@ -1,0 +1,267 @@
+import argparse
+import errno
+import logging
+import os
+import re
+import stat
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import cuesheet
+from lark.exceptions import LarkError
+from mfusepy import FUSE, FuseOSError, Operations
+from mutagen.flac import FLAC, error as FlacError
+
+
+@dataclass(frozen=True)
+class Source:
+    path: Path
+    version: tuple
+    cue: Path | None = None
+    cue_version: tuple = ()
+
+
+def version(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def reader(path, expected):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if version(os.fstat(fd)) != expected or path.resolve() != path:
+            raise FuseOSError(errno.ESTALE)
+        return os.fdopen(os.dup(fd), "rb")
+
+
+@lru_cache(maxsize=4096)
+def tracks(source):
+    try:
+        with reader(source.path, source.version) as stream:
+            audio = FLAC(stream)
+        text = audio.get("cuesheet", [""])[0]
+        if source.cue:
+            with reader(source.cue, source.cue_version) as stream:
+                raw = stream.read(1024 * 1024 + 1)
+            if len(raw) > 1024 * 1024:
+                return []
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                text = raw.decode("cp1251")
+        if not text and audio.cuesheet:
+            rows = []
+            for track in audio.cuesheet.tracks[:-1]:
+                if track.type:
+                    return []
+                offset = dict(track.indexes).get(1, 0)
+                title = audio.get(f"cue_track{track.track_number:02}_title", [f"Track {track.track_number:02}"])[0]
+                rows.append((track.start_offset + offset, dict(title=title, tracknumber=str(track.track_number),
+                                                                tracktotal=str(len(audio.cuesheet.tracks) - 1))))
+            ends = [start for start, _ in rows[1:]] + [audio.info.total_samples]
+            if 2 <= len(rows) <= 99 and all(start < end for (start, _), end in zip(rows, ends)):
+                return [(start, end, tags) for (start, tags), end in zip(rows, ends)]
+            return []
+        if not text or len(text) > 1024 * 1024 or len(re.findall(r"^\s*FILE\s", text, re.M | re.I)) > 1:
+            return []
+        sheet = cuesheet.parse(text.strip() + "\n", audio.info.length)
+        if not 2 <= len(sheet.tracks) <= 99:
+            return []
+        starts = []
+        for track in sheet.tracks:
+            t = track.start
+            if track.type != "AUDIO" or not t or t.ss >= 60 or t.ff >= 75:
+                return []
+            starts.append(((60 * t.mm + t.ss) * 75 + t.ff) * audio.info.sample_rate // 75)
+        starts.append(audio.info.total_samples)
+        if any(a >= b for a, b in zip(starts, starts[1:])):
+            return []
+        result = []
+        for i, track in enumerate(sheet.tracks):
+            tags = dict(title=track.title or f"Track {track.num:02}", tracknumber=str(track.num),
+                        tracktotal=str(len(sheet.tracks)), album=sheet.album,
+                        albumartist=sheet.albumartists, artist=track.artists or sheet.albumartists,
+                        date=sheet.year, discnumber=sheet.discnumber)
+            result.append((starts[i], starts[i + 1], tags))
+        return result
+    except (OSError, FlacError, ValueError, AttributeError, IndexError, LarkError, TypeError):
+        logging.warning("Invalid album %s", source.path)
+        return []
+
+
+@lru_cache(maxsize=2)
+def render(source, index):
+    start, end, tags = tracks(source)[index]
+    with tempfile.TemporaryDirectory() as work, reader(source.path, source.version) as stream:
+        target = Path(work) / "track.flac"
+        fd = stream.fileno()
+        subprocess.run(["flac", "-s", "-0", f"--skip={start}", f"--until={end}",
+                        "-o", target, f"/proc/self/fd/{fd}"], pass_fds=(fd,), check=True)
+        audio = FLAC(target)
+        if audio.info.total_samples != end - start:
+            raise FuseOSError(errno.EIO)
+        audio.metadata_blocks[:] = [b for b in audio.metadata_blocks if b.code not in (3, 5)]
+        for key in list(audio.keys()):
+            if key.lower() in ("cuesheet", "musicbrainz_trackid", "musicbrainz_releasetrackid") or key.lower().startswith("cue_track"):
+                del audio[key]
+        for key, value in tags.items():
+            if value:
+                audio[key] = value
+        audio.save()
+        return target.open("rb")
+
+
+@lru_cache(maxsize=65536)
+def size(source, index):
+    return os.fstat(render(source, index).fileno()).st_size
+
+
+class Music(Operations):
+    use_ns = True
+
+    def __init__(self, library, downloads):
+        self.library = library.resolve(strict=True)
+        self.downloads = downloads.resolve(strict=True)
+        self.folder = "CUE Albums"
+        while (self.library / self.folder).exists():
+            self.folder += "+"
+
+    def directory(self, path):
+        parts = Path(path).parts[1:]
+        downloaded = parts[:1] == (self.folder,)
+        root = self.downloads if downloaded else self.library
+        folder = root.joinpath(*(parts[1:] if downloaded else parts))
+        if ".." in parts or folder.resolve() != folder:
+            raise FuseOSError(errno.ENOENT)
+        return folder, downloaded
+
+    @lru_cache(maxsize=1)
+    def linked_images(self, minute):
+        images = set()
+        for folder, dirs, names in self.downloads.walk():
+            dirs[:] = [name for name in dirs if not name.startswith(".")]
+            if any(name.lower().endswith(".flac") for name in names):
+                path = Path("/") / self.folder / folder.relative_to(self.downloads)
+                try:
+                    entries = self.entries(str(path))
+                except OSError:
+                    continue
+                for src, index in entries.values():
+                    if index == 0:
+                        images.add(src.version[:2])
+        return images
+
+    def entries(self, path):
+        folder, downloaded = self.directory(path)
+        files = {}
+        linked = set()
+        result = {}
+        if path == "/":
+            result[self.folder] = (Source(self.downloads, version(self.downloads.stat())), None)
+        with os.scandir(folder) as listing:
+            for entry in listing:
+                if entry.name.startswith("."):
+                    continue
+                try:
+                    info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                src = Source(Path(entry.path), version(info))
+                if stat.S_ISDIR(info.st_mode):
+                    result[entry.name] = (src, None)
+                elif stat.S_ISREG(info.st_mode):
+                    files[entry.name] = src
+                    if not downloaded and info.st_nlink > 1 and entry.name.lower().endswith(".flac"):
+                        linked.add(src.version[:2])
+        cues = {name.lower(): src for name, src in files.items() if name.lower().endswith(".cue")}
+        albums = {}
+        for name, src in files.items():
+            ext = src.path.suffix.lower()
+            if ext == ".flac":
+                if src.version[:2] in linked and src.version[:2] in self.linked_images(int(time.monotonic() // 60)):
+                    continue
+                cue = cues.get(name.lower() + ".cue") or cues.get(name.lower()[:-5] + ".cue")
+                if cue:
+                    src = Source(src.path, src.version, cue.path, cue.version)
+                if tracks(src):
+                    albums[name] = src
+                    continue
+            if not downloaded and ext != ".cue":
+                result[name] = (src, None)
+        if downloaded and albums:
+            for name, src in files.items():
+                if src.path.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+                    result[name] = (src, None)
+        for name, src in sorted(albums.items()):
+            for i, (_, _, tags) in enumerate(tracks(src)):
+                title = re.sub(r'[\x00-\x1f/\\]', "_", tags["title"])
+                prefix = f"{i+1:02} - "
+                label = prefix + title.encode()[:208].decode(errors="ignore")
+                candidate = label + ".flac"
+                n = 1
+                while candidate in result:
+                    n += 1
+                    candidate = f"{label} ({n}).flac"
+                result[candidate] = (src, i)
+        return result
+
+    @lru_cache(maxsize=32)
+    def listing(self, path, stamp, second):
+        return self.entries(path)
+
+    def lookup(self, path):
+        if path == "/":
+            return Source(self.library, version(self.library.stat())), None
+        try:
+            parent, name = os.path.split(path)
+            folder, _ = self.directory(parent)
+            return self.listing(parent, folder.stat().st_mtime_ns, int(time.monotonic()))[name]
+        except KeyError:
+            raise FuseOSError(errno.ENOENT)
+
+    def readdir(self, path, fh):
+        return [".", "..", *self.entries(path)]
+
+    def getattr(self, path, fh=None):
+        src, index = self.lookup(path)
+        info = src.path.lstat()
+        directory = stat.S_ISDIR(info.st_mode)
+        mtime = max(info.st_mtime_ns, src.cue_version[3]) if src.cue else info.st_mtime_ns
+        length = info.st_size if index is None else size(src, index)
+        return dict(st_mode=stat.S_IFDIR | 0o550 if directory else stat.S_IFREG | 0o440,
+                    st_size=length,
+                    st_blocks=info.st_blocks if index is None else (length + 511) // 512,
+                    st_uid=os.getuid(), st_gid=os.getgid(), st_nlink=2 if directory else 1,
+                    st_atime=mtime, st_mtime=mtime, st_ctime=mtime)
+
+    def open(self, path, flags):
+        if flags & (os.O_ACCMODE | os.O_TRUNC | os.O_CREAT):
+            raise FuseOSError(errno.EROFS)
+        src, index = self.lookup(path)
+        if index is not None:
+            return os.dup(render(src, index).fileno())
+        with reader(src.path, src.version) as stream:
+            return os.dup(stream.fileno())
+
+    def read(self, path, size, offset, fh):
+        return os.pread(fh, size, offset)
+
+    def release(self, path, fh):
+        os.close(fh)
+        return 0
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("library", type=Path)
+    parser.add_argument("downloads", type=Path)
+    parser.add_argument("mount")
+    parser.add_argument("--allow-other", action="store_true")
+    args = parser.parse_args()
+    if not os.getuid():
+        parser.error("run as an unprivileged user")
+    FUSE(Music(args.library, args.downloads), args.mount, foreground=True, ro=True,
+         default_permissions=True, allow_other=args.allow_other, nothreads=True)
