@@ -81,7 +81,9 @@ assert ET.parse(movie).findtext("EnableInternetProviders") == "true"
 assert ET.parse(music).findtext("EnableInternetProviders") == "false"
 assert ET.parse(music).findtext("PreferredMetadataLanguage") == "ru"
 assert "--nf-red" in ET.parse("jellyfin/config/branding.xml").findtext("CustomCss")
-assert len(list(Path("jellyfin/data/plugins").glob("*/*.dll"))) == 3
+plugins = list(Path("jellyfin/data/plugins").glob("*/*.dll"))
+assert len(plugins) == 5
+assert {"IntroSkipper.dll", "Jellyfin.Plugin.JellyfinEnhanced.dll"} <= {p.name for p in plugins}
 entries = ET.parse(injector).findall(".//CustomJavaScriptEntry")
 assert [x.findtext("Name") for x in entries] == ["other", "KefinTweaks-Config", "KefinTweaks"]
 scripts = json.loads(entries[1].findtext("Script").split(" = ")[1][:-1])["scripts"]
