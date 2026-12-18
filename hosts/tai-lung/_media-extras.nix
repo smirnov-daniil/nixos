@@ -1,0 +1,199 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: let
+  inherit (config.sanctum.media) stateDir mediaDir;
+  gate = "${stateDir}/.enabled";
+  local = "127.0.0.1";
+  keys = "/var/lib/tai-media-keys";
+  guarded = {unitConfig.ConditionPathExists = [gate];};
+  withKey = name: {
+    requires = ["tai-media-keys.service"];
+    after = ["tai-media-keys.service"];
+    serviceConfig.LoadCredentialEncrypted = ["${name}:${keys}/${name}"];
+  };
+  beetConfig = pkgs.writeText "beets.yaml" (builtins.toJSON {
+    directory = "${mediaDir}/music";
+    library = "/var/lib/tai-beets/library.db";
+    plugins = ["fetchart" "embedart"];
+    import = {
+      copy = true;
+      move = false;
+      write = true;
+      quiet = true;
+      quiet_fallback = "skip";
+      duplicate_action = "skip";
+      incremental = true;
+      incremental_skip_later = true;
+    };
+    paths.default = "$albumartist/$album/$track $title";
+    match.strong_rec_thresh = 0.04;
+  });
+in {
+  services.navidrome = {
+    enable = true;
+    group = "media";
+    settings = {
+      Address = local;
+      Port = 4533;
+      Scanner.Schedule = "@every 30m";
+      EnableSharing = false;
+      EnableDownloads = false;
+    };
+  };
+  services.feishin = {
+    enable = true;
+    domain = "music.localhost";
+    settings = {
+      ANALYTICS_DISABLED = "true";
+      SERVER_NAME = "Tai Lung";
+      SERVER_URL = "http://127.0.0.1:4533";
+      SERVER_TYPE = "navidrome";
+    };
+    nginx = {
+      enable = true;
+      virtualHost.listen = [
+        {
+          addr = local;
+          port = 4534;
+        }
+      ];
+    };
+  };
+  systemd.tmpfiles.rules = ["d ${mediaDir}/music-inbox 2770 lidarr media -"];
+  services.postgresql = {
+    ensureDatabases = ["jellystat"];
+    ensureUsers = [
+      {
+        name = "jellystat";
+        ensureDBOwnership = true;
+      }
+    ];
+  };
+  users.groups.jellystat = {};
+  users.users.jellystat = {
+    isSystemUser = true;
+    group = "jellystat";
+  };
+  services.uptime-kuma = {
+    enable = true;
+    settings.UPTIME_KUMA_DB_TYPE = "sqlite";
+  };
+  environment.systemPackages = [
+    (pkgs.writeShellScriptBin "tai-kuma-monitors" ''
+      exec ${pkgs.python3}/bin/python3 -I -B ${./media/kuma.py} ${lib.getExe pkgs.nodejs} ${./media/kuma.js} ${config.services.uptime-kuma.package}/lib/node_modules/uptime-kuma/node_modules/socket.io-client "$@"
+    '')
+  ];
+  services.scrutiny = {
+    enable = true;
+    settings.web.listen = {
+      host = local;
+      port = 8085;
+    };
+    collector.schedule = "*-*-* 06,18:10:00";
+  };
+  services.influxdb2.settings.http-bind-address = "127.0.0.1:8086";
+  services.btrfs.autoScrub = {
+    enable = true;
+    fileSystems = ["/srv/media"];
+    interval = "Sun *-*-01..07 04:00:00";
+  };
+  systemd.services = lib.mkMerge [
+    (lib.genAttrs ["navidrome" "uptime-kuma" "scrutiny" "scrutiny-collector" "tai-beets" "jellystat" "tai-media-keys"] (_: guarded))
+    {
+      tai-media-keys = {
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          StateDirectory = "tai-media-keys";
+          StateDirectoryMode = "0700";
+          UMask = "0077";
+        };
+        script = ''
+          set -euo pipefail
+          for name in restic jwt scrutiny; do
+            file="${keys}/$name"
+            if [[ ! -e "$file" ]]; then
+              ${pkgs.openssl}/bin/openssl rand -hex 48 | ${pkgs.systemd}/bin/systemd-creds encrypt --with-key=host --name="$name" - "$file.new"
+              mv -T "$file.new" "$file"
+            fi
+          done
+        '';
+      };
+      scrutiny = lib.mkMerge [
+        (withKey "scrutiny")
+        {
+          serviceConfig.ExecStart = lib.mkForce (pkgs.writeShellScript "scrutiny-start" ''
+            set -eu
+            SCRUTINY_WEB_INFLUXDB_TOKEN=$(<"$CREDENTIALS_DIRECTORY/scrutiny")
+            SCRUTINY_WEB_INFLUXDB_INIT_PASSWORD=$(printf '%s' "$SCRUTINY_WEB_INFLUXDB_TOKEN" | ${pkgs.coreutils}/bin/sha256sum | ${pkgs.coreutils}/bin/cut -c1-48)
+            export SCRUTINY_WEB_INFLUXDB_TOKEN SCRUTINY_WEB_INFLUXDB_INIT_PASSWORD
+            exec ${lib.getExe config.services.scrutiny.package} start --config /run/scrutiny/config.yaml
+          '');
+        }
+      ];
+      navidrome = {
+        after = ["trackfs.service"];
+        requires = ["trackfs.service"];
+        environment.ND_MUSICFOLDER = "${mediaDir}/music";
+        serviceConfig.BindReadOnlyPaths = ["/run/trackfs/view:${mediaDir}/music"];
+      };
+      tai-beets = {
+        startAt = "*-*-* *:23:00";
+        environment.HOME = "/var/lib/tai-beets";
+        unitConfig.ConditionDirectoryNotEmpty = "${mediaDir}/music-inbox";
+        serviceConfig = {
+          Type = "oneshot";
+          User = "lidarr";
+          Group = "media";
+          StateDirectory = "tai-beets";
+          ExecStart = "${pkgs.beets}/bin/beet -c ${beetConfig} import -q ${mediaDir}/music-inbox";
+          ProtectSystem = "strict";
+          ReadWritePaths = ["${mediaDir}/music"];
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+          UMask = "0007";
+          Nice = 15;
+        };
+      };
+      jellystat = lib.mkMerge [
+        (withKey "jwt")
+        {
+          wantedBy = ["multi-user.target"];
+          after = ["postgresql.service"];
+          requires = ["postgresql.service"];
+          environment = {
+            POSTGRES_USER = "jellystat";
+            POSTGRES_DB = "jellystat";
+            POSTGRES_IP = "/run/postgresql";
+            POSTGRES_PORT = toString config.services.postgresql.settings.port;
+            POSTGRES_PASSWORD = "";
+            JS_PORT = "3003";
+            JS_LISTEN_IP = local;
+            JS_BACKUP_DIR = "/var/lib/jellystat/backups";
+            JS_ENV_DIR = "/var/lib/jellystat/env";
+          };
+          script = ''
+            set -eu
+            JWT_SECRET=$(<"$CREDENTIALS_DIRECTORY/jwt")
+            export JWT_SECRET
+            exec ${lib.getExe pkgs.jellystat}
+          '';
+          serviceConfig = {
+            User = "jellystat";
+            Group = "jellystat";
+            StateDirectory = "jellystat";
+            StateDirectoryMode = "0700";
+            Restart = "on-failure";
+            RestartSec = 20;
+            PrivateTmp = true;
+            ProtectSystem = "strict";
+            NoNewPrivileges = true;
+          };
+        }
+      ];
+    }
+  ];
+}
