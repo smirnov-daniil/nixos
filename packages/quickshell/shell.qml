@@ -27,6 +27,19 @@ ShellRoot {
     Popups {}
     BatteryAlerts {}
 
+    Shortcuts {
+        id: shortcuts
+    }
+
+    IpcHandler {
+        target: "shortcuts"
+
+        function toggle(entries: string): void {
+            shortcuts.entries = JSON.parse(entries).menu;
+            shortcuts.toggle();
+        }
+    }
+
     Launcher {
         id: launcher
     }
