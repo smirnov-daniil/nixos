@@ -1,4 +1,5 @@
 //@ pragma UseQApplication
+//@ pragma IconTheme Gru-Retro
 import Quickshell
 import Quickshell.Io
 import qs.Modules.Bar

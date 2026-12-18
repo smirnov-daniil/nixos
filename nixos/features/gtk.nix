@@ -1,4 +1,4 @@
-{
+{self, ...}: {
   flake.nixosModules.gtk = {
     pkgs,
     lib,
@@ -15,7 +15,7 @@
     icon-theme-package = pkgs.gruvbox-plus-icons;
     cursor-theme-package = pkgs.vanilla-dmz;
     cursor-theme-name = "DMZ-Black";
-    icon-theme-name = "Gruvbox-Plus-Dark";
+    icon-theme-name = "Gru-Retro";
 
     gtksettings = ''
       [Settings]
@@ -61,6 +61,7 @@
     environment.systemPackages = [
       theme-package
       icon-theme-package
+      self.packages.${pkgs.stdenv.hostPlatform.system}.gru-icons
       cursor-theme-package
 
       pkgs.gtk3
