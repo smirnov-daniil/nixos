@@ -97,3 +97,40 @@ for name in names:
     decoded += subprocess.run(["flac", "-s", "-d", "-c", "--force-raw-format", "--endian=little",
                                "--sign=signed", "-"], input=data, capture_output=True, check=True).stdout
 assert decoded == pcm
+
+import catalog
+import json
+from mutagen.flac import Picture
+
+manual = library / "Artist" / "Album"
+manual.mkdir(parents=True)
+catalogs = Path("catalogs")
+catalogs.mkdir()
+expected = {}
+for i, name in enumerate(names):
+    path = root + "/wavpack/" + name
+    fd = view.open(path, os.O_RDONLY)
+    target = manual / f"{i+1:02} Original.flac"
+    target.write_bytes(view.read(path, view.getattr(path)["st_size"], 0, fd))
+    view.release(path, fd)
+    audio = FLAC(target)
+    audio["musicbrainz_trackid"] = str(i)
+    picture = Picture()
+    picture.mime = "image/png"
+    picture.data = b"cover"
+    audio.add_picture(picture)
+    audio.save()
+    expected[target.name] = catalog.snapshot(audio)
+record = catalog.prepare(library.resolve(), downloads.resolve(), Path("Artist/Album"), Path("wavpack/disc.wv"))
+assert len(record["artwork"]) == 1
+(catalogs / "album.json").write_text(json.dumps(record))
+manual.rename(library / "previous")
+manual.mkdir()
+mapped = Music(library, downloads, catalogs.resolve())
+assert not mapped.entries(root + "/wavpack")
+for name, metadata in expected.items():
+    path = "/Artist/Album/" + name
+    fd = mapped.open(path, os.O_RDONLY)
+    audio = FLAC(io.BytesIO(mapped.read(path, mapped.getattr(path)["st_size"], 0, fd)))
+    mapped.release(path, fd)
+    assert catalog.snapshot(audio) == metadata
