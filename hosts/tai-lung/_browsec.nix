@@ -19,7 +19,7 @@ in {
   services.browsec-headless = {
     enable = true;
     controlGroup = operators;
-    country = "best:nl,de";
+    country = "de";
     auth = {
       credentialsFile = config.sops.secrets."browsec/credentials".path;
       sourceCountry = "ru";
