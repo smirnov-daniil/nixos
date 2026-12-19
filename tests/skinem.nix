@@ -88,8 +88,7 @@
           nativeBuildInputs = [pkgs.python3];
         } ''
           export PYTHONDONTWRITEBYTECODE=1
-          cd ${../nixos/features/sanctum/skinem}
-          python -m unittest -v test_health
+          PYTHONPATH=${../nixos/features/sanctum/skinem} python ${./skinem/test_health.py} -v
           touch "$out"
         '';
       skinem-invariants = assert invariants; pkgs.runCommand "skinem-invariants" {} "touch $out";

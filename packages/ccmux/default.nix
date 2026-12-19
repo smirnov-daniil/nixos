@@ -38,11 +38,11 @@
       patches = [./tuicr.patch ./no-pane-flash.patch ./theme-background.patch ./agent-project-session.patch ./existing-agent-pane.patch];
       postPatch = ''
         cp ${./tuicr-review.ts} src/tui/utils/tuicr-review.ts
-        cp ${./tuicr-review.test.ts} src/tui/utils/tuicr-review.test.ts
+        cp ${../../tests/packages/ccmux/tuicr-review.test.ts} src/tui/utils/tuicr-review.test.ts
         cp ${./agent-project-session.ts} src/tui/utils/agent-project-session.ts
-        cp ${./agent-project-session.test.ts} src/tui/utils/agent-project-session.test.ts
+        cp ${../../tests/packages/ccmux/agent-project-session.test.ts} src/tui/utils/agent-project-session.test.ts
         cp ${./existing-agent-pane.ts} src/tui/utils/existing-agent-pane.ts
-        cp ${./existing-agent-pane.test.ts} src/tui/utils/existing-agent-pane.test.ts
+        cp ${../../tests/packages/ccmux/existing-agent-pane.test.ts} src/tui/utils/existing-agent-pane.test.ts
       '';
       buildPhase = ''
         runHook preBuild

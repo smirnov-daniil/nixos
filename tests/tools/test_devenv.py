@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 HELPERS = ROOT / "tools/_sources.nix"
 COMMAND = ROOT / "tools/flake-dev.sh"
 
@@ -38,8 +38,8 @@ class SourceFixture(unittest.TestCase):
         return [str(Path(path).relative_to(self.root)) for path in self.evaluate(operation)]
 
     def test_only_module_roots_are_discovered(self):
-        modules = ["checks/test.nix", "hosts/new/default.nix", "nixos/features/new.nix", "packages/new.nix"]
-        others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "docs/examples/example.nix",
+        modules = ["tests/test.nix", "hosts/new/default.nix", "nixos/features/new.nix", "packages/new.nix"]
+        others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "checks/old.nix", "docs/examples/example.nix",
                   "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix"]
         for name in modules + others:
             self.create(name)
@@ -52,7 +52,7 @@ class SourceFixture(unittest.TestCase):
             self.create(name, "not valid Nix")
         (self.root / "hosts/cycle").symlink_to(self.root, target_is_directory=True)
         (self.root / "packages/linked.nix").symlink_to(self.root / "hosts/devenv.local.nix")
-        (self.root / "checks").symlink_to(self.create("docs/example.nix").parent, target_is_directory=True)
+        (self.root / "tests").symlink_to(self.create("docs/example.nix").parent, target_is_directory=True)
         self.assertEqual(self.relative_files("moduleFiles"), [])
         self.assertEqual(self.relative_files("nixFiles"), ["docs/example.nix"])
 

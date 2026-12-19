@@ -3,11 +3,7 @@
   self,
   ...
 }: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: let
+  perSystem = {pkgs, ...}: let
     theme = pkgs.writeText "flake.tmTheme" (import ./_theme.nix {
       inherit (pkgs) lib;
       inherit (self) theme;
@@ -27,16 +23,5 @@
         BAT_THEME = "flake";
       };
     };
-    checks.bat-theme =
-      pkgs.runCommand "bat-theme-tests" {
-        nativeBuildInputs = [pkgs.python3];
-        BAT_TEST_WRAPPER = pkgs.lib.getExe self'.packages.bat;
-        BAT_TEST_UPSTREAM = pkgs.lib.getExe pkgs.bat;
-        BAT_TEST_PALETTE = pkgs.writeText "bat-palette.json" (builtins.toJSON self.theme);
-        BAT_TEST_THEME = theme;
-      } ''
-        python3 ${./test_theme.py}
-        touch "$out"
-      '';
   };
 }

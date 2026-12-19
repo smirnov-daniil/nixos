@@ -35,7 +35,7 @@
         text = replace_once(text, 'include = ["skillopt", "skillopt.*", "skillopt_sleep", "skillopt_sleep.*", "skillopt_webui", "skillopt_webui.*", "scripts*"]', 'include = ["skillopt_sleep", "skillopt_sleep.*"]')
         path.write_text(text)
         PY
-        cp ${./test-pi-safety.py} tests/test_pi_package_safety.py
+        cp ${../../../tests/packages/pi/skillopt-sleep/test-pi-safety.py} tests/test_pi_package_safety.py
       '';
       nativeCheckInputs = [pkgs.python3Packages.pytestCheckHook];
       enabledTestPaths = [

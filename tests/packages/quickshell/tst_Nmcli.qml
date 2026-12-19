@@ -1,5 +1,5 @@
 import QtTest
-import "../Services/Nmcli.js" as Nmcli
+import "../../../packages/quickshell/Services/Nmcli.js" as Nmcli
 
 TestCase {
     name: "Nmcli"

@@ -5,6 +5,7 @@
       pname = "luna-decisions-mcp";
       version = "1";
       src = ./.;
+      passthru = {inherit python;};
       nativeBuildInputs = [pkgs.makeWrapper];
       installPhase = ''
         mkdir -p "$out/lib/luna-decisions"
@@ -18,15 +19,5 @@
     };
   in {
     packages.luna-decisions-mcp = package;
-    checks.luna-decisions-mcp =
-      pkgs.runCommand "luna-decisions-mcp-tests" {
-        nativeBuildInputs = [python];
-      } ''
-        cp -r ${./.} source
-        chmod -R u+w source
-        cd source
-        python3 -B -m unittest discover -v
-        touch "$out"
-      '';
   };
 }

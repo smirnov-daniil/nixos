@@ -12,6 +12,7 @@
         hash = "sha256-UzH7Ewt1CN45ohXQfiajS2h1EHpiegqsxN7ysSwKN+c=";
       };
       nativeBuildInputs = [pkgs.makeWrapper];
+      passthru = {inherit python;};
       installPhase = ''
         mkdir -p "$out/share/trackfs"
         cp LICENSE.md trackfs/cuesheet.py "$out/share/trackfs/"
@@ -33,9 +34,5 @@
     };
   in {
     packages.trackfs = trackfs;
-    checks.trackfs = pkgs.runCommand "trackfs-test" {nativeBuildInputs = [python pkgs.flac pkgs.ffmpeg-headless];} ''
-      PYTHONPATH=${trackfs}/share/trackfs python3 ${./test.py}
-      touch "$out"
-    '';
   };
 }

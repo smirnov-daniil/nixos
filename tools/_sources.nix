@@ -29,7 +29,7 @@ in {
 
   moduleFiles = root: let
     entries = builtins.readDir root;
-    roots = ["checks" "hosts" "nixos" "packages"];
+    roots = ["tests" "hosts" "nixos" "packages"];
     files = builtins.concatMap (name:
       if entries.${name} or null == "directory"
       then nixFiles (root + "/${name}")

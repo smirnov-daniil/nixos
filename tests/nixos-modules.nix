@@ -70,7 +70,7 @@
     exportedModules = builtins.attrNames self.nixosModules;
     untested = lib.subtractLists coveredModules exportedModules;
     missing = lib.subtractLists exportedModules coveredModules;
-    inventory = assert lib.assertMsg (untested == []) "Register untested nixosModules in checks/nixos-modules.nix or Sanctum's serviceNames in nixos/features/sanctum/default.nix: ${lib.concatStringsSep ", " untested}";
+    inventory = assert lib.assertMsg (untested == []) "Register untested nixosModules in tests/nixos-modules.nix or Sanctum's serviceNames in nixos/features/sanctum/default.nix: ${lib.concatStringsSep ", " untested}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
       pkgs.runCommand "nixos-inventory" {} "touch $out";
     secretFixture.sops = {

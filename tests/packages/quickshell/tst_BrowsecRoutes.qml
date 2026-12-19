@@ -1,5 +1,5 @@
 import QtTest
-import "../Services/BrowsecRoutes.js" as Routes
+import "../../../packages/quickshell/Services/BrowsecRoutes.js" as Routes
 
 TestCase {
     name: "BrowsecRoutes"

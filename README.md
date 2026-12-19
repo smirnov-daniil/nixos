@@ -456,7 +456,7 @@ for setup, tests and independent updates.
 
 The `check` workflow uses the same pinned devenv environment, with read-only GitHub permissions and no deployment or full NixOS/package-bundle builds:
 
-- Every push, pull request, and manual run executes `devenv --profile ci test`: Alejandra, workflow/profile regression tests, [Sanctum registry fixtures](checks/_sanctum-registry.nix) with the pinned nixpkgs library, ShellCheck, and actionlint. This profile does not need private inputs or Claude authentication.
+- Every push, pull request, and manual run executes `devenv --profile ci test`: Alejandra, workflow/profile regression tests, [Sanctum registry fixtures](tests/_sanctum-registry.nix) with the pinned nixpkgs library, ShellCheck, and actionlint. This profile does not need private inputs or Claude authentication.
 - Pushes and manual runs additionally evaluate the entire flake using `devenv --profile ci tasks run flake:eval`. Pull request events do not receive either private source or token; their coverage is intentionally narrower.
 - `flake-eval` disables import-from-derivation (IFD) as well as check builds. Package expressions fetched from upstream must come from locked source inputs (as with `herdr`), not a derivation that needs building during evaluation. This keeps evaluation independent of a warm local build cache.
 - Devenv is bootstrapped directly from the public nixpkgs revision in `devenv.lock`. CI checks out both private repositories over HTTPS at the revisions in `flake.lock`, with credential persistence disabled. `FLAKE_SKINEM_SOURCE` supplies the `tributum` checkout as a temporary override. For `browsec-headless`, `nix flake prefetch` puts just the Git tree in the Nix store and CI verifies its NAR hash against the locked SSH input. Neither lock file is rewritten.
@@ -476,7 +476,7 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 
 ## Architecture
 
-`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively only under `checks/`, `hosts/`, `nixos/` and `packages/`. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
+`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively only under `tests/`, `hosts/`, `nixos/` and `packages/`. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
 
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and must be imported explicitly.
@@ -491,7 +491,7 @@ Repository layout:
 - `nixos/base/`: shared options and minimal foundations.
 - `nixos/features/`: independently reusable NixOS features and compatibility aggregates.
 - `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime and SkillOpt CLI; personal Pi resources live in a separate local package.
-- `checks/`: evaluation checks and host-specific invariants.
+- `tests/`: flake checks, package tests, workflow tests, fixtures and host invariants. The public output remains `checks.<system>`.
 
 See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lung deployment instructions.
 
@@ -532,7 +532,7 @@ Then:
 
 1. Import only the feature's actual prerequisites. Do not import a large aggregate merely to obtain one option.
 2. Use an `enable` option when importing the module would otherwise change the system.
-3. Add the module to `leaves` in `checks/nixos-modules.nix`.
+3. Add the module to `leaves` in `tests/nixos-modules.nix`.
 4. Add an `enabledLeaves` fixture when its enabled configuration should be evaluated too.
 5. Add it to an aggregate only when every consumer of that aggregate should receive it.
 6. Import it from the selected host's `<host>-configuration` module and enable its options there.

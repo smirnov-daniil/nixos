@@ -31,6 +31,7 @@
     packages.sysq = pkgs.symlinkJoin {
       name = "sysq";
       paths = [sysq];
+      passthru = {inherit python;};
       postBuild = ''
         mkdir -p "$out/share/zsh/site-functions"
         cp ${./sysq.zsh} "$out/share/zsh/site-functions/sysq.zsh"
@@ -41,18 +42,5 @@
       type = "app";
       program = "${sysq}/bin/sysq";
     };
-
-    checks.sysq =
-      pkgs.runCommand "sysq-tests" {
-        nativeBuildInputs = with pkgs; [python bash coreutils findutils gawk gnugrep gnused gum jq shellcheck sqlite zsh];
-        SYSQ_TEST_EXECUTABLE = "${sysq}/bin/sysq";
-      } ''
-        cp -r ${./.} sysq
-        cd sysq
-        python3 -B -m unittest discover -v
-        shellcheck -s bash sysq.sh
-        zsh -n sysq.zsh
-        touch "$out"
-      '';
   };
 }

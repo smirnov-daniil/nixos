@@ -48,29 +48,5 @@
         '';
       };
     };
-
-    checks.bat-integrations =
-      pkgs.runCommand "bat-integration-tests" {
-        nativeBuildInputs = [
-          pkgs.python3
-          pkgs.man-db
-          pkgs.groff
-          self'.packages.batfd
-          self'.packages.batgrep
-          self'.packages.batman
-          self'.packages.battail
-          self'.packages.batwatch
-        ];
-        MANPAGER = lib.getExe self'.packages.bat-man-pager;
-        MANROFFOPT = "-c";
-        BAT_TEST_FZF_FILES = lib.getExe self'.packages.fzf-files;
-        BAT_TEST_FZF = lib.getExe self'.packages.fzf;
-        BAT_TEST_BAT = lib.getExe self'.packages.bat;
-      } ''
-        export HOME="$TMPDIR/home"
-        mkdir -p "$HOME"
-        python3 -B ${./test_integrations.py} -v
-        touch "$out"
-      '';
   };
 }

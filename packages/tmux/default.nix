@@ -10,7 +10,6 @@
     ...
   }: let
     python = pkgs.python3.withPackages (p: [p.pyyaml]);
-    testPython = pkgs.python3.withPackages (p: [p.pyyaml p.pyte]);
     tmuxCore = pkgs.tmux;
     projectExec = pkgs.writeShellApplication {
       name = "mux-exec";
@@ -143,20 +142,5 @@
       tmux-popup = popup;
       tmux-exec = projectExec;
     };
-    checks.tmux-workflow =
-      pkgs.runCommand "tmux-workflow-tests" {
-        nativeBuildInputs = [testPython pkgs.devenv pkgs.zsh];
-        TMUX_TEST_EXEC = lib.getExe projectExec;
-        TMUX_TEST_PROJECT = lib.getExe project;
-        ZSH_COMPLETION_HOOK = ../zsh/project-environment.zsh;
-        TMUX_TEST_WRAPPER = lib.getExe tmux;
-        TMUX_TEST_POPUP = lib.getExe popup;
-        TMUX_TEST_SHELL = lib.getExe pkgs.bash;
-      } ''
-        cp -r ${./.} source
-        cd source
-        python3 -B -m unittest discover -v
-        touch "$out"
-      '';
   };
 }

@@ -35,7 +35,6 @@
           install -Dt "$out/share/zsh-histdb" histdb-fzf.zsh
         '';
     });
-    testPython = pkgs.python3.withPackages (p: [p.pyte]);
   in {
     packages.zsh-histdb = histdb;
     packages.zsh =
@@ -112,18 +111,5 @@
           add-zsh-hook precmd _flake_project_completions
         '';
       }).wrapper;
-
-    checks.zsh-history =
-      pkgs.runCommand "zsh-history-tests" {
-        nativeBuildInputs = [testPython pkgs.zsh pkgs.sqlite pkgs.coreutils];
-        HISTDB_TEST_SCRIPT = "${histdb}/share/zsh-histdb/histdb-fzf.zsh";
-        HISTDB_TEST_BACKEND = "${histdb}/share/zsh-histdb/sqlite-history.zsh";
-        ZSH_TEST_WRAPPER = lib.getExe self'.packages.zsh;
-      } ''
-        cp -r ${./zsh} source
-        cd source
-        python3 -B -m unittest test_history -v
-        touch "$out"
-      '';
   };
 }

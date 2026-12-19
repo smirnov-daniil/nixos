@@ -133,7 +133,7 @@ Import [sanctum-media](features/sanctum/media/default.nix) and enable it on a ne
 
 Mount the Btrfs subvolume `/media` at `mediaDir` (default `/srv/media`). The module creates `music`, `movies`, `tv` and `downloads/torrent/{music,movies,tv,prowlarr,default,temp}` on the same subvolume for hardlinks. Private state goes into `stateDir` (default `/var/lib/sanctum-media`). Check `uids` and `gids` for conflicts. The qBittorrent resume format defaults to `Legacy`. Match `resumeStorage` to an existing profile.
 
-With the default `configureApplications = true`, Nixflix configures accounts, libraries and download clients from the first boot. Configure SOPS entries for `media/{sonarr,radarr,lidarr,prowlarr}/{api,username,password}`, `media/qbittorrent/{username,password,pbkdf2}`, `media/jellyfin/{api,password}` and `media/seerr/api`. The WebUI needs the serialized `@ByteArray(...)` hash for the same password used by API clients. Indexer accounts are separate. Repeated configuration can remove undeclared clients and roots. Use a new state directory for a new installation. No approval files or legacy mounts are needed. The [fixture](../checks/_media-fixture.nix) is for isolated tests only.
+With the default `configureApplications = true`, Nixflix configures accounts, libraries and download clients from the first boot. Configure SOPS entries for `media/{sonarr,radarr,lidarr,prowlarr}/{api,username,password}`, `media/qbittorrent/{username,password,pbkdf2}`, `media/jellyfin/{api,password}` and `media/seerr/api`. The WebUI needs the serialized `@ByteArray(...)` hash for the same password used by API clients. Indexer accounts are separate. Repeated configuration can remove undeclared clients and roots. Use a new state directory for a new installation. No approval files or legacy mounts are needed. The [fixture](../tests/_media-fixture.nix) is for isolated tests only.
 
 `devenv shell flake-test sanctum-media-invariants` checks the registry, settings and startup guards. `devenv shell flake-test sanctum-media-vm` runs a Linux VM with synthetic accounts, a separate Btrfs disk and only loopback networking. The VM requires KVM: software emulation can exceed application startup deadlines. If only the local user has KVM access, build and run the same test driver from a devenv shell without changing device permissions or disabling the Nix sandbox:
 
@@ -204,7 +204,7 @@ import ../_service.nix "prometheus" ({
 })
 ```
 
-Add `"prometheus"` to `serviceNames` in [default.nix](features/sanctum/default.nix). This imports `sanctum-prometheus` into the `sanctum` aggregate and generates standalone and enabled checks. An unlisted export fails `nixos-inventory`. Only add an entry to `sanctumFixtures` in [checks/nixos-modules.nix](../checks/nixos-modules.nix) if the enabled check needs extra setup, such as a user or an encrypted SOPS file.
+Add `"prometheus"` to `serviceNames` in [default.nix](features/sanctum/default.nix). This imports `sanctum-prometheus` into the `sanctum` aggregate and generates standalone and enabled checks. An unlisted export fails `nixos-inventory`. Only add an entry to `sanctumFixtures` in [tests/nixos-modules.nix](../tests/nixos-modules.nix) if the enabled check needs extra setup, such as a user or an encrypted SOPS file.
 
 ```sh
 devenv shell flake-test nixos-inventory

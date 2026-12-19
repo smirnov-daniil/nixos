@@ -3,11 +3,7 @@
   self,
   ...
 }: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: let
+  perSystem = {pkgs, ...}: let
     configDir = "${./.}";
     wrapped = inputs.wrappers.lib.wrapPackage {
       inherit pkgs;
@@ -33,27 +29,6 @@
       flags."-p" = configDir;
     };
   in {
-    checks.quickshell-config = let
-      shell = self'.packages.quickshellWrapped;
-      closure = pkgs.closureInfo {rootPaths = [shell];};
-    in
-      pkgs.runCommand "quickshell-config" {} ''
-        grep -Fxq '${configDir}' ${closure}/store-paths || {
-          echo 'Quickshell configuration missing from the wrapper closure' >&2
-          exit 1
-        }
-        test -f ${configDir}/shell.qml
-        test ${shell}/bin/qs -ef ${shell}/bin/quickshell
-        touch "$out"
-      '';
-
-    checks.quickshell-network = pkgs.runCommand "quickshell-network" {} ''
-      export HOME="$TMPDIR" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-      export QML_IMPORT_PATH=${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}
-      ${pkgs.qt6.qtdeclarative}/bin/qmltestrunner -input ${./.}/tests
-      touch "$out"
-    '';
-
     # Repoint bin/qs at the wrapped entrypoint — wrapPackage only wraps the
     # main binary, and an unwrapped `qs` (no -p, no env) is a footgun.
     packages.quickshellWrapped = pkgs.symlinkJoin {
