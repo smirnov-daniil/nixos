@@ -11,11 +11,6 @@ import ../_service.nix "microbin" ({
   service = sanctum.services.microbin;
 in {
   imports = [inputs.sops-nix.nixosModules.default];
-  options.port = lib.mkOption {
-    type = lib.types.port;
-    default = 8069;
-    description = "microbin port";
-  };
 
   options.maxUploadMiB = lib.mkOption {
     type = lib.types.ints.positive;
@@ -25,7 +20,7 @@ in {
 
   registry = {
     domain = lib.mkDefault "bin.${sanctum.domain}";
-    inherit (cfg) port;
+    port = lib.mkDefault 8069;
     description = "Minimal paste bin service.";
     homepage = {
       enable = true;

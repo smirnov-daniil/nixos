@@ -110,10 +110,6 @@ in {
   ];
   description = "skinem with nginx, systemd and optional SOPS credentials";
   options = {
-    domain = lib.mkOption {
-      type = lib.types.str;
-      default = "split.${sanctum.domain}";
-    };
     grpcPort = lib.mkOption {
       type = lib.types.port;
       default = 50051;
@@ -153,7 +149,7 @@ in {
   };
 
   registry = {
-    inherit (cfg) domain;
+    domain = lib.mkDefault "split.${sanctum.domain}";
     reverseProxy = false;
     description = "Shared bills and balances";
     homepage = {

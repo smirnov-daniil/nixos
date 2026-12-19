@@ -11,6 +11,15 @@ name: define: {
   }: let
     inherit (config) sanctum;
     cfg = sanctum.${name};
+    registryAlias = field:
+      lib.doRename {
+        from = ["sanctum" name field];
+        to = ["sanctum" "services" name field];
+        condition = cfg.enable;
+        visible = true;
+        warn = false;
+        use = lib.id;
+      };
     mkModule = {
       imports ? [],
       description ? name,
@@ -18,7 +27,10 @@ name: define: {
       registry ? null,
       config,
     }: {
-      imports = [self.nixosModules.sanctum-core] ++ imports;
+      imports =
+        [self.nixosModules.sanctum-core]
+        ++ imports
+        ++ lib.optionals (registry != null) (map registryAlias (["domain" "allowedNetworks"] ++ lib.optional (registry ? port) "port"));
       options.sanctum.${name} = options // {enable = lib.mkEnableOption description;};
       config = lib.mkIf cfg.enable (lib.mkMerge (
         [config]

@@ -8,17 +8,10 @@ import ../_service.nix "vaultwarden" ({
 }: {
   imports = [inputs.sops-nix.nixosModules.default];
   description = "Vaultwarden password manager";
-  options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 8222;
-      description = "Порт Vaultwarden";
-    };
-  };
 
   registry = {
     domain = lib.mkDefault "vault.${sanctum.domain}";
-    inherit (cfg) port;
+    port = lib.mkDefault 8222;
     description = "Password Manager";
     homepage = {
       enable = true;

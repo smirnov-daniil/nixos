@@ -29,10 +29,6 @@ import ../_service.nix "updaterr" ({
   };
 in {
   options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 5290;
-    };
     mediaDir = lib.mkOption {
       type = lib.types.str;
       default =
@@ -70,7 +66,7 @@ in {
   };
 
   registry = {
-    inherit (cfg) port;
+    port = lib.mkDefault 5290;
     description = "Updaterr";
     allowedNetworks = lib.mkDefault ["100.64.0.0/10"];
     homepage = {

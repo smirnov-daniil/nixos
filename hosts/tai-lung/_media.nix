@@ -5,6 +5,17 @@
 }: let
   volumes = import ./_volumes.nix {inherit lib;};
 in {
+  sanctum.services = lib.mkIf config.sanctum.media.enable (lib.genAttrs [
+    "bazarr"
+    "jellyfin"
+    "jellyseerr"
+    "lidarr"
+    "prowlarr"
+    "qbittorrent"
+    "radarr"
+    "sonarr"
+  ] (_: {allowedNetworks = lib.mkDefault [];}));
+
   sanctum.media = {
     enable = true;
     configureApplications = false;

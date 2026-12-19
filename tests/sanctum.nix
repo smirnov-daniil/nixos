@@ -75,6 +75,16 @@
     nginxConfig = host: host.environment.etc."nginx/nginx.conf".source;
     noMusic = variant {sanctum.navidrome.enable = lib.mkForce false;};
     noProxy = variant {sanctum.services.navidrome.reverseProxy = false;};
+    aliases = variant {
+      sanctum = {
+        ttyd.domain = "shell.example.org";
+        services.ttyd.port = 17681;
+        services.cockpit.domain = "admin.example.org";
+        cockpit.port = 19090;
+        cockpit.allowedNetworks = ["192.0.2.0/24"];
+        feishin.port = lib.mkForce 14535;
+      };
+    };
     wrongSsh = variant {
       services.openssh.listenAddresses = [
         {
@@ -132,6 +142,15 @@
     media = dashboard "Media";
     invariants = assert import ./_sanctum-registry.nix lib;
     assert valid config && checkAlternate direct && checkAlternate shared;
+    assert valid aliases;
+    assert aliases.sanctum.ttyd.port == aliases.services.ttyd.port && aliases.services.ttyd.port == 17681;
+    assert aliases.services.nginx.virtualHosts."shell.example.org".locations."/".proxyPass == "http://127.0.0.1:17681";
+    assert aliases.sanctum.cockpit.domain == "admin.example.org";
+    assert aliases.sanctum.services.cockpit.allowedNetworks == ["192.0.2.0/24"];
+    assert lib.elem "https://admin.example.org" aliases.services.cockpit.allowed-origins;
+    assert !lib.elem "https://cockpit.example.org" aliases.services.cockpit.allowed-origins;
+    assert aliases.services.nginx.virtualHosts."admin.example.org".locations."/".proxyPass == "http://127.0.0.1:19090";
+    assert (lib.head aliases.services.nginx.virtualHosts."feishin.localhost".listen).port == 14535;
     assert !valid wrongSsh;
     assert !valid (variant {sanctum.ttyd.port = 14534;});
     assert !valid (variant {sanctum.nginx.sshOverTls.internalPorts.https = 14534;});

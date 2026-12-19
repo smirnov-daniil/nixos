@@ -16,16 +16,6 @@ in {
   imports = [inputs.sops-nix.nixosModules.default];
   description = "browser terminal (ttyd) behind nginx with mandatory HTTP basic auth";
   options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 7681;
-      description = "ttyd loopback port";
-    };
-    domain = lib.mkOption {
-      type = lib.types.str;
-      default = "terminal.${sanctum.domain}";
-      description = "Public name of the terminal";
-    };
     user = lib.mkOption {
       type = lib.types.str;
       default = sanctum.terminalUser;
@@ -39,7 +29,8 @@ in {
   };
 
   registry = {
-    inherit (cfg) domain port;
+    domain = lib.mkDefault "terminal.${sanctum.domain}";
+    port = lib.mkDefault 7681;
     description = "Terminal in the browser";
     homepage = {
       enable = true;

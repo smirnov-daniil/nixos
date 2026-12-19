@@ -14,6 +14,10 @@
     inherit (config.sanctum) media;
     operator = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
+    public = {
+      enable = true;
+      allowedNetworks = lib.mkDefault [];
+    };
     minecraft = config.services.minecraft-servers;
     musicIndexers = {
       noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
@@ -210,24 +214,6 @@
     sanctum = {
       displayName = "Tai Lung";
       terminalUser = operator;
-      services = lib.genAttrs [
-        "bazarr"
-        "cockpit"
-        "feishin"
-        "homepage"
-        "jellyfin"
-        "jellyseerr"
-        "lidarr"
-        "microbin"
-        "navidrome"
-        "prowlarr"
-        "qbittorrent"
-        "radarr"
-        "skinem"
-        "sonarr"
-        "ttyd"
-        "vaultwarden"
-      ] (_: {allowedNetworks = lib.mkDefault [];});
       media.mediaDir = volumes.media;
       media.jellyfinAdmin = operator;
       tcpPorts.minecraft =
@@ -271,8 +257,8 @@
         extraVideoLibraries = ["Сериалы" "Series"];
         flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable (builtins.attrNames musicIndexers);
       };
-      navidrome.enable = mediaEnabled;
-      feishin.enable = lib.mkDefault config.sanctum.navidrome.enable;
+      navidrome = public // {enable = mediaEnabled;};
+      feishin = public // {enable = lib.mkDefault config.sanctum.navidrome.enable;};
       media.browsec = {
         enable = mediaEnabled;
         operators = [operator];
@@ -307,38 +293,40 @@
       };
       # Browser admin access; public for now, later restrict with
       # sanctum.services.{ttyd,cockpit}.allowedNetworks = ["100.64.0.0/10"].
-      ttyd.enable = true;
-      cockpit.enable = true;
+      ttyd = public;
+      cockpit = public;
       croc.enable = true;
-      vaultwarden.enable = true;
-      homepage = {
-        enable = true;
-        title = "My Sanctum Dashboard";
-        networkInterface = lan;
-        temperatureSensor = "Package id 0";
-      };
-      microbin.enable = true;
-      skinem = {
-        enable = true;
-        secrets = {
-          TELEGRAM_BOT_TOKEN = "skinem/bot-token";
-          WEBHOOK_SECRET = "skinem/webhook-secret";
-          TELEGRAM_GROUPS_SECRET = "skinem/groups-secret";
-          TELEGRAM_LOGIN_CLIENT_SECRET = "skinem/login-client-secret";
-          TELEGRAM_LOGIN_SUBJECT_SECRET = "skinem/login-subject-secret";
-          PROVERKACHEKA_TOKEN = "skinem/proverkacheka-token";
+      vaultwarden = public;
+      homepage =
+        public
+        // {
+          title = "My Sanctum Dashboard";
+          networkInterface = lan;
+          temperatureSensor = "Package id 0";
         };
-        environment = let
-          relay = "https://skinem-telegram-relay.danogun.workers.dev";
-        in {
-          SKINEM_TELEGRAM_GROUPS = "1";
-          TELEGRAM_API_BASE = relay;
-          WEBHOOK_URL = "${relay}/tg/webhook";
-          TELEGRAM_LOGIN_API_BASE = relay;
-          TELEGRAM_LOGIN_CLIENT_ID = "7528531098";
-          TELEGRAM_LOGIN_REDIRECT_URI = "${config.sanctum.services.skinem.url}/";
+      microbin = public;
+      skinem =
+        public
+        // {
+          secrets = {
+            TELEGRAM_BOT_TOKEN = "skinem/bot-token";
+            WEBHOOK_SECRET = "skinem/webhook-secret";
+            TELEGRAM_GROUPS_SECRET = "skinem/groups-secret";
+            TELEGRAM_LOGIN_CLIENT_SECRET = "skinem/login-client-secret";
+            TELEGRAM_LOGIN_SUBJECT_SECRET = "skinem/login-subject-secret";
+            PROVERKACHEKA_TOKEN = "skinem/proverkacheka-token";
+          };
+          environment = let
+            relay = "https://skinem-telegram-relay.danogun.workers.dev";
+          in {
+            SKINEM_TELEGRAM_GROUPS = "1";
+            TELEGRAM_API_BASE = relay;
+            WEBHOOK_URL = "${relay}/tg/webhook";
+            TELEGRAM_LOGIN_API_BASE = relay;
+            TELEGRAM_LOGIN_CLIENT_ID = "7528531098";
+            TELEGRAM_LOGIN_REDIRECT_URI = "${config.sanctum.services.skinem.url}/";
+          };
         };
-      };
     };
 
     # The apex certificate expired in April 2026. ARI makes lego send its serial

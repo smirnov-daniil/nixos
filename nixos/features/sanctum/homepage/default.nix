@@ -41,12 +41,6 @@ import ../_service.nix "homepage" ({
 in {
   description = "Homepage dashboard";
   options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 8080;
-      description = "Port for homepage";
-    };
-
     title = lib.mkOption {
       type = lib.types.str;
       default = "Sanctum Dashboard";
@@ -89,7 +83,7 @@ in {
 
   registry = {
     domain = lib.mkDefault "home.${sanctum.domain}";
-    inherit (cfg) port;
+    port = lib.mkDefault 8080;
     description = "Dashboard";
   };
 

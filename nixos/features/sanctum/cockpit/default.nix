@@ -1,26 +1,13 @@
 import ../_service.nix "cockpit" ({
   cfg,
   lib,
-  name,
   sanctum,
   ...
 }: {
   description = "Cockpit web console behind nginx (system login through PAM)";
-  options = {
-    port = lib.mkOption {
-      type = lib.types.port;
-      default = 9090;
-      description = "Cockpit socket port; the module does not open it in the firewall.";
-    };
-    domain = lib.mkOption {
-      type = lib.types.str;
-      default = "${name}.${sanctum.domain}";
-      description = "Public name of the console";
-    };
-  };
 
   registry = {
-    inherit (cfg) domain port;
+    port = lib.mkDefault 9090;
     description = "System console: services, logs, reboot";
     homepage = {
       enable = true;
