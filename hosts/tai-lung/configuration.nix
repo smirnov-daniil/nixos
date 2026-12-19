@@ -32,7 +32,6 @@
     persistentServicePaths;
   in {
     imports = [
-      inputs.browsec-headless.nixosModules.tun
       inputs.nix-minecraft.nixosModules.minecraft-servers
       inputs.sops-nix.nixosModules.default
       self.nixosModules.base
@@ -42,9 +41,7 @@
       self.nixosModules.net
       self.nixosModules.nix
       self.nixosModules.sanctum
-      self.nixosModules.sanctum-media
-      ./_browsec.nix
-      ./_updaterr.nix
+      self.nixosModules.sanctum-media-browsec
       ./_media-extras.nix
       ./_yandex-music.nix
       ./_music-fetch.nix
@@ -52,7 +49,6 @@
       ./_media-arr.nix
       ./_media-backup.nix
       ./_preferences.nix
-      (import ./_trackfs.nix {inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;})
       ./_media.nix
       self.nixosModules.rex-session
     ];
@@ -188,6 +184,10 @@
           KbdInteractiveAuthentication = false;
         };
       };
+      browsec-headless = {
+        country = "de";
+        auth.sourceCountry = "ru";
+      };
       flaresolverr.enable = true;
       skinem.package = inputs.skinem.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server.overrideAttrs (old: {
         postPatch =
@@ -256,6 +256,30 @@
     };
 
     sanctum = {
+      media.browsec = {
+        enable = true;
+        operators = [config.preferences.user.name];
+        noProxy = ["192.168.31.70"];
+      };
+      media.trackfs = {
+        enable = true;
+        mappedAlbums = [
+          "Metallica/72 Seasons"
+          "Metallica/Death Magnetic"
+          "Metallica/Reload"
+          "Сектор Газа/Гуляй, мужик!"
+          "Сектор Газа/Зловещие мертвецы"
+          "Сектор Газа/Ядрена вошь"
+        ];
+      };
+      updaterr = {
+        enable = true;
+        autoDownload = true;
+        minSeeders = 3;
+        maxMovieGiB = 20;
+        maxEpisodeGiB = 5;
+        encryptedLogin = "${config.sanctum.media.stateDir}/.updaterr-qbit.cred";
+      };
       domain = "ssmirnovd.online";
       ip = "178.66.51.192";
       nginx = {

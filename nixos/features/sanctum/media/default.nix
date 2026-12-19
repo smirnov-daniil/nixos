@@ -69,6 +69,7 @@
       ./_registry.nix
       ./_storage.nix
       ./_configure.nix
+      (import ./_trackfs.nix {inherit self;})
     ];
     options.sanctum.media = {
       enable = lib.mkEnableOption "Nixflix with the Sanctum media registry";
@@ -79,6 +80,21 @@
       };
       mediaDir = directory "/srv/media";
       stateDir = directory "/var/lib/sanctum-media";
+      requiredPaths = mkOption {
+        type = types.listOf types.path;
+        default = [];
+        description = "Files that must exist for the media services to start.";
+      };
+      inaccessiblePaths = mkOption {
+        type = types.listOf types.path;
+        default = [];
+        description = "Additional directories hidden from the media daemons.";
+      };
+      jellyfinAlias = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        description = "Additional mount point for Jellyfin state referenced by stored metadata.";
+      };
       uids = identities;
       gids = identities;
       jellyfinAdmin = mkOption {type = types.nonEmptyStr;};

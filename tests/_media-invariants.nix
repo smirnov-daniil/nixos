@@ -29,6 +29,7 @@
       mediaDir = "/mnt/media";
       stateDir = "/var/lib/test-media";
     };
+    sanctum.updaterr.enable = true;
     nixflix = {
       jellyfin.network.internalHttpPort = 18096;
       seerr.port = 15055;
@@ -76,7 +77,12 @@ in
   assert !managed.systemd.units."prowlarr-indexers.service".enable;
   assert managed.systemd.units."lidarr-config.service".enable;
   assert lib.hasInfix "AssertPathExists=!/var/lib/test-media/.qbittorrent-webui" managed.systemd.units."nixflix-setup-dirs.service".text;
-  assert enabled local == services && enabled managed == services;
+  assert enabled local == services && enabled managed == lib.sort builtins.lessThan (services ++ ["updaterr"]);
+  assert managed.sanctum.updaterr.qbitPort == 18888 && managed.sanctum.updaterr.sonarr.port == 18989;
+  assert managed.sanctum.updaterr.mediaDir == "/mnt/media" && managed.sanctum.updaterr.radarr.dataDir == "/var/lib/test-media/radarr";
+  assert !(managed.systemd.services ? trackfs);
+  assert managed.sanctum.media.requiredPaths == [] && managed.sanctum.media.jellyfinAlias == null;
+  assert !lib.hasInfix ".enabled" managed.systemd.units."nixflix-setup-dirs.service".text;
   assert lib.all (name: dashboard.${name}.href == "https://${name}.example.org") services;
   assert lib.all (name: proxy name == "http://127.0.0.1:${toString (port name)}" && !(builtins.elem (port name) managed.networking.firewall.allowedTCPPorts)) services;
   assert lib.all (name: !(builtins.hasAttr "sanctum-${name}" self.nixosModules)) services;

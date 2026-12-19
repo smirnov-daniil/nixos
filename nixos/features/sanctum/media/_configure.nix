@@ -6,10 +6,39 @@
 }: let
   inherit (lib) genAttrs mkForce mkIf mkMerge optional optionals;
   cfg = config.sanctum.media;
-  inherit (cfg) configureApplications;
+  inherit (cfg) configureApplications mediaDir stateDir jellyfinAlias;
   libraries = ["sonarr" "radarr" "lidarr"];
   arr = libraries ++ ["prowlarr"];
   daemons = arr ++ ["jellyfin" "seerr" "bazarr" "qbittorrent"];
+  roots = genAttrs libraries (name: lib.head config.nixflix.${name}.mediaDirs);
+  writable =
+    genAttrs libraries (_: [mediaDir])
+    // {
+      qbittorrent = [config.nixflix.torrentClients.qbittorrent.downloadsDir];
+      bazarr = [roots.sonarr roots.radarr];
+    };
+  isolation = name: let
+    alias = name == "jellyfin" && jellyfinAlias != null;
+    hidden =
+      if alias
+      then lib.remove jellyfinAlias cfg.inaccessiblePaths
+      else cfg.inaccessiblePaths;
+  in {
+    serviceConfig = {
+      InaccessiblePaths = map (path: "-${path}") hidden;
+      ProtectSystem = mkForce "strict";
+      PrivateTmp = mkForce "disconnected";
+      BindPaths = mkIf alias ["${stateDir}/jellyfin:${jellyfinAlias}"];
+      ReadWritePaths = mkIf (name != "seerr") (
+        ["${stateDir}/${name}"] ++ optional alias jellyfinAlias ++ (writable.${name} or [])
+      );
+      ReadOnlyPaths = mkIf (name != "jellyfin") (
+        if roots ? ${name}
+        then lib.remove roots.${name} (lib.attrValues roots)
+        else [mediaDir]
+      );
+    };
+  };
   arrUnits =
     map (name: "${name}-config") arr
     ++ map (name: "${name}-downloadclients") arr
@@ -53,6 +82,7 @@
   setup = "nixflix-setup-dirs.service";
   seerrDeps = [setup] ++ optionals configureApplications ["jellyfin-setup-wizard.service" "jellyfin-plugins.service"];
   guard.unitConfig = {
+    ConditionPathExists = cfg.requiredPaths;
     RequiresMountsFor = [cfg.mediaDir cfg.stateDir];
     AssertPathIsMountPoint = [cfg.mediaDir];
     AssertPathExists = mkIf configureApplications "!${cfg.stateDir}/.qbittorrent-webui";
@@ -71,6 +101,7 @@ in {
     ];
     systemd.services = mkMerge [
       (genAttrs (daemons ++ allowed ++ ["nixflix-setup-dirs"]) (_: guard))
+      (mkIf (!configureApplications) (genAttrs daemons isolation))
       (mkIf (!configureApplications) (genAttrs arr (name: let
         app = config.nixflix.${name};
       in {
@@ -93,7 +124,19 @@ in {
       {
         nixflix-setup-dirs.unitConfig.AssertFileNotEmpty = mkIf (!configureApplications) (
           map (name: "${cfg.stateDir}/${name}/${name}.db") arr
-          ++ ["${cfg.stateDir}/jellyfin/data/data/jellyfin.db" "${cfg.stateDir}/seerr/settings.json"]
+          ++ map (path: "${stateDir}/${path}") [
+            "jellyfin/data/data/jellyfin.db"
+            "seerr/settings.json"
+            "sonarr/config.xml"
+            "radarr/config.xml"
+            "lidarr/config.xml"
+            "prowlarr/config.xml"
+            "jellyfin/config/system.xml"
+            "seerr/db/db.sqlite3"
+            "bazarr/db/bazarr.db"
+            "bazarr/config/config.yaml"
+            ".qbittorrent-webui"
+          ]
         );
         sonarr-config.script = mkIf configureApplications (lib.mkBefore (let
           inherit (config.nixflix.sonarr.config) hostConfig apiVersion apiKey;

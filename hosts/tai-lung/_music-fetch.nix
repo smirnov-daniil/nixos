@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }: let
@@ -51,6 +52,7 @@
       };
   };
 in {
+  services.browsec-headless.tun.users = lib.mkAfter ["tai-albums" "tai-soul"];
   users.users.tai-albums = {
     uid = 951;
     isSystemUser = true;

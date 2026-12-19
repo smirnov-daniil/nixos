@@ -57,6 +57,7 @@
           wireguard
           sanctum-core
           sanctum-media
+          sanctum-media-browsec
           ;
       };
     aggregates = {
@@ -107,6 +108,14 @@
         };
         sanctum-media = {
           imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
+        };
+        sanctum-media-browsec = {
+          imports = [self.nixosModules.sanctum-media-browsec ./_media-fixture.nix];
+          sanctum.media.browsec.enable = true;
+          services.browsec-headless = {
+            country = "de";
+            auth.sourceCountry = "ru";
+          };
         };
         sanctum-skinem-credentials = {
           imports = [self.nixosModules.sanctum-skinem];

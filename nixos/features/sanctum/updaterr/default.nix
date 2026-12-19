@@ -1,20 +1,30 @@
 import ../_service.nix "updaterr" ({
   cfg,
+  config,
+  sanctum,
   lib,
   pkgs,
   self,
   ...
 }: let
+  integrated = sanctum.media.enable or false;
+  inherit (config) nixflix;
   apps = ["radarr" "sonarr"];
   units = map (app: "${app}.service") apps;
   peer = app: port: {
     port = lib.mkOption {
       type = lib.types.port;
-      default = port;
+      default =
+        if integrated
+        then nixflix.${app}.config.hostConfig.port
+        else port;
     };
     dataDir = lib.mkOption {
       type = lib.types.str;
-      default = "/var/lib/${app}";
+      default =
+        if integrated
+        then nixflix.${app}.dataDir
+        else "/var/lib/${app}";
     };
   };
 in {
@@ -25,13 +35,19 @@ in {
     };
     mediaDir = lib.mkOption {
       type = lib.types.str;
-      default = "/srv/media";
+      default =
+        if integrated
+        then sanctum.media.mediaDir
+        else "/srv/media";
     };
     radarr = peer "radarr" 7878;
     sonarr = peer "sonarr" 8989;
     qbitPort = lib.mkOption {
       type = lib.types.port;
-      default = 8888;
+      default =
+        if integrated
+        then nixflix.torrentClients.qbittorrent.webuiPort
+        else 8888;
     };
     autoDownload = lib.mkEnableOption "automatic downloads for missing Russian audio";
     minSeeders = lib.mkOption {
@@ -67,6 +83,7 @@ in {
   };
 
   config = let
+    setup = lib.optional integrated "nixflix-setup-dirs.service";
     stage = "${cfg.mediaDir}/downloads/torrent/updaterr";
     libraries = ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
     policy = import ../../../../packages/updaterr/_settings.nix {
@@ -89,11 +106,12 @@ in {
     systemd.services.updaterr = {
       description = "Updaterr automatic external Russian audio";
       wantedBy = ["multi-user.target"];
-      after = units ++ ["qbittorrent.service"];
+      requires = setup;
+      after = setup ++ units ++ ["qbittorrent.service"];
       wants = units ++ ["qbittorrent.service"];
       unitConfig = {
         RequiresMountsFor = [cfg.mediaDir];
-        ConditionPathExists = [cfg.encryptedLogin];
+        ConditionPathExists = [cfg.encryptedLogin] ++ lib.optionals integrated sanctum.media.requiredPaths;
       };
       environment =
         {
