@@ -29,6 +29,12 @@
       mediaDir = "/mnt/media";
       stateDir = "/var/lib/test-media";
       report.enable = true;
+      unpackerr.enable = true;
+      recyclarr = {
+        enable = true;
+        profileName = "Example";
+        profiles = lib.genAttrs ["radarr" "sonarr"] (_: "00000000000000000000000000000000");
+      };
       backup = {
         enable = true;
         mountPoint = "/mnt/backup";
@@ -92,6 +98,12 @@ in
   assert managed.sanctum.updaterr.qbitPort == 18888 && managed.sanctum.updaterr.sonarr.port == 18989;
   assert managed.sanctum.updaterr.mediaDir == "/mnt/media" && managed.sanctum.updaterr.radarr.dataDir == "/var/lib/test-media/radarr";
   assert !(managed.systemd.services ? trackfs);
+  assert !local.services.unpackerr.enable && !local.services.recyclarr.enable;
+  assert managed.services.recyclarr.configuration.sonarr.media-sonarr.base_url == "http://127.0.0.1:18989";
+  assert managed.services.recyclarr.configuration.sonarr.media-sonarr.api_key._secret == managed.sops.secrets."media/sonarr/api".path;
+  assert !lib.hasInfix "arr-client.py" managed.systemd.units."recyclarr.service".text;
+  assert (lib.head managed.services.unpackerr.settings.sonarr).paths == ["/mnt/media/downloads/torrent/tv"];
+  assert (lib.head managed.services.unpackerr.settings.sonarr).url == "http://127.0.0.1:18989";
   assert !(managed.systemd.services ? tai-beets);
   assert managed.services.restic.backups.tai-media.repository == "/mnt/backup/tai-media";
   assert !lib.elem "postgresql.service" managed.systemd.services.restic-backups-tai-media.requires;

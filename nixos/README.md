@@ -159,6 +159,10 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### Quality profiles and archive extraction
+
+Set `sanctum.media.recyclarr.enable` along with `profileName` and the Sonarr and Radarr TRaSH IDs in `profiles`. Set the timer with `services.recyclarr.schedule`. Managed installations use the native Recyclarr configuration and SOPS. Hosts with application-owned state use their local XML credentials. `sanctum.media.unpackerr.enable` selects the library download categories and leaves the original archives in place.
+
 ### Existing application preferences
 
 Only hosts using `configureApplications = false` can opt in to the [startup preferences](features/sanctum/media/_preferences.nix). Set `sanctum.media.preferences.applications` to an explicit list. This updates application files and SQLite databases on each service start. The Jellyfin profile installs plugins and changes audio and subtitle preferences for existing users. The Arr profiles can update existing quality profiles.

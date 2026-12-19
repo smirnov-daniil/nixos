@@ -44,7 +44,6 @@
       self.nixosModules.sanctum-media-browsec
       ./_yandex-music.nix
       ./_music-fetch.nix
-      ./_media-arr.nix
       ./_media.nix
       self.nixosModules.rex-session
     ];
@@ -184,6 +183,7 @@
         country = "de";
         auth.sourceCountry = "ru";
       };
+      recyclarr.schedule = "Sun *-*-* 05:15:00";
       scrutiny.collector.schedule = "*-*-* 06,18:10:00";
       btrfs.autoScrub = {
         enable = true;
@@ -266,6 +266,16 @@
       };
       media.beets.enable = true;
       media.report.enable = true;
+      media.recyclarr = {
+        enable = true;
+        instancePrefix = "tai";
+        profileName = "Tai Lung 1080p";
+        profiles = {
+          radarr = "0896c29d74de619df168d23b98104b22";
+          sonarr = "9d142234e45d6143785ac55f5a9e8dc9";
+        };
+      };
+      media.unpackerr.enable = true;
       media.preferences = {
         applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
         ruTracker = {
