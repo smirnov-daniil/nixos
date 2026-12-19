@@ -11,6 +11,14 @@
     inherit (lib) mkOption types;
     cfg = config.sanctum.media;
     defaults = (import (inputs.nixflix.outPath + "/modules/globals.nix") {inherit lib;}).config.nixflix.globals;
+    checkIds = field: accounts: let
+      attr = "${field}s";
+    in
+      lib.mapAttrsToList (name: id: {
+        assertion = defaults.${attr} ? ${name} && (accounts.${name}.${field} or null) == id;
+        message = "sanctum.media.${attr}.${name}: expected an enabled Nixflix account with ${field} ${toString id}.";
+      })
+      cfg.${attr};
     secret = name: {
       _secret =
         if cfg.configureApplications
@@ -133,6 +141,8 @@
           message = "sanctum.media: ${name} must run as its own account for directory ownership and routing.";
         })
         layout.daemons
+        ++ checkIds "uid" config.users.users
+        ++ checkIds "gid" config.users.groups
         ++ [
           {
             assertion =

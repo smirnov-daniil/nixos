@@ -1,5 +1,6 @@
 {
   config,
+  options,
   lib,
   pkgs,
   ...
@@ -67,10 +68,13 @@
     "seerr-sonarr"
     "seerr-user-settings"
   ];
-  noIndexers = config.nixflix.prowlarr.config.indexers == [];
+  useBuiltins = options.nixflix.lidarr.config.metadataProfiles.highestPrio == (lib.mkOptionDefault []).priority;
+  unused =
+    optional (config.nixflix.prowlarr.config.indexers == []) "prowlarr-indexers"
+    ++ optional useBuiltins "lidarr-metadataprofiles";
   allowed =
     if configureApplications
-    then lib.subtractLists (optional noIndexers "prowlarr-indexers") (arrUnits ++ setupUnits)
+    then lib.subtractLists unused (arrUnits ++ setupUnits)
     else [];
   blocked = lib.subtractLists allowed (arrUnits ++ setupUnits) ++ ["prowlarr-indexer-proxies" "seerr-env"];
   services = config.systemd.services;

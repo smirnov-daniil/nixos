@@ -82,6 +82,15 @@
       options = ["subvol=wrong"];
     };
     sanctum.media.subvolume = "expected";
+    sanctum.media.uids.lidaar = 413;
+    sanctum.media.gids.unused = 414;
+    nixflix.lidarr.config.metadataProfiles = [
+      {
+        name = "Albums";
+        primaryAlbumTypes.enableAlbum = true;
+        releaseStatuses.enableOfficial = true;
+      }
+    ];
     sanctum.media.preferences.applications = ["jellyfin"];
     nixflix.jellyfin.plugins."Intro Skipper".package = null;
     sanctum.media.trackfs = {
@@ -126,6 +135,10 @@ in
   assert rejected "separate the media";
   assert rejected "subvol=expected";
   assert rejected "requires application-owned state";
+  assert rejected "uids.lidaar";
+  assert rejected "gids.unused";
+  assert !managed.systemd.units."lidarr-metadataprofiles.service".enable;
+  assert bad.systemd.units."lidarr-metadataprofiles.service".enable;
   assert rejected "stay inside the music library";
   assert rejected "must be unique and separate";
   assert lib.all (album: lib.elem (builtins.toJSON "-/run/trackfs/ready/${album}:/srv/media/music/${album}") local.systemd.services.lidarr.serviceConfig.BindReadOnlyPaths) ["Images" "Музыка/100%% Live"];

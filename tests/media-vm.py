@@ -12,6 +12,7 @@ def wait_for_stack():
         machine.wait_for_unit(f"{service}.service", timeout=timedelta(seconds=60))
         machine.wait_for_open_port(port, timeout=timedelta(seconds=60))
         machine.succeed(f"test $(stat -c %a:%U {state}/{service}) = 700:{service}")
+    machine.fail("journalctl -qb -u lidarr.service --no-pager --grep=MetadataProfileInUseException")
 
 
 def verify_music():

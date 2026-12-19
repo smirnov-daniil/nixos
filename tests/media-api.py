@@ -82,6 +82,8 @@ def verify_apps():
             assert api(name, f"{base}/config/mediamanagement")[
                 "copyUsingHardlinks"
             ], name
+    profiles = api("lidarr", "api/v1/metadataprofile")
+    assert {"Standard", "None"} <= {profile["name"] for profile in profiles}
     folders = api("jellyfin", "Library/VirtualFolders")
     assert {p for f in folders for p in f["Locations"]} == {
         str(root / name) for name in ("movies", "music", "tv")
