@@ -29,10 +29,6 @@
         type = lib.types.str;
         default = "Daniil Smirnov";
       };
-      email = lib.mkOption {
-        type = lib.types.str;
-        default = "dsmirnov.ds2+github@yandex.com";
-      };
     };
   };
 }

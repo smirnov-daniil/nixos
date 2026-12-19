@@ -17,6 +17,5 @@
       wireless.enable = lib.mkForce false;
       wireless.iwd.enable = lib.mkForce false;
     };
-    preferences.user.email = "dan.smirnov@yadro.com";
   };
 }
