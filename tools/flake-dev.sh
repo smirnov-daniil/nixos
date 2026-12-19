@@ -51,6 +51,7 @@ check_deployment() {
     "${skinem_input_flags[@]}" --apply 'node: {
       inherit (node) hostname;
       sshUser = node.sshUser or null;
+      sshOpts = node.sshOpts or [];
       activation = node.profiles.system.path.drvPath;
     }'
 }

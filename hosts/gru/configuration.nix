@@ -55,7 +55,7 @@
       };
       defaultSopsFile = ./secrets/secrets.yaml;
       defaultSopsFormat = "yaml";
-      age.keyFile = "/home/${config.preferences.user.name}/.config/sops/age/keys.txt";
+      age.keyFile = "${config.users.users.${config.preferences.user.name}.home}/.config/sops/age/keys.txt";
     };
 
     services = {

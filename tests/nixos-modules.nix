@@ -378,6 +378,7 @@
       // lib.optionalAttrs isTaiLungSystem {
         tai-lung-toplevel = taiLung.system.build.toplevel;
         tai-lung-invariants = taiLungInvariants;
+        tai-lung-settings = import ./_tai-lung-settings.nix {inherit inputs self lib pkgs;};
       };
   };
 }

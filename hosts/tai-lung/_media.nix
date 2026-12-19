@@ -8,7 +8,7 @@ in {
   sanctum.media = {
     enable = true;
     configureApplications = false;
-    requiredPaths = ["${config.sanctum.media.stateDir}/.enabled"];
+    requiredPaths = lib.optional config.sanctum.media.enable "${config.sanctum.media.stateDir}/.enabled";
     inaccessiblePaths =
       (builtins.attrValues (removeAttrs volumes ["backups" "media"]))
       ++ [

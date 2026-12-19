@@ -11,6 +11,10 @@
   }: let
     lan = "enp3s0";
     volumes = import ./_volumes.nix {inherit lib;};
+    inherit (config.sanctum) media;
+    operator = config.preferences.user.name;
+    mediaEnabled = lib.mkDefault media.enable;
+    minecraft = config.services.minecraft-servers;
   in {
     imports = [
       inputs.nix-minecraft.nixosModules.minecraft-servers
@@ -35,18 +39,18 @@
     };
     features.rex-session = {
       enable = true;
-      user = config.preferences.user.name;
+      user = operator;
     };
     features.deploy-rs.server = {
       enable = true;
-      user = config.preferences.user.name;
+      user = operator;
       authorizedKeys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIELPJWLL9894I4Lp3j/BillsJsr1bWTsY12W7DwBpWd6"
       ];
     };
-    users.users.${config.preferences.user.name} = {
+    users.users.${operator} = {
       isNormalUser = true;
-      description = "${config.preferences.user.name}'s account";
+      description = "${operator}'s account";
       extraGroups = ["wheel" "networkmanager"];
       # hashedPasswordFile = "/persist/passwd";
       # initialPassword = "12345";
@@ -112,9 +116,9 @@
       wireless.iwd.enable = true;
       firewall = {
         enable = true;
-        allowedTCPPorts = [22 1234 25565];
+        allowedTCPPorts = [1234];
         allowedUDPPorts = [500 4500 1701];
-        trustedInterfaces = ["tailscale0"];
+        trustedInterfaces = lib.optional config.services.tailscale.enable config.services.tailscale.interfaceName;
         checkReversePath = "loose";
       };
       interfaces = {
@@ -128,7 +132,7 @@
     sops = {
       defaultSopsFile = ./secrets/secrets.yaml;
       defaultSopsFormat = "yaml";
-      age.keyFile = "/home/${config.preferences.user.name}/.config/sops/age/keys.txt";
+      age.keyFile = "${config.users.users.${operator}.home}/.config/sops/age/keys.txt";
     };
 
     services = {
@@ -148,10 +152,10 @@
       scrutiny.collector.schedule = "*-*-* 06,18:10:00";
       btrfs.autoScrub = {
         enable = true;
-        fileSystems = [config.sanctum.media.mediaDir];
+        fileSystems = [volumes.media];
         interval = "Sun *-*-01..07 04:00:00";
       };
-      flaresolverr.enable = true;
+      flaresolverr.enable = mediaEnabled;
       openvpn.servers.somevpn = {
         config = "config /root/nixos/openvpn/be.ovpn";
         autoStart = false;
@@ -202,10 +206,13 @@
 
     sanctum = {
       displayName = "Tai Lung";
-      terminalUser = config.preferences.user.name;
+      terminalUser = operator;
       media.mediaDir = volumes.media;
-      media.jellyfinAdmin = config.preferences.user.name;
-      jellystat.enable = true;
+      media.jellyfinAdmin = operator;
+      tcpPorts.minecraft =
+        lib.optionals minecraft.enable (lib.mapAttrsToList (_: server: server.serverProperties.server-port or 25565)
+          (lib.filterAttrs (_: server: server.enable) minecraft.servers));
+      jellystat.enable = mediaEnabled;
       scrutiny.enable = true;
       uptime-kuma.enable = true;
       media.backup = {
@@ -226,10 +233,10 @@
       media.unpackerr.enable = true;
       media.yandexMusic = {
         enable = true;
-        user = config.preferences.user.name;
+        user = operator;
       };
       media.musicFetch = {
-        enable = true;
+        enable = lib.mkDefault (media.enable && media.browsec.enable && media.yandexMusic.enable);
         albumUid = 951;
         soulUid = 952;
         allowedNetworks = ["192.168.31.1/32"];
@@ -242,11 +249,11 @@
         extraVideoLibraries = ["Сериалы" "Series"];
         flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable ["rutracker" "noname"];
       };
-      navidrome.enable = true;
-      feishin.enable = true;
+      navidrome.enable = mediaEnabled;
+      feishin.enable = lib.mkDefault config.sanctum.navidrome.enable;
       media.browsec = {
-        enable = true;
-        operators = [config.preferences.user.name];
+        enable = mediaEnabled;
+        operators = [operator];
         noProxy = ["192.168.31.70"];
       };
       media.trackfs = {
@@ -261,7 +268,7 @@
         ];
       };
       updaterr = {
-        enable = true;
+        enable = mediaEnabled;
         autoDownload = true;
         addGoblinTrack = true;
         minSeeders = 3;
@@ -316,6 +323,8 @@
     # as `replaces`, Let's Encrypt rejects the order with 404 because it no longer
     # knows that certificate, and lego only retries without it on 409. Drop this
     # once the certificate has renewed.
-    security.acme.certs.${config.sanctum.domain}.extraLegoRenewFlags = ["--ari-disable"];
+    security.acme.certs = lib.mkIf config.sanctum.nginx.enable {
+      ${config.sanctum.domain}.extraLegoRenewFlags = ["--ari-disable"];
+    };
   };
 }

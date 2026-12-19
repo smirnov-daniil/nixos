@@ -19,9 +19,9 @@
       options.features.deploy-rs.server = {
         enable = lib.mkEnableOption "deploy-rs target support";
         user = lib.mkOption {
-          type = lib.types.str;
+          type = lib.types.nonEmptyStr;
         };
-        passwordlessSudo = lib.mkEnableOption "passwordless deploy-rs system activation";
+        passwordlessSudo = lib.mkEnableOption "unrestricted passwordless sudo for the deploy-rs user";
         authorizedKeys = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [];
