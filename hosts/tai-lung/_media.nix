@@ -1,7 +1,6 @@
-{review}: {
+{
   config,
   lib,
-  pkgs,
   ...
 }: let
   inherit (config.sanctum.media) stateDir mediaDir;
@@ -15,19 +14,11 @@
       qbittorrent = [config.nixflix.torrentClients.qbittorrent.downloadsDir];
       bazarr = [libraries.sonarr libraries.radarr];
     };
-  migration = pkgs.writeShellApplication {
-    name = "tai-lung-media";
-    runtimeEnv.MEDIA_REVIEW = lib.boolToString review;
-    runtimeInputs = with pkgs; [btrfs-progs coreutils findutils gawk rsync sqlite systemd util-linux];
-    text = builtins.readFile ./media-cutover.sh;
-  };
 in {
   sanctum.media = {
     enable = true;
-    mode = "managed";
-    legacyDownloads = true;
+    configureApplications = false;
     resumeStorage = "Legacy";
-    restoredCredentials = true;
     jellyfinAdmin = lib.mkDefault "server";
     uids = {
       sonarr = 274;
@@ -46,7 +37,6 @@ in {
     };
   };
 
-  environment.systemPackages = [migration];
   systemd.services = lib.mkMerge [
     (lib.genAttrs (daemons ++ ["nixflix-setup-dirs"]) (_: {
       unitConfig.ConditionPathExists = gate;
@@ -66,14 +56,12 @@ in {
         ReadWritePaths = lib.mkIf (name != "seerr") (
           ["${stateDir}/${name}"]
           ++ lib.optional (name == "jellyfin") "/srv/jellyfin"
-          ++ lib.optionals (!review) (writable.${name} or [])
+          ++ (writable.${name} or [])
         );
         ReadOnlyPaths =
-          if !review && libraries ? ${name}
+          if libraries ? ${name}
           then lib.remove libraries.${name} (lib.attrValues libraries)
           else [mediaDir];
-        IPAddressDeny = lib.mkIf review ["any"];
-        IPAddressAllow = lib.mkIf review ["localhost"];
       };
     }))
     {

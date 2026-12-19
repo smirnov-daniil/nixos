@@ -98,7 +98,6 @@
         };
         sanctum-media = {
           imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
-          sanctum.media.mode = "adopt";
         };
         sanctum-skinem-credentials = {
           imports = [self.nixosModules.sanctum-skinem];
@@ -203,7 +202,8 @@
         '';
     taiLungInvariants = assert persistentPaths == expectedPaths;
     assert taiLung.nixflix.jellyfin.configDir == "${state}/jellyfin/config" && taiLung.nixflix.jellyfin.cacheDir == "${state}/jellyfin/cache";
-    assert taiLung.sanctum.media.mode == "managed" && taiLung.sanctum.media.approved == [] && taiLung.sanctum.media.restoredCredentials;
+    assert !taiLung.sanctum.media.configureApplications;
+    assert !(lib.hasInfix "/srv/qbittorrent" taiLung.systemd.units."nixflix-setup-dirs.service".text);
     assert taiLung.users.groups.media.gid == 987 && taiLung.boot.kernel.sysctl."fs.protected_hardlinks" == 1;
     assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;

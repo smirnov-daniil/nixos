@@ -24,18 +24,19 @@ def fixture_key(name):
     return hashlib.sha256(f"test-{name}".encode()).hexdigest()[:32]
 
 
-if sys.argv[1] == "native":
+if sys.argv[1] == "application-settings":
     if not Path("/run/fixture/media.json").is_file():
         sys.exit("Only available in the synthetic media VM")
+    state = Path("/var/lib/sanctum-media")
     for name in clients:
-        path = Path("/srv") / name / "config.xml"
+        path = state / name / "config.xml"
         tree = ET.parse(path)
         field = tree.find("ApiKey")
         if field is None:
             field = ET.SubElement(tree.getroot(), "ApiKey")
         field.text = fixture_key(name)
         tree.write(path, encoding="utf-8")
-    settings = Path("/var/lib/private/jellyseerr/config/settings.json")
+    settings = state / "seerr/settings.json"
     data = json.loads(settings.read_text())
     data["main"]["apiKey"] = fixture_key("seerr")
     settings.write_text(json.dumps(data))

@@ -23,7 +23,7 @@
         lib,
         ...
       }: let
-        fixture = pkgs.writeText "media-fixture.json" (builtins.toJSON {
+        accounts = {
           media =
             lib.genAttrs ["sonarr" "radarr" "lidarr" "prowlarr" "jellyfin" "seerr"] (n: {
               api = builtins.substring 0 32 (builtins.hashString "sha256" "test-${n}");
@@ -37,7 +37,8 @@
                 pbkdf2 = "@ByteArray(6DIf26VOpTCYbgNiO6DAFQ==:e6241eaAWGzRotQZvVA5/up9fj5wwSAThLgXI2lVMsYTu1StUgX9MgmElU3Sa/M8fs+zqwZv9URiUOObjqJGNw==)";
               };
             };
-        });
+        };
+        fixture = pkgs.writeText "media-fixture.json" (builtins.toJSON accounts);
       in {
         imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
         nixpkgs.config.allowUnfree = true;
@@ -59,19 +60,13 @@
         };
         environment.systemPackages = [pkgs.btrfs-progs pkgs.python3];
         environment.etc."media-api.py".source = ./media-api.py;
-        sanctum.media.mode = lib.mkDefault "fresh";
-        specialisation = {
-          adopt.configuration.sanctum.media.mode = "adopt";
-          cutover.configuration.imports = [(import ../hosts/tai-lung/_media.nix {review = true;})];
-          normal.configuration.imports = [(import ../hosts/tai-lung/_media.nix {review = false;})];
-          managed.configuration.sanctum.media = {
-            mode = "managed";
-            legacyDownloads = false;
-            approved = ["lidarr-config" "lidarr-downloadclients" "lidarr-mediamanagement"];
-          };
-        };
+        environment.etc."fixture-webui".text = ''
+          WebUI\Username=${accounts.media.qbittorrent.username}
+          WebUI\Password_PBKDF2=${accounts.media.qbittorrent.pbkdf2}
+        '';
+        specialisation.tai-lung.configuration.imports = [../hosts/tai-lung/_media.nix];
         systemd.services = {
-          sops-install-secrets = lib.mkIf (!config.sanctum.media.restoredCredentials) {
+          sops-install-secrets = lib.mkIf config.sanctum.media.configureApplications {
             preStart = ''
               set -eu
               mkdir -p /run/fixture
@@ -92,14 +87,9 @@
             path = [pkgs.btrfs-progs pkgs.util-linux];
             script = ''
               set -eu
-              mkdir -p /srv/media /srv/qbittorrent
-              for name in media qbittorrent; do
-                if ! test -d /mnt/data/$name; then btrfs subvolume create /mnt/data/$name; fi
-                mount -t btrfs -o subvol=$name /dev/vdb /srv/$name
-              done
-              if ! test -f /var/lib/sanctum-media/.restore-verified; then
-                install -m 0600 /dev/null /var/lib/sanctum-media/.fresh-approved
-              fi
+              mkdir -p /srv/media
+              if ! test -d /mnt/data/media; then btrfs subvolume create /mnt/data/media; fi
+              mount -t btrfs -o subvol=media /dev/vdb /srv/media
             '';
           };
           nixflix-setup-dirs = {

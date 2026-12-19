@@ -23,29 +23,19 @@
         module
       ];
     }).config;
-  adopt = evaluate {sanctum.media.mode = "adopt";};
+  local = evaluate ../hosts/tai-lung/_media.nix;
   managed = evaluate {
     sanctum = {
       media = {
-        mode = "managed";
-        legacyDownloads = false;
         mediaDir = "/mnt/media";
         stateDir = "/var/lib/test-media";
-        approved = ["lidarr-config" "lidarr-mediamanagement" "lidarr-downloadclients"];
       };
       jellyfin.port = 18096;
       jellyseerr.port = 15055;
       qbittorrent.port = 18888;
     };
   };
-  bad = evaluate {
-    sanctum.media = {
-      mode = "managed";
-      stateDir = "/srv/media/private";
-      restoredCredentials = true;
-      approved = ["sonarr-downloadclients" "prowlarr-indexers" "lidarr-config" "lidarr-rootfolders"];
-    };
-  };
+  bad = evaluate {sanctum.media.stateDir = "/srv/media/private";};
   rejected = message: lib.any (check: !check.assertion && lib.hasInfix message check.message) bad.assertions;
   enabled = cfg: builtins.attrNames (lib.filterAttrs (_: srv: srv.enable && srv.homepage.enable) cfg.sanctum.services);
   dashboard = lib.mergeAttrsList (lib.concatMap (group: group.Media or []) managed.services.homepage-dashboard.services);
@@ -56,16 +46,14 @@
   daemons = ["seerr"] ++ lib.remove "jellyseerr" services;
   port = name: managed.sanctum.services.${name}.port;
   proxy = name: managed.services.nginx.virtualHosts."${name}.example.org".locations."/".proxyPass;
-  adoptionUnit = name: adopt.systemd.units."${name}.service";
-  disabled = name: let unit = adoptionUnit name; in !unit.enable && unit.wantedBy == [] && unit.requiredBy == [];
+  localUnit = name: local.systemd.units."${name}.service";
+  disabled = name: let unit = localUnit name; in !unit.enable && unit.wantedBy == [] && unit.requiredBy == [];
   guarded = name: let
-    unit = (adoptionUnit name).text;
+    unit = (localUnit name).text;
   in
-    lib.all (line: lib.hasInfix "\n${line}\n" unit) [
-      "AssertPathIsMountPoint=/srv/media"
-      "AssertPathIsMountPoint=/srv/qbittorrent"
-      "AssertPathExists=/var/lib/sanctum-media/.restore-verified"
-    ];
+    lib.hasInfix "AssertPathIsMountPoint=/srv/media" unit
+    && lib.hasInfix "ConditionPathExists=/var/lib/sanctum-media/.enabled" unit
+    && !lib.hasInfix "AssertPathIsMountPoint=/srv/qbittorrent" unit;
   cats = {
     sonarr = "tv";
     radarr = "movies";
@@ -80,13 +68,14 @@
     && nixflix.torrentClients.qbittorrent.categories.${category} == "/mnt/media/downloads/torrent/${category}"
     && lib.hasInfix "\"${category}\"" managed.systemd.services."${name}-downloadclients".script;
 in
-  assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [adopt managed];
+  assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [local managed];
   assert rejected "separate the media";
-  assert rejected "Restored credentials require managed mode";
-  assert rejected "empty indexer list";
-  assert rejected "requires blocked services";
-  assert rejected "review both Lidarr profiles";
-  assert enabled adopt == services && enabled managed == services;
+  assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
+  assert managed.sanctum.media.resumeStorage == "Legacy";
+  assert !managed.systemd.units."prowlarr-indexers.service".enable;
+  assert managed.systemd.units."lidarr-config.service".enable;
+  assert lib.hasInfix "AssertPathExists=!/var/lib/test-media/.qbittorrent-webui" managed.systemd.units."nixflix-setup-dirs.service".text;
+  assert enabled local == services && enabled managed == services;
   assert lib.all (name: dashboard.${name}.href == "https://${name}.example.org") services;
   assert lib.all (name: proxy name == "http://127.0.0.1:${toString (port name)}" && !(builtins.elem (port name) managed.networking.firewall.allowedTCPPorts)) services;
   assert nixflix.jellyfin.network.internalHttpPort == 18096 && port "jellyfin" == 18096;
@@ -96,9 +85,9 @@ in
   assert managed.users.groups.media.gid == 987;
   assert lib.all guarded (daemons ++ ["nixflix-setup-dirs"]);
   assert lib.all disabled ["jellyfin-api-key" "jellyfin-libraries" "seerr-setup" "sonarr-rootfolders" "prowlarr-indexers" "lidarr-qualityprofiles"];
-  assert lib.all (n: !lib.hasInfix "ExecStartPre=" (adoptionUnit n).text) ["jellyfin" "qbittorrent"];
-  assert adopt.services.qbittorrent.configFile == null && adopt.services.qbittorrent.serverConfig == {};
-  assert !adopt.nixflix.downloadarr.enable && adopt.nixflix.torrentClients.qbittorrent.categories == {};
+  assert !lib.hasInfix "ExecStartPre=" (localUnit "jellyfin").text;
+  assert local.services.qbittorrent.configFile == null && local.services.qbittorrent.serverConfig == {};
+  assert !local.nixflix.downloadarr.enable && local.nixflix.torrentClients.qbittorrent.categories.music == "/srv/media/downloads/torrent/music";
   assert lib.all matching (builtins.attrNames cats);
   assert (map (root: root.path) nixflix.lidarr.config.rootFolders) == ["/mnt/media/music"];
   assert nixflix.jellyfin.libraries.Music.paths == ["/mnt/media/music"];

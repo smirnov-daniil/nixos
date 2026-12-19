@@ -7,8 +7,7 @@
   inherit (lib) genAttrs mkForce mkIf mkMerge;
   cfg = config.sanctum.media;
   inherit (cfg) mediaDir stateDir;
-  fresh = cfg.mode == "fresh";
-  adopt = cfg.mode == "adopt";
+  inherit (cfg) configureApplications;
   roots = {
     sonarr = "tv";
     radarr = "movies";
@@ -46,7 +45,7 @@
       mode = "0700";
     };
   };
-  freshDirs = pkgs.writeText "sanctum-media-dirs.conf" (lib.concatLines (
+  libraryDirs = pkgs.writeText "sanctum-media-dirs.conf" (lib.concatLines (
     (map (path: "d ${path} 2775 root media -") ([mediaDir] ++ libraries))
     ++ (map (path: "d ${path} 2770 root media -") shared)
   ));
@@ -65,8 +64,8 @@ in {
     nixflix = {
       downloadsDir = downloads;
       downloadarr = {
-        enable = !adopt && !cfg.restoredCredentials;
-        qbittorrent = mkIf (!cfg.restoredCredentials) {
+        enable = configureApplications;
+        qbittorrent = mkIf configureApplications {
           inherit categories;
           username._secret = config.sops.secrets."media/qbittorrent/username".path;
           prowlarrCategoryMappings = genAttrs ["sonarr" "radarr" "lidarr" "sonarr-anime" "radarr-anime"] (_: []);
@@ -77,15 +76,12 @@ in {
         openFirewall = false;
         profileDir = profile;
         webuiPort = config.sanctum.qbittorrent.port;
-        password = mkIf (!cfg.restoredCredentials) {_secret = config.sops.secrets."media/qbittorrent/password".path;};
+        password = mkIf configureApplications {_secret = config.sops.secrets."media/qbittorrent/password".path;};
         downloadsDir = torrent;
-        categories =
-          if adopt
-          then {}
-          else paths;
+        categories = paths;
       };
     };
-    sops.templates."qBittorrent.conf" = mkIf (!adopt && !cfg.restoredCredentials) {
+    sops.templates."qBittorrent.conf" = mkIf configureApplications {
       owner = "qbittorrent";
       mode = "0400";
       restartUnits = ["qbittorrent.service"];
@@ -98,7 +94,7 @@ in {
     };
     services.qbittorrent = {
       serverConfig = mkForce {};
-      configFile = mkIf (!adopt && !cfg.restoredCredentials) config.sops.templates."qBittorrent.conf".path;
+      configFile = mkIf configureApplications config.sops.templates."qBittorrent.conf".path;
     };
     systemd = {
       tmpfiles.settings = mkMerge [
@@ -122,24 +118,22 @@ in {
           script = mkForce ''
             set -eu
             test "$(findmnt -rn -o FSTYPE,FSROOT -M ${mediaDir})" = "btrfs /media"
-            ${lib.optionalString cfg.legacyDownloads ''test "$(findmnt -rn -o FSTYPE,FSROOT -M /srv/qbittorrent)" = "btrfs /qbittorrent"''}
             rootid=$(btrfs inspect-internal rootid ${mediaDir})
             for path in ${lib.escapeShellArgs (libraries ++ shared)}; do
               test "$(realpath -m "$path")" = "$path"
-              ${lib.optionalString fresh ''if ! test -e "$path"; then continue; fi''}
+              ${lib.optionalString configureApplications ''if ! test -e "$path"; then continue; fi''}
               test -d "$path"
               test "$(findmnt -rn -o TARGET -T "$path")" = ${mediaDir}
               test "$(btrfs inspect-internal rootid "$path")" = "$rootid"
             done
-            ${lib.optionalString fresh ''${pkgs.systemd}/bin/systemd-tmpfiles --create ${freshDirs}''}
+            ${lib.optionalString configureApplications ''${pkgs.systemd}/bin/systemd-tmpfiles --create ${libraryDirs}''}
             ${pkgs.systemd}/bin/systemd-tmpfiles --create --prefix=${profile} 10-qbittorrent.conf
           '';
         };
         qbittorrent = {
-          unitConfig.AssertPathExists = mkIf adopt ["${qdir}/config/qBittorrent.conf" "${qdir}/config/categories.json" "${qdir}/data"];
           serviceConfig.InaccessiblePaths = ["${qdir}/downloads"] ++ map (p: "-${p}") libraries;
-          serviceConfig.LoadCredential = mkIf cfg.restoredCredentials ["webui:${stateDir}/.qbittorrent-webui"];
-          preStart = mkIf cfg.restoredCredentials (lib.mkBefore ''
+          serviceConfig.LoadCredential = mkIf (!configureApplications) ["webui:${stateDir}/.qbittorrent-webui"];
+          preStart = mkIf (!configureApplications) (lib.mkBefore ''
             set -eu
             umask 077
             test -s "$CREDENTIALS_DIRECTORY/webui"

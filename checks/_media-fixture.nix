@@ -2,7 +2,6 @@
   sanctum.media = {
     enable = true;
     jellyfinAdmin = "fixture-admin";
-    resumeStorage = "Legacy";
     uids = {
       sonarr = 274;
       radarr = 275;

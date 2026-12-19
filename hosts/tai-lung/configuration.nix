@@ -53,7 +53,7 @@
       ./_media-backup.nix
       ./_preferences.nix
       (import ./_trackfs.nix {inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;})
-      (import ./_media.nix {review = false;})
+      ./_media.nix
       (import ./_rex.nix {
         inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
         user = config.preferences.user.name;
