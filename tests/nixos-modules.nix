@@ -38,12 +38,14 @@
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
     };
+    hostNames = (import ../tools/_sources.nix).hostNames ../.;
     hostModules = lib.concatMap (name: [name "${name}-configuration" "${name}-hardware"]) (builtins.attrNames self.nixosConfigurations);
     missing = lib.subtractLists (builtins.attrNames self.nixosModules) (hostModules ++ builtins.attrNames aggregates ++ builtins.attrNames sanctumLeaves);
     extensions = ["sanctum-core" "sanctum-media" "sanctum-media-browsec"];
     services = lib.filter (lib.hasPrefix "sanctum-") (builtins.attrNames (removeAttrs leaves extensions));
     unregistered = lib.subtractLists (builtins.attrNames sanctumLeaves) services;
-    inventory = assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
+    inventory = assert lib.assertMsg (hostNames == builtins.attrNames self.nixosConfigurations) "Host profiles must match nixosConfigurations";
+    assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
     assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate entry in Sanctum serviceNames.";
       pkgs.runCommand "nixos-inventory" {} "touch $out";

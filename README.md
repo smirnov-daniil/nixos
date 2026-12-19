@@ -27,7 +27,7 @@ devenv --profile gru tasks run flake:host # build Gru, never switch it
 
 `flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `tmux-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
 
-Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. The `aku`, `gru`, `lich`, and `tai-lung` profiles select the default host for `flake-host`; an explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
+Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. Each `hosts/<name>/default.nix` creates a devenv profile that selects the default host for `flake-host`. An explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
 Checks and builds use a filtered source snapshot. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. The filter also skips hidden files and directories except `.github`, `.gitignore`, SOPS policies under `secrets/`, and declared project resources. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
 
@@ -648,7 +648,7 @@ in {
 }
 ```
 
-The aggregate `nixosModules.example` is retained as a reusable compatibility output. Every exported `nixosConfiguration` automatically gets an evaluation check. Add host-specific assertions separately when persistence, secrets, deployment, or package-footprint invariants need protection.
+The aggregate `nixosModules.example` is retained as a reusable compatibility output. The directory name, devenv profile and `nixosConfigurations` output must match. Every exported host automatically gets an evaluation check. Add host-specific assertions separately when persistence, secrets, deployment, or package-footprint invariants need protection.
 
 `mkHost` defaults to `x86_64-linux`. Pass `system` explicitly for another architecture and add that architecture to `systems` in `parts.nix` if per-system outputs are required.
 

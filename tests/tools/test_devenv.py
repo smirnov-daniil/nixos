@@ -56,6 +56,15 @@ class SourceFixture(unittest.TestCase):
         self.assertEqual(self.relative_files("moduleFiles"), [])
         self.assertEqual(self.relative_files("nixFiles"), ["docs/example.nix"])
 
+    def test_host_profiles_follow_new_regular_entrypoints(self):
+        self.assertEqual(self.evaluate("hostNames"), [])
+        for name in ["hosts/new/default.nix", "hosts/server-5/default.nix", "hosts/.tmp/default.nix", "hosts/bad.name/default.nix",
+                     "hosts/partial/configuration.nix", "hosts/result-test/default.nix"]:
+            self.create(name)
+        (self.root / "hosts/link").symlink_to(self.root / "hosts/new", target_is_directory=True)
+        (self.root / "hosts/partial/default.nix").symlink_to(self.root / "hosts/new/default.nix")
+        self.assertEqual(self.evaluate("hostNames"), ["new", "server-5"])
+
     def test_formatter_includes_helpers_and_devenv(self):
         for name in ["_helper.nix", "devenv.nix", "flake.nix", ".devenv/generated.nix"]:
             self.create(name)
@@ -162,6 +171,10 @@ class CommandTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="flake-commands-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        for name in ("gru", "tai-lung", "server-5"):
+            directory = self.root / "hosts" / name
+            directory.mkdir(parents=True)
+            (directory / "default.nix").write_text("{}")
         mock = self.root / "nix"
         mock.write_text(
             "#!/usr/bin/env python3\n"
@@ -337,6 +350,10 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.calls()[-1][0], "build")
         self.assertIn("#nixosConfigurations.gru.config.system.build.toplevel", self.calls()[-1][1])
 
+    def test_new_host_works_without_a_new_command_case(self):
+        self.assertEqual(self.run_command("host", "server-5").returncode, 0)
+        self.assertIn("#nixosConfigurations.server-5.", self.calls()[-1][1])
+
     def test_host_profile_is_used_when_no_argument_is_given(self):
         self.assertEqual(self.run_command("host", FLAKE_HOST="tai-lung").returncode, 0)
         self.assertIn("#nixosConfigurations.tai-lung.", self.calls()[-1][1])
@@ -345,7 +362,7 @@ class CommandTests(unittest.TestCase):
         for arguments in [("build",), ("build", "--impure"), ("build", "a", "b"),
                           ("test",), ("test", "--list", "a"), ("test", "a", "b"), ("test", "--impure"),
                           ("test", "a.b"), ("test", "a#b"), ("test", "../a"), ("test", ""),
-                          ("host",), ("host", "unknown"), ("host", "gru", "aku"), ("switch",)]:
+                          ("host",), ("host", "unknown"), ("host", "../gru"), ("host", "--impure"), ("host", "gru", "aku"), ("switch",)]:
             with self.subTest(arguments=arguments):
                 self.assertEqual(self.run_command(*arguments).returncode, 2)
                 self.assertFalse(self.log.exists())

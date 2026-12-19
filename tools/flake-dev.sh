@@ -114,14 +114,11 @@ case "$command" in
     ;;
   host)
     host=${1:-${FLAKE_HOST:-}}
-    if [[ $# -gt 1 ]]; then
-      echo 'Usage: flake-host [aku|gru|lich|tai-lung]' >&2
+    if [[ $# -gt 1 || ! $host =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ||
+          -L hosts || -L hosts/$host || -L hosts/$host/default.nix || ! -f hosts/$host/default.nix ]]; then
+      echo 'Choose an existing host with flake-host NAME or a devenv host profile.' >&2
       exit 2
     fi
-    case "$host" in
-      aku|gru|lich|tai-lung) ;;
-      *) echo 'Choose a host argument or a devenv host profile: aku, gru, lich, tai-lung.' >&2; exit 2 ;;
-    esac
     build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host"
     ;;
   deploy|deploy-check)

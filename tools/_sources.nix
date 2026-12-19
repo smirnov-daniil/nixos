@@ -28,6 +28,21 @@ let
 in {
   inherit nixFiles;
 
+  hostNames = root: let
+    hosts = root + "/hosts";
+    entries =
+      if (builtins.readDir root).hosts or null == "directory"
+      then builtins.readDir hosts
+      else {};
+    selected = name:
+      entries.${name}
+      == "directory"
+      && !ignored name
+      && builtins.match "[a-zA-Z0-9_][a-zA-Z0-9_-]*" name != null
+      && (builtins.readDir (hosts + "/${name}"))."default.nix" or null == "regular";
+  in
+    builtins.filter selected (builtins.attrNames entries);
+
   moduleFiles = root: let
     entries = builtins.readDir root;
     roots = ["tests" "hosts" "nixos" "packages"];

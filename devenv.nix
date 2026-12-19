@@ -27,11 +27,10 @@ in {
     flake-deploy.exec = command "deploy";
   };
 
-  profiles =
-    lib.genAttrs ["aku" "gru" "lich" "tai-lung"] (host: {
-      module.env.FLAKE_HOST = host;
-    })
-    // {
+  profiles = let
+    names = (import ./tools/_sources.nix).hostNames ./.;
+    hosts = lib.genAttrs names (host: {module.env.FLAKE_HOST = host;});
+    other = {
       claude.module = import ./tools/_claude.nix;
       ci.module = {lib, ...}: {
         languages.nix.lsp.enable = false;
@@ -42,6 +41,10 @@ in {
         tasks."flake:check".before = lib.optional config.devenv.isTesting "devenv:enterTest";
       };
     };
+    reserved = lib.intersectLists names (builtins.attrNames other);
+  in
+    assert lib.assertMsg (reserved == []) "Host names collide with devenv profiles: ${lib.concatStringsSep ", " reserved}";
+      hosts // other;
 
   tasks = {
     "flake:format" = task "flake-fmt";
