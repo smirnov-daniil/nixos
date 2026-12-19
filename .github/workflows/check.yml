@@ -20,6 +20,7 @@ jobs:
       run:
         shell: bash
     env:
+      PRIVATE_INPUTS: "skinem browsec-headless"
       DEVENV_TUI: "false"
       DEVENV_MAX_JOBS: "1"
       DEVENV_CORES: "2"
@@ -70,23 +71,23 @@ jobs:
             echo '::error::Add the BROWSEC_READ_TOKEN Actions secret with Contents: read access to smirnov-daniil/browsec-headless. See README.md.'
             exit 1
           fi
-          for input in skinem browsec-headless; do
+          for input in $PRIVATE_INPUTS; do
             revision=$(jq -er --arg input "$input" '.nodes[.nodes[.root].inputs[$input]].locked.rev | select(test("^[a-f0-9]{40}$"))' flake.lock)
             echo "$input=$revision" >> "$GITHUB_OUTPUT"
           done
 
       - name: Fetch the exact tributum revision over HTTPS
-        if: github.event_name != 'pull_request'
+        if: steps.private-inputs.outcome == 'success'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: smirnov-daniil/tributum
           ref: ${{ steps.private-inputs.outputs.skinem }}
           token: ${{ secrets.SKINEM_READ_TOKEN }}
-          path: .devenv/inputs/tributum
+          path: .devenv/inputs/skinem
           persist-credentials: false
 
       - name: Fetch the exact Browsec Headless revision over HTTPS
-        if: github.event_name != 'pull_request'
+        if: steps.private-inputs.outcome == 'success'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: smirnov-daniil/browsec-headless
@@ -95,18 +96,19 @@ jobs:
           path: .devenv/inputs/browsec-headless
           persist-credentials: false
 
-      - name: Cache the Git tree matching the Browsec SSH input
-        if: github.event_name != 'pull_request'
+      - name: Verify the cached Git trees against both locked SSH inputs
+        if: steps.private-inputs.outcome == 'success'
         run: |
-          revision=$(git -C .devenv/inputs/browsec-headless rev-parse HEAD)
-          expected=$(jq -er '.nodes[.nodes[.root].inputs["browsec-headless"]].locked.narHash' flake.lock)
-          nix flake prefetch --json "git+file://$PWD/.devenv/inputs/browsec-headless?ref=HEAD&shallow=1&rev=$revision" |
-            jq -e --arg hash "$expected" '.hash == $hash'
+          for input in $PRIVATE_INPUTS; do
+            locked=$(jq -cer --arg name "$input" '.nodes[.nodes[.root].inputs[$name]].locked' flake.lock)
+            revision=$(jq -er '.rev' <<<"$locked")
+            expected=$(jq -er '.narHash' <<<"$locked")
+            nix flake prefetch --json "git+file://$PWD/.devenv/inputs/$input?ref=HEAD&shallow=1&rev=$revision" |
+              jq -e --arg hash "$expected" '.hash == $hash'
+          done
 
       - name: Evaluate all flake outputs without building systems
-        if: github.event_name != 'pull_request'
-        env:
-          FLAKE_SKINEM_SOURCE: ${{ github.workspace }}/.devenv/inputs/tributum
+        if: steps.private-inputs.outcome == 'success'
         run: |
           devenv --profile ci tasks run flake:eval 2>&1 | tee "$RUNNER_TEMP/devenv-eval.log"
 
