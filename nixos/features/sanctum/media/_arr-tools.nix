@@ -6,11 +6,11 @@
 }: let
   media = config.sanctum.media;
   cfg = media.recyclarr;
-  inherit (config.nixflix.torrentClients.qbittorrent) categories;
-  apps = ["radarr" "sonarr"];
-  all = apps ++ ["lidarr"];
-  url = app: "http://127.0.0.1:${toString config.nixflix.${app}.config.hostConfig.port}";
-  folder = app: categories.${builtins.baseNameOf (lib.head config.nixflix.${app}.mediaDirs)};
+  layout = import ./_layout.nix {inherit config lib;};
+  apps = layout.videos;
+  all = layout.libraries;
+  inherit (layout) folder;
+  url = app: "http://127.0.0.1:${toString layout.ports.${app}}";
   client = names: {
     after = map (app: "${app}.service") names;
     unitConfig.ConditionPathExists = media.requiredPaths;
@@ -23,8 +23,8 @@
   };
   withXml = mode: names: command: {
     serviceConfig = {
-      LoadCredential = map (app: "${app}.xml:${media.stateDir}/${app}/config.xml") names;
-      ExecStart = lib.mkForce "${pkgs.python3}/bin/python3 -I -B ${./arr-client.py} ${mode} ${command}";
+      LoadCredential = layout.xmlCredentials names;
+      ExecStart = lib.mkForce "${pkgs.python3}/bin/python3 -I -B ${./arr-client.py} ${mode} ${lib.concatStringsSep "," names} ${command}";
     };
   };
   profile = app: {

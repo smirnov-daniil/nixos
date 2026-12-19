@@ -58,7 +58,8 @@ for app in ("lidarr", "radarr", "sonarr"):
     Path(app + ".xml").write_text("<Config><ApiKey>fixture</ApiKey></Config>")
 for mode, names in [("unpackerr", ["UN_LIDARR_0_API_KEY", "UN_RADARR_0_API_KEY", "UN_SONARR_0_API_KEY"]),
                     ("recyclarr", ["SONARR_API_KEY", "RADARR_API_KEY"])]:
-    subprocess.run([sys.executable, client, mode, sys.executable, "-c",
+    apps = "sonarr,radarr" + (",lidarr" if mode == "unpackerr" else "")
+    subprocess.run([sys.executable, client, mode, apps, sys.executable, "-c",
                     "import sys,os;assert all(os.environ[k]=='fixture' for k in sys.argv[1:])", *names],
                    env={"CREDENTIALS_DIRECTORY": str(Path.cwd())}, check=True)
 

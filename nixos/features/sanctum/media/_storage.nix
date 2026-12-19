@@ -8,18 +8,11 @@
   cfg = config.sanctum.media;
   inherit (cfg) mediaDir stateDir;
   inherit (cfg) configureApplications;
-  roots = {
-    sonarr = "tv";
-    radarr = "movies";
-    lidarr = "music";
-  };
-  categories = roots // {prowlarr = "prowlarr";};
-  libraries = map (name: "${mediaDir}/${name}") (builtins.attrValues roots);
-  downloads = "${mediaDir}/downloads";
-  torrent = "${downloads}/torrent";
-  paths = genAttrs (builtins.attrValues categories) (name: "${torrent}/${name}");
+  layout = import ./_layout.nix {inherit config lib;};
+  inherit (layout) roots categories downloads torrent paths state;
+  libraries = builtins.attrValues roots;
   shared = [downloads torrent "${torrent}/default" "${torrent}/temp"] ++ builtins.attrValues paths;
-  profile = "${stateDir}/qbittorrent";
+  profile = state.qbittorrent;
   qdir = "${profile}/qBittorrent";
   session = ''
     [LegalNotice]
@@ -57,7 +50,7 @@ in {
         message = "sanctum.media: separate the media and private state trees.";
       }
       {
-        assertion = lib.all (name: config.nixflix.${name}.mediaDirs == ["${mediaDir}/${roots.${name}}"] && config.nixflix.${name}.config.mediaManagement.copyUsingHardlinks) (builtins.attrNames roots);
+        assertion = lib.all (name: config.nixflix.${name}.mediaDirs == [roots.${name}] && config.nixflix.${name}.config.mediaManagement.copyUsingHardlinks) (builtins.attrNames roots);
         message = "sanctum.media: use the common media roots and hardlink imports.";
       }
     ];
@@ -68,7 +61,7 @@ in {
         qbittorrent = mkIf configureApplications {
           inherit categories;
           username._secret = config.sops.secrets."media/qbittorrent/username".path;
-          prowlarrCategoryMappings = genAttrs ["sonarr" "radarr" "lidarr" "sonarr-anime" "radarr-anime"] (_: []);
+          prowlarrCategoryMappings = genAttrs (layout.libraries ++ map (name: "${name}-anime") layout.videos) (_: []);
         };
       };
       torrentClients.qbittorrent = {
@@ -108,9 +101,9 @@ in {
           };
           "10-qbittorrent" = mkForce (genAttrs [profile qdir "${qdir}/config" "${qdir}/downloads"] (_: privateDir "qbittorrent"));
           qbittorrent = mkForce {};
-          "10-jellyfin"."${stateDir}/jellyfin" = privateDir "jellyfin";
+          "10-jellyfin".${state.jellyfin} = privateDir "jellyfin";
         }
-        (lib.mapAttrs' (name: _: lib.nameValuePair "10-${name}" (mkForce {"${stateDir}/${name}" = privateDir name;})) roots)
+        (lib.mapAttrs' (name: _: lib.nameValuePair "10-${name}" (mkForce {${state.${name}} = privateDir name;})) roots)
       ];
       services = {
         nixflix-setup-dirs = {
@@ -132,7 +125,7 @@ in {
         };
         qbittorrent = {
           serviceConfig.InaccessiblePaths = ["${qdir}/downloads"] ++ map (p: "-${p}") libraries;
-          serviceConfig.LoadCredential = mkIf (!configureApplications) ["webui:${stateDir}/.qbittorrent-webui"];
+          serviceConfig.LoadCredential = mkIf (!configureApplications) ["webui:${layout.webui}"];
           preStart = mkIf (!configureApplications) (lib.mkBefore ''
             set -eu
             umask 077

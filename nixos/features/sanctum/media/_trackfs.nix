@@ -6,12 +6,13 @@
 }: let
   media = config.sanctum.media;
   cfg = media.trackfs;
-  inherit (media) stateDir requiredPaths;
+  layout = import ./_layout.nix {inherit config lib;};
+  inherit (media) requiredPaths;
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;
-  library = lib.head config.nixflix.lidarr.mediaDirs;
-  downloads = config.nixflix.torrentClients.qbittorrent.categories.music;
-  mount = "/run/trackfs/view";
-  setup = "nixflix-setup-dirs.service";
+  library = layout.roots.lidarr;
+  downloads = layout.folder "lidarr";
+  inherit (layout.trackfs) mount ready catalogs;
+  inherit (layout) setup;
 in {
   options.sanctum.media.trackfs = {
     enable = lib.mkEnableOption "a read-only track view of CUE albums";
@@ -54,7 +55,7 @@ in {
         CacheDirectory = "trackfs";
         CacheDirectoryMode = "0700";
         UMask = "0077";
-        ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other --catalogs ${stateDir}/trackfs";
+        ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other --catalogs ${catalogs}";
         Restart = "on-failure";
         RestartSec = 5;
       };
@@ -69,7 +70,7 @@ in {
       postStart = ''
         for attempt in {1..100}; do
           if mountpoint -q ${mount}; then
-            ln -s view /run/trackfs/ready
+            ln -s ${mount} ${ready}
             exit 0
           fi
           sleep 0.1
@@ -77,19 +78,19 @@ in {
         exit 1
       '';
       postStop = ''
-        unlink /run/trackfs/ready || true
+        unlink ${ready} || true
         fusermount3 -uz ${mount} || true
       '';
     };
     systemd.services.lidarr = {
       after = ["trackfs.service"];
       wants = ["trackfs.service"];
-      serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-/run/trackfs/ready/${album}:${library}/${album}") (cfg.mappedAlbums ++ ["CUE Albums"]);
+      serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-${ready}/${album}:${library}/${album}") (cfg.mappedAlbums ++ ["CUE Albums"]);
     };
     systemd.services.jellyfin = {
       after = ["trackfs.service"];
       wants = ["trackfs.service"];
-      serviceConfig.BindReadOnlyPaths = ["-/run/trackfs/ready:${library}"];
+      serviceConfig.BindReadOnlyPaths = ["-${ready}:${library}"];
     };
   };
 }

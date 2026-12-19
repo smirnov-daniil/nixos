@@ -5,9 +5,10 @@
   ...
 }: let
   media = config.sanctum.media;
-  inherit (media) mediaDir;
+  layout = import ./_layout.nix {inherit config lib;};
+  inbox = "${media.mediaDir}/music-inbox";
   beetConfig = pkgs.writeText "beets.yaml" (builtins.toJSON {
-    directory = "${mediaDir}/music";
+    directory = layout.roots.lidarr;
     library = "/var/lib/tai-beets/library.db";
     plugins = ["fetchart" "embedart"];
     import = {
@@ -33,20 +34,20 @@ in {
   };
 
   config = lib.mkIf (media.enable && media.beets.enable) {
-    systemd.tmpfiles.rules = ["d ${mediaDir}/music-inbox 2770 lidarr media -"];
+    systemd.tmpfiles.rules = ["d ${inbox} 2770 lidarr media -"];
     systemd.services.tai-beets = {
       unitConfig.ConditionPathExists = media.requiredPaths;
       startAt = media.beets.schedule;
       environment.HOME = "/var/lib/tai-beets";
-      unitConfig.ConditionDirectoryNotEmpty = "${mediaDir}/music-inbox";
+      unitConfig.ConditionDirectoryNotEmpty = inbox;
       serviceConfig = {
         Type = "oneshot";
         User = "lidarr";
         Group = "media";
         StateDirectory = "tai-beets";
-        ExecStart = "${pkgs.beets}/bin/beet -c ${beetConfig} import -q ${mediaDir}/music-inbox";
+        ExecStart = "${pkgs.beets}/bin/beet -c ${beetConfig} import -q ${inbox}";
         ProtectSystem = "strict";
-        ReadWritePaths = ["${mediaDir}/music"];
+        ReadWritePaths = [layout.roots.lidarr];
         PrivateTmp = true;
         NoNewPrivileges = true;
         UMask = "0007";

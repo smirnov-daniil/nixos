@@ -1,8 +1,4 @@
-{
-  config,
-  lib,
-  ...
-}: {
+{config, ...}: {
   sanctum.media = {
     enable = true;
     configureApplications = false;
@@ -17,10 +13,9 @@
       "/srv/qbittorrent"
       "/var/lib/private/jellyseerr"
       "/var/lib/private/prowlarr"
-      "/srv/media/torrent"
+      "${config.sanctum.media.mediaDir}/torrent"
     ];
     jellyfinAlias = "/srv/jellyfin";
-    jellyfinAdmin = lib.mkDefault "server";
     uids = {
       sonarr = 274;
       radarr = 275;

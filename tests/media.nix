@@ -23,11 +23,13 @@
         lib,
         ...
       }: let
+        layout = import ../nixos/features/sanctum/media/_layout.nix {inherit config lib;};
+        inherit (config.sanctum.media) mediaDir stateDir jellyfinAdmin;
         accounts = {
           media =
-            lib.genAttrs ["sonarr" "radarr" "lidarr" "prowlarr" "jellyfin" "seerr"] (n: {
+            lib.genAttrs (layout.arr ++ ["jellyfin" "seerr"]) (n: {
               api = builtins.substring 0 32 (builtins.hashString "sha256" "test-${n}");
-              username = "fixture-admin";
+              username = jellyfinAdmin;
               password = "fixture-only-test";
             })
             // {
@@ -42,6 +44,26 @@
       in {
         imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
         nixpkgs.config.allowUnfree = true;
+        sanctum.media = {
+          mediaDir = "/srv/fixture-media";
+          stateDir = "/var/lib/fixture-media";
+        };
+        nixflix = {
+          sonarr.config.hostConfig.port = 18989;
+          radarr.config.hostConfig.port = 17878;
+          lidarr.config.hostConfig.port = 18686;
+          prowlarr.config.hostConfig.port = 19696;
+          jellyfin.network.internalHttpPort = 18096;
+          seerr.port = 15055;
+          torrentClients.qbittorrent.webuiPort = 18888;
+        };
+        services.bazarr.settings.general.port = 16767;
+        environment.etc."fixture-layout.json".text = builtins.toJSON {
+          inherit mediaDir stateDir jellyfinAdmin;
+          inherit (layout) setup torrent;
+          xmlCredentials = layout.xmlCredentials layout.arr;
+          ports = lib.genAttrs layout.daemons (name: config.sanctum.services.${layout.alias name}.port);
+        };
         system.stateVersion = "25.05";
         networking.useDHCP = false;
         virtualisation = {
@@ -87,9 +109,9 @@
             path = [pkgs.btrfs-progs pkgs.util-linux];
             script = ''
               set -eu
-              mkdir -p /srv/media
+              mkdir -p ${mediaDir}
               if ! test -d /mnt/data/media; then btrfs subvolume create /mnt/data/media; fi
-              mount -t btrfs -o subvol=media /dev/vdb /srv/media
+              mount -t btrfs -o subvol=media /dev/vdb ${mediaDir}
             '';
           };
           nixflix-setup-dirs = {

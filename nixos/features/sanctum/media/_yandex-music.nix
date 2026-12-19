@@ -9,16 +9,13 @@
   media = config.sanctum.media;
   cfg = media.yandexMusic;
   inherit (cfg) user;
-  inherit (media) mediaDir;
-  mount =
-    if media.trackfs.enable
-    then "/run/trackfs/view"
-    else "${mediaDir}/music";
+  layout = import ./_layout.nix {inherit config lib;};
+  mount = layout.music;
   dependency =
     if media.trackfs.enable
     then "trackfs.service"
-    else "nixflix-setup-dirs.service";
-  playlists = "${mediaDir}/music/Playlists";
+    else layout.setup;
+  playlists = "${layout.roots.lidarr}/Playlists";
   credential = "/var/lib/tai-media-keys/yandex-music";
 in {
   options.sanctum.media.yandexMusic = {

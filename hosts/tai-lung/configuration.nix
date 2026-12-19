@@ -10,27 +10,6 @@
     ...
   }: let
     lan = "enp3s0";
-    persistentServicePaths = {
-      bazarr = [config.services.bazarr.dataDir];
-      jellyfin = [
-        config.nixflix.jellyfin.cacheDir
-        config.nixflix.jellyfin.configDir
-        config.nixflix.jellyfin.dataDir
-      ];
-      lidarr = [config.nixflix.lidarr.dataDir];
-      prowlarr = [config.nixflix.prowlarr.dataDir];
-      qbittorrent = [config.services.qbittorrent.profileDir];
-      radarr = [config.nixflix.radarr.dataDir];
-      seerr = [config.nixflix.seerr.dataDir];
-      sonarr = [config.nixflix.sonarr.dataDir];
-    };
-    expectedServicePaths = lib.mapAttrs (name: _: let
-      root = "/var/lib/sanctum-media/${name}";
-    in
-      if name == "jellyfin"
-      then ["${root}/cache" "${root}/config" "${root}/data"]
-      else [root])
-    persistentServicePaths;
   in {
     imports = [
       inputs.nix-minecraft.nixosModules.minecraft-servers
@@ -46,24 +25,6 @@
       ./_media.nix
       self.nixosModules.rex-session
     ];
-
-    assertions =
-      lib.mapAttrsToList (service: paths: {
-        assertion = paths == expectedServicePaths.${service};
-        message = "${service} state moved away from its persistent Tai Lung path";
-      })
-      persistentServicePaths
-      ++ [
-        {
-          assertion = lib.all (secret: builtins.hasAttr secret config.sops.secrets) [
-            "croc"
-            "microbin"
-            "ttyd"
-            "vaultwarden"
-          ];
-          message = "Tai Lung Sanctum secrets are not fully declared";
-        }
-      ];
 
     system.stateVersion = "25.05";
 
@@ -221,7 +182,6 @@
     };
 
     systemd = {
-      tmpfiles.rules = ["d ${config.sanctum.media.backup.mountPoint} 0750 root root -"];
       sleep.settings.Sleep = {
         AllowSuspend = "no";
         AllowHibernation = "no";
@@ -232,8 +192,6 @@
 
     time.timeZone = "Europe/Moscow";
 
-    users.groups.media = {};
-
     zramSwap = {
       enable = true;
       algorithm = "lz4";
@@ -243,6 +201,8 @@
 
     sanctum = {
       displayName = "Tai Lung";
+      terminalUser = config.preferences.user.name;
+      media.jellyfinAdmin = config.preferences.user.name;
       jellystat.enable = true;
       scrutiny.enable = true;
       uptime-kuma.enable = true;

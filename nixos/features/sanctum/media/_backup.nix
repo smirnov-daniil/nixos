@@ -11,16 +11,11 @@
   unit = "restic-backups-tai-media";
   target = "${cfg.mountPoint}/tai-media";
   dumps = "/var/cache/${unit}/databases";
-  apps = ["lidarr" "prowlarr" "radarr" "sonarr"];
+  layout = import ./_layout.nix {inherit config lib;};
+  inherit (layout) state;
   jellystat = sanctum.jellystat.enable or false;
   dependencies = lib.optional jellystat "postgresql.service";
-  required =
-    lib.genAttrs apps (name: "${stateDir}/${name}/${name}.db")
-    // {
-      jellyfin = "${stateDir}/jellyfin/data/data/jellyfin.db";
-      bazarr = "${stateDir}/bazarr/db/bazarr.db";
-      seerr = "${stateDir}/seerr/db/db.sqlite3";
-    };
+  required = layout.databases;
   optional =
     lib.optionalAttrs config.services.navidrome.enable {
       navidrome = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";
@@ -57,6 +52,7 @@ in {
         message = "sanctum.media.backup: keep the repository separate from application state and media.";
       }
     ];
+    systemd.tmpfiles.rules = ["d ${cfg.mountPoint} 0750 root root -"];
     sanctum.generatedCredentials.restic = [unit];
     services.restic.backups.tai-media = {
       initialize = true;
@@ -70,15 +66,15 @@ in {
       paths =
         [
           dumps
-          "${stateDir}/qbittorrent/qBittorrent/data/BT_backup"
-          "${stateDir}/jellyfin/config"
-          "${stateDir}/jellyfin/data/plugins/configurations"
-          "${stateDir}/seerr/settings.json"
-          "${stateDir}/bazarr/config/config.yaml"
+          "${state.qbittorrent}/qBittorrent/data/BT_backup"
+          "${state.jellyfin}/config"
+          "${state.jellyfin}/data/plugins/configurations"
+          layout.seerrSettings
+          layout.bazarrSettings
         ]
-        ++ lib.optional media.trackfs.enable "${stateDir}/trackfs"
+        ++ lib.optional media.trackfs.enable layout.trackfs.catalogs
         ++ lib.optional (sanctum.updaterr.enable or false) "/var/lib/updaterr"
-        ++ map (name: "${stateDir}/${name}/config.xml") apps;
+        ++ map layout.xml layout.arr;
       pruneOpts = ["--keep-daily 7" "--keep-weekly 4" "--keep-monthly 6"];
       checkOpts = ["--read-data-subset=2%"];
       backupPrepareCommand = ''
@@ -86,7 +82,7 @@ in {
         umask 077
         ${pkgs.coreutils}/bin/mkdir -p ${target}
         ${pkgs.python3}/bin/python3 -I -B ${./snapshot.py} ${manifest} ${dumps}
-        ${lib.optionalString jellystat "${pkgs.util-linux}/bin/runuser -u jellystat -- ${config.services.postgresql.package}/bin/pg_dump -Fc jellystat > ${dumps}/jellystat.dump"}
+        ${lib.optionalString jellystat "${pkgs.util-linux}/bin/runuser -u jellystat -- ${config.services.postgresql.package}/bin/pg_dump -p ${toString config.services.postgresql.settings.port} -Fc jellystat > ${dumps}/jellystat.dump"}
       '';
       backupCleanupCommand = ''
         ${pkgs.coreutils}/bin/rm -f -- ${dumps}/{${databases}}.db{,-wal,-shm,-journal} ${dumps}/jellystat.dump

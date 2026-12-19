@@ -3,35 +3,33 @@
   lib,
   ...
 }: let
-  inherit (config) nixflix sanctum;
-  entry = port: description: {
-    inherit port description;
-  };
-  apps = {
-    bazarr = entry config.services.bazarr.settings.general.port "Subtitle manager";
-    jellyfin = entry nixflix.jellyfin.network.internalHttpPort "Self-hosted media server";
-    jellyseerr = entry nixflix.seerr.port "Media request manager";
-    lidarr = entry nixflix.lidarr.config.hostConfig.port "Music collection manager";
-    prowlarr = entry nixflix.prowlarr.config.hostConfig.port "Indexer manager";
-    qbittorrent = entry nixflix.torrentClients.qbittorrent.webuiPort "Bit Torrent Client";
-    radarr = entry nixflix.radarr.config.hostConfig.port "Movie collection manager";
-    sonarr = entry nixflix.sonarr.config.hostConfig.port "TV show manager";
+  layout = import ./_layout.nix {inherit config lib;};
+  descriptions = {
+    bazarr = "Subtitle manager";
+    jellyfin = "Self-hosted media server";
+    seerr = "Media request manager";
+    lidarr = "Music collection manager";
+    prowlarr = "Indexer manager";
+    qbittorrent = "Bit Torrent Client";
+    radarr = "Movie collection manager";
+    sonarr = "TV show manager";
   };
   homepageDescriptions = {
-    jellyseerr = "Media request and discovery manager";
+    seerr = "Media request and discovery manager";
     prowlarr = "PVR indexer manager";
     sonarr = "TV show collection manager";
   };
-in {
-  config.sanctum.services = lib.mkIf sanctum.media.enable (lib.mapAttrs (name: app:
-    app
-    // {
+  entry = name: port:
+    lib.nameValuePair (layout.alias name) {
       enable = true;
+      inherit port;
+      description = descriptions.${name};
       homepage = {
         enable = true;
         category = "Media";
-        description = homepageDescriptions.${name} or app.description;
+        description = homepageDescriptions.${name} or descriptions.${name};
       };
-    })
-  apps);
+    };
+in {
+  config.sanctum.services = lib.mkIf config.sanctum.media.enable (lib.mapAttrs' entry layout.ports);
 }

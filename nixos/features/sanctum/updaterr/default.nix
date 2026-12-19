@@ -8,22 +8,22 @@ import ../_service.nix "updaterr" ({
   ...
 }: let
   integrated = sanctum.media.enable or false;
-  inherit (config) nixflix;
-  apps = ["radarr" "sonarr"];
+  layout = import ../media/_layout.nix {inherit config lib;};
+  apps = layout.videos;
   units = map (app: "${app}.service") apps;
   peer = app: port: {
     port = lib.mkOption {
       type = lib.types.port;
       default =
         if integrated
-        then nixflix.${app}.config.hostConfig.port
+        then layout.ports.${app}
         else port;
     };
     dataDir = lib.mkOption {
       type = lib.types.str;
       default =
         if integrated
-        then nixflix.${app}.dataDir
+        then layout.state.${app}
         else "/var/lib/${app}";
     };
   };
@@ -46,7 +46,7 @@ in {
       type = lib.types.port;
       default =
         if integrated
-        then nixflix.torrentClients.qbittorrent.webuiPort
+        then layout.ports.qbittorrent
         else 8888;
     };
     autoDownload = lib.mkEnableOption "automatic downloads for missing Russian audio";
@@ -83,14 +83,32 @@ in {
   };
 
   config = let
-    setup = lib.optional integrated "nixflix-setup-dirs.service";
-    stage = "${cfg.mediaDir}/downloads/torrent/updaterr";
-    libraries = ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
+    setup = lib.optional integrated layout.setup;
+    downloads =
+      if integrated
+      then layout.torrent
+      else "${cfg.mediaDir}/downloads/torrent";
+    stage = "${downloads}/updaterr";
+    libraries =
+      if integrated
+      then map (name: layout.roots.${name}) apps
+      else ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
     policy = import ../../../../packages/updaterr/_settings.nix {
       inherit (cfg) autoDownload minSeeders maxMovieGiB maxEpisodeGiB;
     };
     package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;
   in {
+    assertions = [
+      {
+        assertion =
+          !integrated
+          || (cfg.mediaDir
+            == sanctum.media.mediaDir
+            && cfg.qbitPort == layout.ports.qbittorrent
+            && lib.all (app: cfg.${app}.port == layout.ports.${app} && cfg.${app}.dataDir == layout.state.${app}) apps);
+        message = "sanctum.updaterr: use the same directories and ports as the enabled media stack.";
+      }
+    ];
     users.groups.media = {};
     users.users.updaterr = {
       isSystemUser = true;
@@ -135,7 +153,10 @@ in {
         StateDirectory = "updaterr";
         StateDirectoryMode = "0700";
         WorkingDirectory = "/var/lib/updaterr";
-        LoadCredential = map (app: "${app}.xml:${cfg.${app}.dataDir}/config.xml") apps;
+        LoadCredential =
+          if integrated
+          then layout.xmlCredentials apps
+          else map (app: "${app}.xml:${cfg.${app}.dataDir}/config.xml") apps;
         LoadCredentialEncrypted = ["updaterr-qbit:${cfg.encryptedLogin}"];
         ExecStart = lib.getExe package;
         Restart = "on-failure";

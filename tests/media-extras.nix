@@ -1,7 +1,8 @@
 {...}: {
   perSystem = {pkgs, ...}: let
     music = import ../nixos/features/sanctum/media/_music-settings.nix {
-      sanctum.media = {
+      inherit (pkgs) lib;
+      config.sanctum.media = {
         mediaDir = "/srv/fixture";
         musicFetch = {
           maxAlbums = 5;
@@ -12,8 +13,8 @@
           soulseekPort = 15048;
         };
       };
-      nixflix.prowlarr.config.hostConfig.port = 19696;
-      nixflix.lidarr.config.hostConfig.port = 18686;
+      config.nixflix.prowlarr.config.hostConfig.port = 19696;
+      config.nixflix.lidarr.config.hostConfig.port = 18686;
     };
     monitors = import ../nixos/features/sanctum/uptime-kuma/_monitors.nix {
       sanctum = {

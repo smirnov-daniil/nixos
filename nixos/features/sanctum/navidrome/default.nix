@@ -9,7 +9,8 @@ import ../_service.nix "navidrome" ({
   published = sanctum.nginx.enable or false;
   integrated = sanctum.media.enable or false;
   trackfs = integrated && sanctum.media.trackfs.enable;
-  library = "${sanctum.media.mediaDir}/music";
+  layout = import ../media/_layout.nix {inherit config lib;};
+  library = layout.roots.lidarr;
 in {
   registry = {
     port = server.settings.Port;
@@ -41,7 +42,7 @@ in {
       serviceConfig.BindReadOnlyPaths = [
         (
           if trackfs
-          then "/run/trackfs/view:${library}"
+          then "${layout.music}:${library}"
           else library
         )
       ];

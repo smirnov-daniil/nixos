@@ -54,6 +54,10 @@
     };
   };
   bad = evaluate {
+    nixflix.sonarr.settings.server.port = 18888;
+    nixflix.radarr.config.hostConfig.urlBase = "/movies";
+    sanctum.updaterr.enable = true;
+    sanctum.updaterr.sonarr.port = 11111;
     sanctum.media.stateDir = "/srv/media/private";
     sanctum.media.preferences.applications = ["jellyfin"];
   };
@@ -92,6 +96,9 @@ in
   assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [local managed];
   assert rejected "separate the media";
   assert rejected "requires application-owned state";
+  assert rejected "nixflix.sonarr.config.hostConfig.port";
+  assert rejected "nixflix.radarr.config.hostConfig.port";
+  assert rejected "use the same directories and ports";
   assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
   assert managed.sanctum.media.preferences.ruTracker == null && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
@@ -101,6 +108,18 @@ in
   assert lib.hasInfix "AssertPathExists=!/var/lib/test-media/.qbittorrent-webui" managed.systemd.units."nixflix-setup-dirs.service".text;
   assert enabled local == services && enabled managed == lib.sort builtins.lessThan (services ++ ["updaterr"]);
   assert managed.sanctum.updaterr.qbitPort == 18888 && managed.sanctum.updaterr.sonarr.port == 18989;
+  assert lib.all (name: let
+    template = managed.sops.templates."media-${name}.xml";
+    credential = "${name}.xml:${template.path}";
+  in
+    template.owner
+    == "root"
+    && template.mode == "0400"
+    && lib.hasInfix managed.sops.placeholder."media/${name}/api" template.content
+    && lib.elem credential managed.systemd.services.updaterr.serviceConfig.LoadCredential
+    && lib.elem credential managed.systemd.services.unpackerr.serviceConfig.LoadCredential
+    && lib.elem credential managed.systemd.services.tai-media-report.serviceConfig.LoadCredential)
+  ["radarr" "sonarr"];
   assert managed.sanctum.updaterr.mediaDir == "/mnt/media" && managed.sanctum.updaterr.radarr.dataDir == "/var/lib/test-media/radarr";
   assert !(managed.systemd.services ? trackfs) && !(managed.systemd.services ? tai-music-fetch);
   assert !lib.elem "trackfs.service" managed.systemd.services.tai-yandex-music.requires;

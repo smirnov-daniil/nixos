@@ -10,7 +10,8 @@
   }: let
     media = config.sanctum.media;
     cfg = media.browsec;
-    searchers = ["radarr" "sonarr" "lidarr" "prowlarr" "bazarr" "seerr"];
+    layout = import ./_layout.nix {inherit config lib;};
+    inherit (layout) searchers;
     operators = "browsec-operators";
     socks = config.services.browsec-headless.socks;
     proxy = "socks5://${socks.address}:${toString socks.port}";
@@ -54,7 +55,7 @@
         };
         tun = {
           enable = true;
-          users = searchers ++ lib.optionals media.musicFetch.enable ["tai-albums" "tai-soul"];
+          users = searchers ++ lib.optionals media.musicFetch.enable layout.downloaders;
           mode = "split";
           routing = {
             default = "proxy";

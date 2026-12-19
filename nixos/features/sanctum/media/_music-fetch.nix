@@ -6,13 +6,14 @@
 }: let
   media = config.sanctum.media;
   cfg = media.musicFetch;
-  inherit (media) mediaDir stateDir;
-  settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix config));
-  daemons = ["tai-albums" "tai-soul"];
+  layout = import ./_layout.nix {inherit config lib;};
+  inherit (media) mediaDir;
+  settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix {inherit config lib;}));
+  daemons = layout.downloaders;
   python = pkgs.python3.withPackages (ps: [ps.fastbencode ps.requests ps.mutagen]);
   cmd = "${python}/bin/python3 -I -B ${./music-fetch.py}";
   base = "${mediaDir}/likes";
-  target = "${mediaDir}/music/Yandex";
+  target = "${layout.roots.lidarr}/Yandex";
   owner = media.yandexMusic.user;
   guard = "browsec-guard.service";
   shared = {
@@ -46,7 +47,7 @@
         Restart = "on-failure";
         RestartSec = 30;
         ReadWritePaths = ["${base}/${name}"];
-        InaccessiblePaths = ["${mediaDir}/music" "${mediaDir}/downloads"];
+        InaccessiblePaths = [layout.roots.lidarr layout.downloads];
         IPAddressDeny = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" "169.254.0.0/16" "fe80::/10"];
         IPAddressAllow = cfg.allowedNetworks;
         Nice = 10;
@@ -129,7 +130,7 @@ in {
             Group = "media";
             StateDirectory = "tai-music-fetch";
             StateDirectoryMode = "0700";
-            LoadCredential = map (app: "${app}.xml:${stateDir}/${app}/config.xml") ["prowlarr" "lidarr"];
+            LoadCredential = layout.xmlCredentials ["prowlarr" "lidarr"];
             ExecStart = "${cmd} run";
             ReadWritePaths = [target];
             IPAddressDeny = ["any"];

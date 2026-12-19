@@ -1,28 +1,16 @@
-state = "/var/lib/sanctum-media"
-media = "/srv/media"
-torrent = f"{media}/downloads/torrent"
-setup = "nixflix-setup-dirs.service"
-services = {
-    "sonarr": 8989,
-    "radarr": 7878,
-    "lidarr": 8686,
-    "prowlarr": 9696,
-    "qbittorrent": 8888,
-    "jellyfin": 8096,
-    "seerr": 5055,
-    "bazarr": 6767,
-}
+import json
+from datetime import timedelta
 
 
 def wait_for_stack():
-    machine.wait_for_unit(setup, timeout=90)
-    machine.wait_for_unit("multi-user.target", timeout=360)
+    machine.wait_for_unit(setup, timeout=timedelta(seconds=90))
+    machine.wait_for_unit("multi-user.target", timeout=timedelta(seconds=360))
     machine.succeed(
         "systemctl --failed --no-legend | tee /tmp/failed; test ! -s /tmp/failed"
     )
     for service, port in services.items():
-        machine.wait_for_unit(f"{service}.service", timeout=60)
-        machine.wait_for_open_port(port, timeout=60)
+        machine.wait_for_unit(f"{service}.service", timeout=timedelta(seconds=60))
+        machine.wait_for_open_port(port, timeout=timedelta(seconds=60))
         machine.succeed(f"test $(stat -c %a:%U {state}/{service}) = 700:{service}")
 
 
@@ -33,9 +21,12 @@ def verify_music():
 
 with subtest("Initialize using synthetic SOPS data and a dedicated Btrfs disk"):
     machine.start(allow_reboot=True)
-    machine.wait_for_unit("sops-install-secrets.service", timeout=90)
+    machine.wait_for_unit("sops-install-secrets.service", timeout=timedelta(seconds=90))
+    layout = json.loads(machine.succeed("cat /etc/fixture-layout.json"))
+    media, state = layout["mediaDir"], layout["stateDir"]
+    setup, torrent, services = layout["setup"], layout["torrent"], layout["ports"]
     wait_for_stack()
-    page = machine.succeed("curl -fsS http://127.0.0.1:8096/web/index.html")
+    page = machine.succeed(f"curl -fsS http://127.0.0.1:{services['jellyfin']}/web/index.html")
     assert "</head>" in page and "skip-intro-button.js" not in page
     machine.succeed("python /etc/media-api.py initialize")
     machine.succeed("test $(sysctl -n fs.protected_hardlinks) = 1")
@@ -49,7 +40,7 @@ with subtest("Initialize using synthetic SOPS data and a dedicated Btrfs disk"):
         )
 
 with subtest("Download a private fixture via loopback, then link it as Lidarr"):
-    machine.succeed("cd /tmp && python /etc/media-api.py download", timeout=55)
+    machine.succeed("cd /tmp && python /etc/media-api.py download", timeout=timedelta(seconds=55))
     source = f"{torrent}/music/fixture.wav"
     machine.succeed(f"test $(stat -c %a:%U:%g {source}) = 664:qbittorrent:987")
     machine.succeed(f"runuser -u lidarr -- ln {source} {media}/music/")
@@ -102,7 +93,7 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
     machine.succeed("systemctl reset-failed")
     machine.succeed(
         "/run/booted-system/specialisation/tai-lung/bin/switch-to-configuration test",
-        timeout=360,
+        timeout=timedelta(seconds=360),
     )
     machine.fail("command -v tai-lung-media")
     machine.succeed("systemctl start lidarr && ! systemctl is-active lidarr")
@@ -117,7 +108,7 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
     machine.succeed(
         f"mv {state}/saved-webui {state}/.qbittorrent-webui && systemctl reset-failed && systemctl start "
         + " ".join(services),
-        timeout=300,
+        timeout=timedelta(seconds=300),
     )
     wait_for_stack()
     verify_music()
@@ -132,7 +123,7 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
 with subtest("Import within each service mount namespace and preserve the queue"):
     machine.succeed(f"test $(stat -c %a {media}/music) = 2755")
     machine.succeed(f"mkdir -p /srv/lidarr /srv/qbittorrent {media}/torrent")
-    machine.succeed("systemctl restart " + " ".join(services), timeout=300)
+    machine.succeed("systemctl restart " + " ".join(services), timeout=timedelta(seconds=300))
     wait_for_stack()
     for name in services:
         ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
@@ -161,8 +152,8 @@ with subtest("Import within each service mount namespace and preserve the queue"
     for name in ("bazarr", "qbittorrent", "jellyfin", "seerr", "prowlarr"):
         machine.fail(f"{as_service(name)} touch {media}/music/artist/forbidden")
     machine.succeed("systemctl restart qbittorrent")
-    machine.wait_for_open_port(8888)
-    machine.wait_until_succeeds("python /etc/media-api.py seed", timeout=45)
+    machine.wait_for_open_port(services["qbittorrent"])
+    machine.wait_until_succeeds("python /etc/media-api.py seed", timeout=timedelta(seconds=45))
     verify_music()
     machine.succeed(f"systemctl stop {setup} && mv {state}/.enabled {state}/disabled")
     machine.succeed("systemctl start lidarr && ! systemctl is-active lidarr")

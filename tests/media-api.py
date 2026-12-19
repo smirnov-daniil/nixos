@@ -10,13 +10,15 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-root = Path("/srv/media")
-torrents = root / "downloads/torrent"
+layout = json.loads(Path("/etc/fixture-layout.json").read_text())
+root = Path(layout["mediaDir"])
+ports = layout["ports"]
+torrents = Path(layout["torrent"])
 clients = {
-    "sonarr": (8989, "v3", "tvCategory", "tv"),
-    "radarr": (7878, "v3", "movieCategory", "movies"),
-    "lidarr": (8686, "v1", "musicCategory", "music"),
-    "prowlarr": (9696, "v1", "category", "prowlarr"),
+    "sonarr": ("v3", "tvCategory", "tv"),
+    "radarr": ("v3", "movieCategory", "movies"),
+    "lidarr": ("v1", "musicCategory", "music"),
+    "prowlarr": ("v1", "category", "prowlarr"),
 }
 
 
@@ -27,7 +29,7 @@ def fixture_key(name):
 if sys.argv[1] == "application-settings":
     if not Path("/run/fixture/media.json").is_file():
         sys.exit("Only available in the synthetic media VM")
-    state = Path("/var/lib/sanctum-media")
+    state = Path(layout["stateDir"])
     for name in clients:
         path = state / name / "config.xml"
         tree = ET.parse(path)
@@ -43,52 +45,58 @@ if sys.argv[1] == "application-settings":
     sys.exit(0)
 
 
-def api(name, port, path, data=None):
+def api(name, path, data=None):
     key = fixture_key(name)
     headers = {"X-Emby-Token" if name == "jellyfin" else "X-Api-Key": key}
     if data is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(data).encode()
     req = urllib.request.Request(
-        f"http://127.0.0.1:{port}/{path}", headers=headers, data=data
+        f"http://127.0.0.1:{ports[name]}/{path}", headers=headers, data=data
     )
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.load(response)
 
 
 def verify_apps():
-    for name, (port, version, field, category) in clients.items():
+    for name, (version, field, category) in clients.items():
         base = f"api/{version}"
-        (client,) = api(name, port, f"{base}/downloadclient")
+        (client,) = api(name, f"{base}/downloadclient")
         assert client["implementationName"] == "qBittorrent", name
         values = {item["name"]: item.get("value") for item in client["fields"]}
-        assert values[field] == category and int(values["port"]) == 8888, name
+        assert values[field] == category and int(values["port"]) == ports["qbittorrent"], name
         if name != "prowlarr":
-            (folder,) = api(name, port, f"{base}/rootfolder")
+            (folder,) = api(name, f"{base}/rootfolder")
             assert folder["path"] == str(root / category), name
-            assert api(name, port, f"{base}/config/mediamanagement")[
+            assert api(name, f"{base}/config/mediamanagement")[
                 "copyUsingHardlinks"
             ], name
-    folders = api("jellyfin", 8096, "Library/VirtualFolders")
+    folders = api("jellyfin", "Library/VirtualFolders")
     assert {p for f in folders for p in f["Locations"]} == {
         str(root / name) for name in ("movies", "music", "tv")
     }
     admin = next(
         user
-        for user in api("jellyfin", 8096, "Users")
-        if user["Name"] == "fixture-admin"
+        for user in api("jellyfin", "Users")
+        if user["Name"] == layout["jellyfinAdmin"]
     )
     identity = Path("/root/original-admin")
     if sys.argv[1] == "initialize":
+        assert Path("/run/fixture/media.json").is_file()
+        assert len(layout["xmlCredentials"]) == len(clients)
+        for credential in layout["xmlCredentials"]:
+            label, filename = credential.split(":", 1)
+            name = label.removesuffix(".xml")
+            assert name in clients and ET.parse(filename).findtext("ApiKey") == fixture_key(name)
         identity.write_text(admin["Id"])
-        api("lidarr", 8686, "api/v1/tag", {"label": "preserve-fixture"})
+        api("lidarr", "api/v1/tag", {"label": "preserve-fixture"})
     assert admin["Id"] == identity.read_text()
     assert any(
-        tag["label"] == "preserve-fixture" for tag in api("lidarr", 8686, "api/v1/tag")
+        tag["label"] == "preserve-fixture" for tag in api("lidarr", "api/v1/tag")
     )
     for name in ["sonarr", "radarr"]:
-        connections = api("seerr", 5055, f"api/v1/settings/{name}")
-        assert len(connections) == 1 and connections[0]["port"] == clients[name][0], (
+        connections = api("seerr", f"api/v1/settings/{name}")
+        assert len(connections) == 1 and connections[0]["port"] == ports[name], (
             name
         )
 
@@ -96,7 +104,7 @@ def verify_apps():
 session = urllib.request.build_opener(
     urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
 )
-url = "http://127.0.0.1:8888/api/v2/"
+url = f"http://127.0.0.1:{ports['qbittorrent']}/api/v2/"
 login = urllib.parse.urlencode(
     {"username": "fixture", "password": "adminadmin"}
 ).encode()
@@ -108,7 +116,7 @@ assert Path(preferences["save_path"]) == torrents / "default"
 assert Path(preferences["temp_path"]) == torrents / "temp"
 categories = json.load(session.open(url + "torrents/categories", timeout=5))
 assert {k: Path(v["savePath"]) for k, v in categories.items()} == {
-    c: torrents / c for _, _, _, c in clients.values()
+    c: torrents / c for _, _, c in clients.values()
 }
 
 if sys.argv[1] == "download":
