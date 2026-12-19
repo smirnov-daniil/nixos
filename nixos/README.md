@@ -159,6 +159,12 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### Music streaming
+
+[`sanctum-navidrome`](features/sanctum/navidrome/default.nix) and [`sanctum-feishin`](features/sanctum/feishin/default.nix) are separate services in `sanctum`. Enable each with `sanctum.navidrome.enable` and `sanctum.feishin.enable`. With Sanctum nginx enabled, the public names default to `navidrome.<domain>` and `music.<domain>`. Restrict access with each service's `allowedNetworks`. The public Navidrome proxy returns 503 until the local database contains an administrator.
+
+With `sanctum.media` enabled, Navidrome sees the music library read-only. Enabling TrackFS also makes Navidrome wait for its mount. A standalone Navidrome uses the native `services.navidrome.settings.MusicFolder` option. Feishin follows the registered Navidrome domain. Set `services.feishin.settings.SERVER_URL` to point at another server.
+
 ### FLAC albums on Tai Lung
 
 For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. TrackFS can also read 16-bit and 24-bit APE and WavPack images with matching external CUE files. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC and FLAC 24bit entries to the preferred end of the `Any` and `Lossless` profiles. Other profiles and cutoff IDs stay unchanged.

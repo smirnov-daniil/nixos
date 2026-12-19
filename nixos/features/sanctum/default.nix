@@ -2,8 +2,10 @@
   serviceNames = [
     "cockpit"
     "croc"
+    "feishin"
     "homepage"
     "microbin"
+    "navidrome"
     "nginx"
     "skinem"
     "ttyd"

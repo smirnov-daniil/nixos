@@ -188,6 +188,7 @@
         country = "de";
         auth.sourceCountry = "ru";
       };
+      feishin.settings.SERVER_NAME = "Tai Lung";
       flaresolverr.enable = true;
       skinem.package = inputs.skinem.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server.overrideAttrs (old: {
         postPatch =
@@ -256,6 +257,8 @@
     };
 
     sanctum = {
+      navidrome.enable = true;
+      feishin.enable = true;
       media.browsec = {
         enable = true;
         operators = [config.preferences.user.name];

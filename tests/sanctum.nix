@@ -17,12 +17,15 @@
         self.nixosModules.sanctum-cockpit
         self.nixosModules.sanctum-homepage
         self.nixosModules.sanctum-media
+        self.nixosModules.sanctum-navidrome
+        self.nixosModules.sanctum-feishin
         self.nixosModules.sanctum-croc
         {
           boot.isContainer = true;
           system.stateVersion = "25.11";
           users.users.operator.isNormalUser = true;
           services.openssh.enable = true;
+          services.navidrome.settings.Port = 14533;
           sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
           sops.age.keyFile = "/tmp/test-age-key";
           sanctum = {
@@ -33,12 +36,28 @@
             ttyd.enable = true;
             cockpit.enable = true;
             homepage.enable = true;
+            navidrome.enable = true;
+            feishin.enable = true;
+            services.navidrome.domain = "listen.example.org";
+            services.feishin.port = 14534;
             croc.enable = true;
             services.ttyd.allowedNetworks = ["100.64.0.0/10" "192.0.2.0/24"];
           };
         }
       ];
     };
+    standalone =
+      (lib.nixosSystem {
+        inherit system;
+        modules = [
+          self.nixosModules.sanctum-navidrome
+          {
+            system.stateVersion = "25.11";
+            sanctum.navidrome.enable = true;
+            services.nginx.enable = true;
+          }
+        ];
+      }).config;
     inherit (fixture) config;
     inherit (config.services) cockpit ttyd;
     inherit (config.services.nginx) virtualHosts;
@@ -65,6 +84,14 @@
     assert builtins.all (host: host.forceSSL && host.enableACME && host.locations."/".proxyWebsockets) [terminal console];
     assert terminal.locations."/".proxyPass == "http://127.0.0.1:${toString ttyd.port}";
     assert console.locations."/".proxyPass == "http://127.0.0.1:${toString cockpit.port}";
+    assert virtualHosts."listen.example.org".locations."/".proxyPass == "http://127.0.0.1:14533";
+    assert virtualHosts."music.example.org".locations."/".proxyPass == "http://127.0.0.1:14534";
+    assert config.services.feishin.settings.SERVER_URL == "https://listen.example.org";
+    assert (lib.head virtualHosts."music.localhost".listen).port == 14534;
+    assert !lib.elem "trackfs.service" config.systemd.services.navidrome.requires;
+    assert !(standalone.services.nginx.virtualHosts ? "navidrome.localhost");
+    assert !(standalone.systemd.services ? navidrome-public);
+    assert !(standalone.systemd.services.navidrome.environment ? ND_MUSICFOLDER);
     assert terminal.extraConfig == "allow 100.64.0.0/10;\nallow 192.0.2.0/24;\ndeny all;\n";
     assert console.extraConfig == "";
     assert admin.Terminal.href == "https://terminal.example.org";

@@ -7,7 +7,6 @@
   inherit (config.sanctum.media) stateDir mediaDir;
   gate = "${stateDir}/.enabled";
   local = "127.0.0.1";
-  musicDomain = "navidrome.${config.sanctum.domain}";
   keys = "/var/lib/tai-media-keys";
   guarded = {unitConfig.ConditionPathExists = [gate];};
   withKey = name: {
@@ -33,51 +32,6 @@
     match.strong_rec_thresh = 0.04;
   });
 in {
-  sanctum.services.navidrome = {
-    enable = true;
-    domain = musicDomain;
-    port = config.services.navidrome.settings.Port;
-  };
-  services.nginx.virtualHosts.${musicDomain}.locations."/".extraConfig = ''
-    access_log off;
-    if (!-f /run/navidrome-public/ready) { return 503; }
-    proxy_buffering off;
-  '';
-  services.navidrome = {
-    enable = true;
-    group = "media";
-    settings = {
-      Address = local;
-      Port = 4533;
-      Scanner.Schedule = "@every 30m";
-      EnableSharing = false;
-      EnableDownloads = false;
-    };
-  };
-  sanctum.services.feishin = {
-    enable = true;
-    domain = "music.${config.sanctum.domain}";
-    port = 4534;
-  };
-  services.feishin = {
-    enable = true;
-    domain = "music.localhost";
-    settings = {
-      ANALYTICS_DISABLED = "true";
-      SERVER_NAME = "Tai Lung";
-      SERVER_URL = "https://${musicDomain}";
-      SERVER_TYPE = "navidrome";
-    };
-    nginx = {
-      enable = true;
-      virtualHost.listen = [
-        {
-          addr = local;
-          port = config.sanctum.services.feishin.port;
-        }
-      ];
-    };
-  };
   systemd.tmpfiles.rules = ["d ${mediaDir}/music-inbox 2770 lidarr media -"];
   services.postgresql = {
     ensureDatabases = ["jellystat"];
@@ -117,7 +71,7 @@ in {
     interval = "Sun *-*-01..07 04:00:00";
   };
   systemd.services = lib.mkMerge [
-    (lib.genAttrs ["navidrome" "uptime-kuma" "scrutiny" "scrutiny-collector" "tai-beets" "jellystat" "tai-media-keys"] (_: guarded))
+    (lib.genAttrs ["uptime-kuma" "scrutiny" "scrutiny-collector" "tai-beets" "jellystat" "tai-media-keys"] (_: guarded))
     {
       tai-media-keys = {
         serviceConfig = {
@@ -150,33 +104,6 @@ in {
           '');
         }
       ];
-      navidrome = {
-        after = ["trackfs.service"];
-        requires = ["trackfs.service"];
-        environment.ND_MUSICFOLDER = "${mediaDir}/music";
-        serviceConfig.BindReadOnlyPaths = ["/run/trackfs/view:${mediaDir}/music"];
-      };
-      navidrome-public = {
-        wantedBy = ["navidrome.service"];
-        after = ["navidrome.service"];
-        bindsTo = ["navidrome.service"];
-        partOf = ["navidrome.service"];
-        serviceConfig = {
-          User = "navidrome";
-          Group = "media";
-          RuntimeDirectory = "navidrome-public";
-          ProtectSystem = "strict";
-          PrivateNetwork = true;
-          Type = "simple";
-          RemainAfterExit = true;
-        };
-        script = ''
-          until [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly /var/lib/navidrome/navidrome.db 'SELECT EXISTS(SELECT 1 FROM user WHERE is_admin = 1)')" = 1 ]; do
-            sleep 10
-          done
-          touch /run/navidrome-public/ready
-        '';
-      };
       tai-beets = {
         startAt = "*-*-* *:23:00";
         environment.HOME = "/var/lib/tai-beets";
