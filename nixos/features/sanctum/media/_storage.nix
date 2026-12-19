@@ -75,7 +75,7 @@ in {
         enable = true;
         openFirewall = false;
         profileDir = profile;
-        webuiPort = config.sanctum.qbittorrent.port;
+        webuiPort = lib.mkDefault 8888;
         password = mkIf configureApplications {_secret = config.sops.secrets."media/qbittorrent/password".path;};
         downloadsDir = torrent;
         categories = paths;

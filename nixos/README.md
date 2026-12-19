@@ -117,7 +117,7 @@ Before intentionally removing the TUN module or rolling back to a generation wit
 
 ## Optional Nixflix stack
 
-Import [sanctum-media](features/sanctum/media/default.nix) and enable it on a new host with a dedicated Btrfs subvolume and SOPS configured. The module registers all eight services with Sanctum. Nixflix runs the four Arr services, Jellyfin, Seerr and qBittorrent. Bazarr uses the native NixOS module. Keep standalone daemons disabled.
+Import [sanctum-media](features/sanctum/media/default.nix) and enable it on a new host with a dedicated Btrfs subvolume and SOPS configured. The module registers all eight services with Sanctum. Nixflix runs the four Arr services, Jellyfin, Seerr and qBittorrent. Bazarr uses the native NixOS module. The eight services share this module. There are no separate Sanctum switches for them.
 
 ```nix
 {
@@ -128,6 +128,8 @@ Import [sanctum-media](features/sanctum/media/default.nix) and enable it on a ne
   };
 }
 ```
+
+[The registry](features/sanctum/media/_registry.nix) derives ports from each application. For example, set `nixflix.sonarr.config.hostConfig.port`, `nixflix.jellyfin.network.internalHttpPort`, `nixflix.seerr.port` or `nixflix.torrentClients.qbittorrent.webuiPort` to change both the listener and proxy target. The public Seerr name remains `jellyseerr`. Use `sanctum.services.<name>.allowedNetworks` for access restrictions.
 
 Mount the Btrfs subvolume `/media` at `mediaDir` (default `/srv/media`). The module creates `music`, `movies`, `tv` and `downloads/torrent/{music,movies,tv,prowlarr,default,temp}` on the same subvolume for hardlinks. Private state goes into `stateDir` (default `/var/lib/sanctum-media`). Check `uids` and `gids` for conflicts. The qBittorrent resume format defaults to `Legacy`. Match `resumeStorage` to an existing profile.
 
@@ -218,6 +220,6 @@ Registration leaves the service off. On a host that imports `sanctum`, set `sanc
 
 [`_service.nix`](features/sanctum/_service.nix) exports `nixosModules.sanctum-<name>`, imports `sanctum-core` and adds `sanctum.<name>.enable`. The callback receives `cfg` (the service's options), `sanctum` (all Sanctum settings), the NixOS `config`, `lib`, `pkgs`, `name`, `inputs` and `self`. Use `imports` for prerequisites, `options` for service settings and `description` for the enable option. The helper applies `config` and `registry` only when enabled. Keep package overrides, credentials and upstream NixOS settings in the leaf.
 
-- For HTTP, `registry` creates an enabled [`sanctum.services.<name>`](features/sanctum/_core-options.nix) entry with domain `<name>.<sanctum.domain>`. [nginx](features/sanctum/nginx/default.nix) proxies to the loopback address on `registry.port`, which must be nonzero. Empty `allowedNetworks` means public access. [Homepage](features/sanctum/homepage/default.nix) lists entries with `homepage.enable = true` and monitors the HTTPS link unless `siteMonitor` overrides it. See [Sonarr](features/sanctum/arr/sonarr.nix) for a fixed-port example.
+- For HTTP, `registry` creates an enabled [`sanctum.services.<name>`](features/sanctum/_core-options.nix) entry with domain `<name>.<sanctum.domain>`. [nginx](features/sanctum/nginx/default.nix) proxies to the loopback address on `registry.port`, which must be nonzero. Empty `allowedNetworks` means public access. [Homepage](features/sanctum/homepage/default.nix) lists entries with `homepage.enable = true` and monitors the HTTPS link unless `siteMonitor` overrides it. See [Updaterr](features/sanctum/updaterr/default.nix) for an example.
 - For a custom virtual host, set `registry.reverseProxy = false` and define the routes in the leaf. Skinem imports and enables nginx, uses [its own routes](features/sanctum/skinem/_virtual-host.nix) and registers a separate health URL and widget. All enabled entries need distinct domains. nginx also reserves the base domain and the SSH-over-TLS name when configured.
 - For raw TCP or infrastructure, omit `registry`. [Croc](features/sanctum/croc/default.nix) configures its own ports and firewall. Like [ttyd](features/sanctum/ttyd/default.nix), it imports SOPS itself and passes secrets through systemd credentials. Never put secret values in the registry.

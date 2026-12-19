@@ -16,8 +16,7 @@
         self.nixosModules.sanctum-ttyd
         self.nixosModules.sanctum-cockpit
         self.nixosModules.sanctum-homepage
-        self.nixosModules.sanctum-sonarr
-        self.nixosModules.sanctum-radarr
+        self.nixosModules.sanctum-media
         self.nixosModules.sanctum-croc
         {
           boot.isContainer = true;
@@ -34,7 +33,6 @@
             ttyd.enable = true;
             cockpit.enable = true;
             homepage.enable = true;
-            sonarr.enable = true;
             croc.enable = true;
             services.ttyd.allowedNetworks = ["100.64.0.0/10" "192.0.2.0/24"];
           };
@@ -73,11 +71,8 @@
     assert admin.Cockpit.href == "https://cockpit.example.org";
     assert !config.services.radarr.enable && !(config.sanctum.services ? radarr);
     assert config.services.croc.enable && !(config.sanctum.services ? croc);
-    assert config.services.sonarr.enable && !config.services.sonarr.openFirewall;
-    assert virtualHosts."sonarr.example.org".locations."/".proxyPass == "http://127.0.0.1:8989";
-    assert media.sonarr.href == "https://sonarr.example.org";
-    assert media.sonarr.siteMonitor == media.sonarr.href;
-    assert media.sonarr.icon == "sonarr.svg" && !(media.sonarr ? widget); true;
+    assert !config.services.sonarr.enable && !(config.sanctum.services ? sonarr);
+    assert !(virtualHosts ? "sonarr.example.org") && media == {}; true;
   in {
     checks.sanctum-invariants = assert invariants; pkgs.runCommand "sanctum-invariants" {} "touch $out";
   };

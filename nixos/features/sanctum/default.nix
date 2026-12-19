@@ -1,18 +1,10 @@
 {self, ...}: let
   serviceNames = [
-    "bazarr"
     "cockpit"
     "croc"
     "homepage"
-    "jellyfin"
-    "jellyseerr"
-    "lidarr"
     "microbin"
     "nginx"
-    "prowlarr"
-    "qbittorrent"
-    "radarr"
-    "sonarr"
     "skinem"
     "ttyd"
     "updaterr"

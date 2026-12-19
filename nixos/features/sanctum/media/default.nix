@@ -2,12 +2,11 @@
   inputs,
   self,
   ...
-}: let
-  leaves = ["bazarr" "jellyfin" "jellyseerr" "lidarr" "prowlarr" "qbittorrent" "radarr" "sonarr"];
-in {
+}: {
   flake.nixosModules.sanctum-media = {
     config,
     lib,
+    pkgs,
     ...
   }: let
     inherit (lib) mkOption types;
@@ -48,6 +47,11 @@ in {
       apikey = secret "${name}/api";
     };
     jf = "${cfg.stateDir}/jellyfin";
+    index = "${pkgs.jellyfin-web}/share/jellyfin-web/index.html";
+    patchedIndex = pkgs.runCommand "jellyfin-index.html" {} ''
+      sed "s#</head>#<script src=\"configurationpage?name=skip-intro-button.js\"></script></head>#" ${index} > $out
+      grep -q 'skip-intro-button.js' $out
+    '';
     directory = default:
       mkOption {
         inherit default;
@@ -58,14 +62,14 @@ in {
       default = {};
     };
   in {
-    imports =
-      [
-        inputs.nixflix.nixosModules.default
-        inputs.sops-nix.nixosModules.sops
-        ./_storage.nix
-        ./_configure.nix
-      ]
-      ++ map (name: self.nixosModules."sanctum-${name}") leaves;
+    imports = [
+      self.nixosModules.sanctum-core
+      inputs.nixflix.nixosModules.default
+      inputs.sops-nix.nixosModules.sops
+      ./_registry.nix
+      ./_storage.nix
+      ./_configure.nix
+    ];
     options.sanctum.media = {
       enable = lib.mkEnableOption "Nixflix with the Sanctum media registry";
       configureApplications = mkOption {
@@ -85,12 +89,7 @@ in {
       };
     };
     config = lib.mkIf cfg.enable {
-      sanctum = lib.genAttrs leaves (_: {enable = true;});
       assertions = [
-        {
-          assertion = lib.all (name: config.sanctum.${name}.enable) leaves;
-          message = "sanctum.media requires all eight Sanctum media entries.";
-        }
         {
           assertion = lib.all (name: !config.services.${name}.enable) ["jellyfin" "seerr" "sonarr" "radarr" "lidarr" "prowlarr"];
           message = "Nixflix must be the sole owner of its media daemons.";
@@ -136,7 +135,6 @@ in {
           logDir = "${jf}/log";
           system.metadataPath = "${jf}/data/metadata";
           network = {
-            internalHttpPort = config.sanctum.jellyfin.port;
             localNetworkAddresses = ["127.0.0.1"];
             knownProxies = ["127.0.0.1"];
           };
@@ -150,7 +148,6 @@ in {
         seerr = {
           enable = true;
           openFirewall = false;
-          inherit (config.sanctum.jellyseerr) port;
           apiKey = secret "seerr/api";
           jellyfin = {
             enableAllLibraries = false;
@@ -158,14 +155,22 @@ in {
           };
         };
       };
-      services.bazarr.settings = lib.mkIf cfg.configureApplications {
-        general = {
-          use_sonarr = true;
-          use_radarr = true;
+      systemd.services.jellyfin.serviceConfig.BindReadOnlyPaths = ["${patchedIndex}:${index}"];
+      services.bazarr = {
+        enable = true;
+        user = "bazarr";
+        group = "media";
+        dataDir = "${cfg.stateDir}/bazarr";
+        settings = lib.mkIf cfg.configureApplications {
+          general = {
+            use_sonarr = true;
+            use_radarr = true;
+          };
+          sonarr = bazarrPeer "sonarr";
+          radarr = bazarrPeer "radarr";
         };
-        sonarr = bazarrPeer "sonarr";
-        radarr = bazarrPeer "radarr";
       };
+      users.groups.media = {};
       users.users.bazarr.uid = config.nixflix.globals.uids.bazarr;
       users.users.qbittorrent = lib.mkForce {uid = config.nixflix.globals.uids.qbittorrent;};
       boot.kernel.sysctl."fs.protected_hardlinks" = 1;

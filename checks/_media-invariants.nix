@@ -25,14 +25,15 @@
     }).config;
   local = evaluate ../hosts/tai-lung/_media.nix;
   managed = evaluate {
-    sanctum = {
-      media = {
-        mediaDir = "/mnt/media";
-        stateDir = "/var/lib/test-media";
-      };
-      jellyfin.port = 18096;
-      jellyseerr.port = 15055;
-      qbittorrent.port = 18888;
+    sanctum.media = {
+      mediaDir = "/mnt/media";
+      stateDir = "/var/lib/test-media";
+    };
+    nixflix = {
+      jellyfin.network.internalHttpPort = 18096;
+      seerr.port = 15055;
+      torrentClients.qbittorrent.webuiPort = 18888;
+      sonarr.config.hostConfig.port = 18989;
     };
   };
   bad = evaluate {sanctum.media.stateDir = "/srv/media/private";};
@@ -78,6 +79,10 @@ in
   assert enabled local == services && enabled managed == services;
   assert lib.all (name: dashboard.${name}.href == "https://${name}.example.org") services;
   assert lib.all (name: proxy name == "http://127.0.0.1:${toString (port name)}" && !(builtins.elem (port name) managed.networking.firewall.allowedTCPPorts)) services;
+  assert lib.all (name: !(builtins.hasAttr "sanctum-${name}" self.nixosModules)) services;
+  assert dashboard.sonarr.siteMonitor == dashboard.sonarr.href;
+  assert dashboard.sonarr.icon == "sonarr.svg" && !(dashboard.sonarr ? widget);
+  assert port "sonarr" == 18989 && !nixflix.sonarr.openFirewall;
   assert nixflix.jellyfin.network.internalHttpPort == 18096 && port "jellyfin" == 18096;
   assert nixflix.seerr.port == 15055 && port "jellyseerr" == 15055;
   assert managed.services.qbittorrent.webuiPort == 18888 && port "qbittorrent" == 18888;
