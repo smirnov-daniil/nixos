@@ -1,6 +1,7 @@
 let
   ignored = name:
-    builtins.match "(\\.git|\\.jj|\\.devenv|\\.direnv|\\.skillopt-sleep|\\.tasks|node_modules|__pycache__|result(-.*)?|devenv\\.local\\.(nix|yaml)|\\.env(\\..*)?)" name != null;
+    builtins.match "(node_modules|__pycache__|result(-.*)?|devenv\\.local\\.(nix|yaml))" name != null;
+  hidden = name: builtins.substring 0 1 name == ".";
 
   agentSources = {
     ".pi" = ["skills"];
@@ -15,7 +16,7 @@ let
       path = root + "/${name}";
       type = entries.${name};
     in
-      if ignored name || builtins.substring 0 1 name == "."
+      if ignored name || hidden name
       then []
       else if type == "directory"
       then nixFiles path
@@ -51,11 +52,15 @@ in {
     builtins.path {
       path = builtins.toPath root;
       name = "flake-dev-source";
-      filter = path: _type: let
+      filter = path: type: let
         name = builtins.baseNameOf path;
         parent = builtins.baseNameOf (builtins.dirOf path);
+        top = builtins.dirOf path == toString root;
+        resource = top && type == "directory" && (agentSources ? ${name} || name == ".github");
+        policy = type == "regular" && ((top && name == ".gitignore") || (parent == "secrets" && name == ".sops.yaml"));
       in
         !ignored name
+        && (!hidden name || resource || policy)
         && (!(agentSources ? ${parent}) || builtins.elem name agentSources.${parent})
         && !(builtins.dirOf path == "${toString root}/.claude/commands" && builtins.elem name ["flake-check.md" "flake-format.md"]);
     };

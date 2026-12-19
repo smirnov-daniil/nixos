@@ -80,6 +80,18 @@ class SourceFixture(unittest.TestCase):
         self.create("parts.nix", "{ changed = true; }")
         self.assertNotEqual(self.evaluate("snapshot"), before)
 
+    def test_snapshot_uses_project_hidden_paths_only(self):
+        for name in [".gitignore", ".github/workflows/check.yml", "hosts/test/secrets/.sops.yaml"]:
+            self.create(name)
+        self.create("packages/demo/source.nix")
+        before = self.evaluate("snapshot")
+        for name in [".codex/mock.txt", ".scratch/mock.txt", ".ruff_cache/data", ".aws/fixture",
+                     "packages/demo/.cache/mock", "packages/demo/.mock", ".github/.state/demo"]:
+            self.create(name)
+        self.assertEqual(self.evaluate("snapshot"), before)
+        self.assertTrue((Path(before) / ".github/workflows/check.yml").is_file())
+        self.assertTrue((Path(before) / "hosts/test/secrets/.sops.yaml").is_file())
+
     def test_agent_resources_remain_but_local_state_is_excluded(self):
         resources = [".pi/skills/demo/SKILL.md", ".agents/rules/project.md", ".claude/skills/demo/SKILL.md"]
         for name in resources:

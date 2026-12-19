@@ -8,7 +8,8 @@ Use Nix with flakes enabled and devenv 2.3.1 or newer. The standard CLI environm
 
 ```bash
 cd ~/flake
-nix run --inputs-from path:. nixpkgs#devenv -- shell
+source_path=$(nix eval --impure --raw --expr '(import ./tools/_sources.nix).snapshot (toString ./.)')
+nix run --inputs-from "path:$source_path" nixpkgs#devenv -- shell
 ```
 
 Once the CLI is installed, use `devenv shell`, or run `devenv allow` once in the project root to trust native auto-activation. The wrapped zsh includes `eval "$(devenv hook zsh -- --no-tui)"`; add the same hook to other zsh configurations if needed. The hook starts a subshell at the resolved project root, even when entered from a nested repository, and returns to the outer shell when you leave the project. Shell entry provides Nix tooling (`nixd`, Alejandra, Statix, deadnix), Jujutsu, and the commands below. It does not format files, install Git hooks, decrypt secrets, evaluate hosts, or activate a system.
@@ -28,7 +29,7 @@ devenv --profile gru tasks run flake:host # build Gru, never switch it
 
 Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. The `aku`, `gru`, `lich`, and `tai-lung` profiles select the default host for `flake-host`; an explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
-Checks and builds use a filtered source snapshot. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
+Checks and builds use a filtered source snapshot. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. The filter also skips hidden files and directories except `.github`, `.gitignore`, SOPS policies under `secrets/`, and declared project resources. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
 
 Whole-flake evaluation and builds need SSH read access to `smirnov-daniil/tributum` (`skinem`) and `smirnov-daniil/browsec-headless`, or the locked Git trees already in the Nix store. Devenv does not provide credentials. Activation and deployment remain explicit operations described below.
 
@@ -681,8 +682,9 @@ devenv --profile tai-lung shell flake-deploy
 When adding an output, verify its public name directly:
 
 ```bash
-nix eval --json path:.#nixosModules --apply builtins.attrNames
-nix eval --json path:.#nixosConfigurations --apply builtins.attrNames
-nix eval --json path:.#packages.x86_64-linux --apply builtins.attrNames
-nix eval --json path:.#checks.x86_64-linux --apply builtins.attrNames
+source_path=$(nix eval --impure --raw --expr '(import ./tools/_sources.nix).snapshot (toString ./.)')
+nix eval --json "path:$source_path#nixosModules" --apply builtins.attrNames
+nix eval --json "path:$source_path#nixosConfigurations" --apply builtins.attrNames
+nix eval --json "path:$source_path#packages.x86_64-linux" --apply builtins.attrNames
+nix eval --json "path:$source_path#checks.x86_64-linux" --apply builtins.attrNames
 ```
