@@ -67,6 +67,8 @@
         };
 
         input = {
+          mod-key = config.keyboard.modifier;
+          mod-key-nested = config.keyboard.modifier;
           focus-follows-mouse = {};
 
           keyboard = {
@@ -93,6 +95,7 @@
         binds = keys.bind {
           compositor = "niri";
           inherit (config) shortcuts;
+          inherit (config.keyboard) modifier;
           inherit (desktop) commands;
           extra = config.extraBinds;
         };

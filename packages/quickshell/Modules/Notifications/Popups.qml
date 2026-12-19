@@ -10,7 +10,7 @@ PanelWindow {
     id: root
 
     visible: Notifs.popups.length > 0
-    screen: Niri.focusedScreen
+    screen: Compositor.focusedScreen
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay

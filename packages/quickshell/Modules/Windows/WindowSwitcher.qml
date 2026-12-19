@@ -16,7 +16,7 @@ PopupPanel {
 
     readonly property var matchingWindows: {
         const needle = query.trim().toLowerCase();
-        const items = Niri.windows.slice().sort((a, b) => {
+        const items = Compositor.windows.slice().sort((a, b) => {
             if (a.is_focused !== b.is_focused)
                 return a.is_focused ? -1 : 1;
             return String(a.title).localeCompare(String(b.title));
@@ -30,7 +30,7 @@ PopupPanel {
         if (!window)
             return;
         close();
-        Niri.focusWindow(window);
+        Compositor.focusWindow(window);
     }
 
     function move(delta) {
@@ -120,7 +120,7 @@ PopupPanel {
                 required property var modelData
                 required property int index
 
-                readonly property var workspace: Niri.workspaces.find(ws => ws.id === modelData.workspace_id) ?? null
+                readonly property var workspace: Compositor.workspaces.find(ws => ws.id === modelData.workspace_id) ?? null
 
                 width: list.width
                 height: 52

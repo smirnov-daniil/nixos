@@ -37,6 +37,7 @@
         keyboard = {
           layout = "us,de";
           repeatRate = 33;
+          modifier = "Alt";
         };
         shortcuts = {
           menu = "Mod+I";
@@ -73,6 +74,17 @@
     foot = lib.getExe pkgs.foot;
     browser = lib.getExe pkgs.chromium;
   in {
+    checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
+      inherit pkgs;
+      session = variant {
+        features.display-mirror.enable = lib.mkForce false;
+        desktop-session = {
+          compositors = ["umbriel"];
+          terminalPackage = pkgs.foot;
+          browserPackage = pkgs.foot;
+        };
+      };
+    };
     checks.gru-desktop = assert gru.programs.niri.enable == lib.elem "niri" host.compositors;
     assert gru.programs.umbriel.enable == lib.elem "umbriel" host.compositors;
     assert gru.services.displayManager.defaultSession == builtins.head host.compositors;
@@ -91,6 +103,10 @@
     assert failed {shortcuts.menu = "Mod+Q";};
     assert failed {shortcuts.menu = "Ctrl+Super+v";};
     assert failed {shortcuts.menu = "Mod+1";};
+    assert failed {
+      keyboard.modifier = "Alt";
+      shortcuts.menu = "Alt+Q";
+    };
     assert failed {shortcuts.menu = "Mod+P";};
     assert failed {
       shortcuts.browser = "Mod+B";
@@ -130,7 +146,12 @@
         done
         grep -A1 -F '"Mod+T"' ${other}/niri-config.kdl | grep -Fq '"spawn" "${foot}"'
         grep -A1 -F '"Mod+Escape"' ${other}/niri-config.kdl | grep -Fq 'switch-layout'
+        grep -Fq '"mod-key" "Alt"' ${other}/niri-config.kdl
+        grep -Fq 'mod_key = "Alt"' ${toml}
         grep -Fq 'keyboard-layout-next' ${toml}
+        grep -Fq 'ipc call windows toggle' ${toml}
+        grep -Fq 'overview-toggle' ${toml}
+        grep -Fq 'Mod+WheelDown' ${toml}
         ${pkgs.jq}/bin/jq -e '.terminalCommand == ["${foot}", "--title=Menu item", "-e"]' ${shell.actionsFile}
         menu=$(grep -o '/nix/store/[a-z0-9]*-desktop-menu' ${other}/niri-config.kdl)
         grep -Fq '${browser}' "$menu"

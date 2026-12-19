@@ -5,7 +5,6 @@
   quickshell,
   browserPackage,
   webApps,
-  windowsCommand ? null,
 }: let
   inherit (pkgs) lib;
   qs = lib.getExe quickshell;
@@ -22,10 +21,7 @@
       launcher = ipc "launcher";
       history = ipc "history";
       clipboard = ipc "clipboard";
-      windows =
-        if windowsCommand == null
-        then ipc "windows"
-        else windowsCommand;
+      windows = ipc "windows";
       session = ipc "session";
       control = ipc "controlcenter";
       microphone = [wpctl "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"];

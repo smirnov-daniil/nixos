@@ -78,7 +78,7 @@ Variants {
 
                 BarIcon {
                     Layout.fillWidth: true
-                    visible: SystemActions.recording || Niri.screenCasting
+                    visible: SystemActions.recording || Compositor.screenCasting
                     glyph: SystemActions.recording ? "󰑊" : "󰹑"
                     color: Theme.danger
                     onClicked: {
@@ -89,14 +89,14 @@ Variants {
 
                 BarIcon {
                     Layout.fillWidth: true
-                    visible: Niri.kbLayout !== ""
-                    glyph: Niri.kbLayout
+                    visible: Compositor.kbLayout !== ""
+                    glyph: Compositor.kbLayout
                     // Two letters at 10px in base03 were the least legible
                     // thing on the bar; bold, a size up, and readable in both
                     // states rather than only when the layout is non-default.
                     size: 12
                     bold: true
-                    color: Niri.kbLayoutIdx === 0 ? Theme.foreground : Theme.warning
+                    color: Compositor.kbLayoutIdx === 0 ? Theme.foreground : Theme.warning
                 }
 
                 BarIcon {

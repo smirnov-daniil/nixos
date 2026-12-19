@@ -94,7 +94,7 @@
       programs.umbriel.enable = builtins.elem "umbriel" cfg.compositors;
       environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
         source = (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_umbriel.nix {
-          inherit self pkgs lib umbriel;
+          inherit self pkgs lib;
           inherit terminal;
           inherit (cfg) browserPackage webApps keyboard shortcuts;
           quickshell = cfg.quickshellPackage;

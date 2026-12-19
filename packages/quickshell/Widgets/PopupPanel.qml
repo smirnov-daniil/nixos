@@ -26,7 +26,7 @@ PanelWindow {
     }
 
     visible: shown
-    screen: Niri.focusedScreen
+    screen: Compositor.focusedScreen
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay

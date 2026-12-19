@@ -17,6 +17,10 @@ in {
   keyboard = mkOption {
     type = types.submodule {
       options = {
+        modifier = mkOption {
+          type = types.enum ["Super" "Alt"];
+          default = "Super";
+        };
         layout = string "us,ru";
         options = mkOption {
           type = types.str;

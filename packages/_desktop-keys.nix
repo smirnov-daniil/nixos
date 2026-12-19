@@ -32,7 +32,7 @@
       key = toString (lib.mod i 10);
     in {
       "workspace${toString i}" = action ["Mod+${key}"] {focus-workspace = name;} "workspace-switch ${toString i}";
-      "moveToWorkspace${toString i}" = action ["Mod+Shift+${key}"] {move-column-to-workspace = name;} "window-move-to-workspace ${toString i}";
+      "moveToWorkspace${toString i}" = action ["Mod+Shift+${key}"] {move-column-to-workspace = name;} "column-move-to-workspace ${toString i}";
     })
     workspaceNames);
   native =
@@ -51,24 +51,25 @@
       moveRight = action ["Mod+Shift+L"] {move-column-right = {};} "column-move-right";
       moveUp = action ["Mod+Shift+K"] {move-window-up = {};} "window-move-up";
       moveDown = action ["Mod+Shift+J"] {move-window-down = {};} "window-move-down";
-      overview = action ["Mod+O"] {toggle-overview = {};} null;
-      center = action ["Mod+C"] {center-column = {};} null;
-      narrower = action ["Mod+Ctrl+H"] {set-column-width = "-5%";} null;
-      wider = action ["Mod+Ctrl+L"] {set-column-width = "+5%";} null;
-      shorter = action ["Mod+Ctrl+J"] {set-window-height = "-5%";} null;
-      taller = action ["Mod+Ctrl+K"] {set-window-height = "+5%";} null;
-      scrollLeft = action ["Mod+WheelScrollDown"] {focus-column-left = {};} null;
-      scrollRight = action ["Mod+WheelScrollUp"] {focus-column-right = {};} null;
-      scrollDown = action ["Mod+Ctrl+WheelScrollDown"] {focus-workspace-down = {};} null;
-      scrollUp = action ["Mod+Ctrl+WheelScrollUp"] {focus-workspace-up = {};} null;
+      overview = action ["Mod+O"] {toggle-overview = {};} "overview-toggle";
+      center = action ["Mod+C"] {center-column = {};} "column-center";
+      narrower = action ["Mod+Ctrl+H"] {set-column-width = "-5%";} "window-modify-primary-extent -0.05";
+      wider = action ["Mod+Ctrl+L"] {set-column-width = "+5%";} "window-modify-primary-extent 0.05";
+      shorter = action ["Mod+Ctrl+J"] {set-window-height = "-5%";} "window-modify-secondary-extent -0.05";
+      taller = action ["Mod+Ctrl+K"] {set-window-height = "+5%";} "window-modify-secondary-extent 0.05";
+      scrollLeft = action ["Mod+WheelScrollDown"] {focus-column-left = {};} "window-focus-left";
+      scrollRight = action ["Mod+WheelScrollUp"] {focus-column-right = {};} "window-focus-right";
+      scrollDown = action ["Mod+Ctrl+WheelScrollDown"] {focus-workspace-down = {};} "workspace-next";
+      scrollUp = action ["Mod+Ctrl+WheelScrollUp"] {focus-workspace-up = {};} "workspace-previous";
       quit = action ["Mod+Shift+Escape"] null "session-quit";
     };
   defaults = common // lib.mapAttrs (_: entry: entry.keys) native;
   keyType = lib.types.strMatching "[a-zA-Z0-9_]+([+][a-zA-Z0-9_]+)*";
-  canonical = key: let
+  canonical = modifier: key: let
     aliases = {
-      super = "mod";
-      win = "mod";
+      mod = lib.toLower modifier;
+      win = "super";
+      logo = "super";
       control = "ctrl";
     };
     parts = lib.splitString "+" (lib.toLower key);
@@ -89,6 +90,7 @@ in {
   };
   bind = {
     compositor,
+    modifier,
     shortcuts,
     commands,
     extra ? {},
@@ -107,14 +109,21 @@ in {
             repeat = lib.elem name ["brighter" "dimmer" "louder" "quieter"];
           };
       in
-        lib.optionals (keys != [] && value != null) (map (key: {inherit key name value;}) keys))
+        lib.optionals (keys != [] && value != null) (map (key: {
+            inherit name value;
+            key =
+              if compositor == "umbriel"
+              then lib.replaceStrings ["WheelScroll"] ["Wheel"] key
+              else key;
+          })
+          keys))
       shortcuts)
       ++ lib.mapAttrsToList (key: value: {
         inherit key value;
         name = "preferences.${compositor}.binds";
       })
       extra;
-    groups = lib.groupBy (entry: canonical entry.key) entries;
+    groups = lib.groupBy (entry: canonical modifier entry.key) entries;
     collisions = lib.filterAttrs (_: group: lib.length group > 1) groups;
     problem = lib.concatStringsSep ", " (lib.mapAttrsToList (key: group: "${key} (${lib.concatMapStringsSep ", " (e: e.name) group})") collisions);
   in

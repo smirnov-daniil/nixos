@@ -10,8 +10,8 @@ Repeater {
 
     required property string output
 
-    model: Niri.workspacesOn(output).filter(
-        ws => ws.active_window_id !== null || ws.is_active || ws.is_urgent)
+    model: Compositor.workspacesOn(output).filter(
+        ws => ws.occupied || ws.active_window_id !== null || ws.is_active || ws.is_urgent)
 
     Item {
         id: entry
@@ -54,7 +54,7 @@ Repeater {
 
         MouseArea {
             anchors.fill: parent
-            onClicked: Niri.focusWorkspace(entry.modelData)
+            onClicked: Compositor.focusWorkspace(entry.modelData)
         }
     }
 }

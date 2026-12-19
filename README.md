@@ -501,8 +501,27 @@ See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lu
 - [packages/environment.nix](packages/environment.nix) bundles CLI tools in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
 - Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri.nix](packages/niri.nix) exports a reusable niri module for `inputs.wrapper-modules`. [desktop-session.nix](nixos/features/desktop-session.nix) passes host `preferences.autostart` entries to it.
 - [Ghostty](packages/ghostty.nix) runs directly on NixOS and through `nixglhost` on Ubuntu. Keep the NixOS bypass: scanning `/run/opengl-driver/lib` can force NVIDIA EGL on PRIME offload hosts.
-- [Quickshell](packages/quickshell/default.nix) wraps both `quickshell` and `qs`. The wrapper passes the packaged QML directory with `-p`. `devenv shell flake-test quickshell-config` checks that the directory is a runtime dependency and that both commands use the same wrapper. After a QML update, start a new niri session so the shell and IPC bindings use the same path. [shell.qml](packages/quickshell/shell.qml) owns IPC targets and needs `UseQApplication` for tray menus. `Common/Theme.qml` reads the [palette](theme.nix) via `QS_FLAKE_THEME_FILE` and `QML_XHR_ALLOW_FILE_READ`.
-- In [Quickshell services](packages/quickshell/Services/), `Niri.qml` consumes `niri msg --json event-stream` and reconnects after disconnects. `Network.qml` polls `nmcli`; `devenv shell flake-test quickshell-network` tests its [parser](packages/quickshell/Services/Nmcli.js) with Qt, without a desktop session. [ControlCenter](packages/quickshell/Modules/ControlCenter/) coordinates scanning and tab selection; each `*Tab.qml` owns its controls. `Notifs.qml` handles notifications, including local `notify-send` battery alerts. [LockScreen.qml](packages/quickshell/Modules/Lock/LockScreen.qml) uses session lock and PAM's `login` configuration. The session menu locks in-process before suspend or hibernate.
+- [Quickshell](packages/quickshell/default.nix) wraps both `quickshell` and `qs`. The wrapper passes the packaged QML directory with `-p`. `devenv shell flake-test quickshell-config` checks that the directory is a runtime dependency and that both commands use the same wrapper. After a QML update, start a new desktop session so the shell and IPC bindings use the same path. [shell.qml](packages/quickshell/shell.qml) owns IPC targets and needs `UseQApplication` for tray menus. `Common/Theme.qml` reads the [palette](theme.nix) via `QS_FLAKE_THEME_FILE` and `QML_XHR_ALLOW_FILE_READ`.
+- [Compositor.qml](packages/quickshell/Services/Compositor.qml) follows Niri events or Umbriel snapshots for windows, workspaces, keyboard layouts and focused screens. [Network.qml](packages/quickshell/Services/Network.qml) polls NetworkManager. The [lock screen](packages/quickshell/Modules/Lock/LockScreen.qml) uses the `login` PAM configuration. Suspend and hibernate from the menu wait for the compositor to confirm the lock. External sleep requests can outlast logind's inhibitor timeout.
+
+### Desktop sessions
+
+Choose the sessions in one place. The first is the default. Gru ships with Niri and greetd. In a host using the `desktop` module, this example offers Umbriel too.
+
+```nix
+desktop-session = {
+  compositors = ["niri" "umbriel"];
+  loginManager = "greetd";
+  terminalPackage = pkgs.foot;
+  browserPackage = pkgs.chromium;
+  keyboard.modifier = "Super";
+  shortcuts.menu = "Mod+I";
+};
+```
+
+Set `loginManager = "ly"` to switch greeters. Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. A key, a list of keys, or `[]` binds, aliases, or disables an action. A conflicting combination fails evaluation. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent. `browserPackage = null` removes the browser and its web apps from the menu. `programs.zen-browser.package` is an alias for the same option. `terminalExecArgs` defaults to `["-e"]` for terminal applications.
+
+The `gru-desktop` check validates both configs and alternate applications. `quickshell-session` runs the menu and lock in headless Sway. `quickshell-wifi-vm` tests Wi-Fi with two simulated radios. `umbriel-session-vm` drives the menu and window switcher on two virtual outputs. Both VM checks require KVM.
 
 ## Add a feature
 

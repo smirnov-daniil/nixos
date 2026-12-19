@@ -10,6 +10,10 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    readonly property bool umbriel: !!Quickshell.env("UMBRIEL_SOCKET")
+        && (!Quickshell.env("NIRI_SOCKET") || (Quickshell.env("XDG_CURRENT_DESKTOP") || "").toLowerCase().includes("umbriel"))
+    readonly property bool available: umbriel || !!Quickshell.env("NIRI_SOCKET")
+
     // Workspace objects as sent by niri: id, idx, name, output,
     // is_active, is_focused, is_urgent, active_window_id.
     property var workspaces: []
@@ -35,15 +39,17 @@ Singleton {
     }
 
     function focusWorkspace(ws) {
-        if (ws.name !== null && ws.name !== "") {
+        if (umbriel) {
+            Quickshell.execDetached(["umbriel", "msg", "workspace-switch", String(ws.idx), "--output", ws.output]);
+        } else if (ws.name !== null && ws.name !== "") {
             // Named references are stable across outputs.
             Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", ws.name]);
         } else {
             // Index references resolve against the *focused* monitor, so
             // focus this workspace's monitor first.
             Quickshell.execDetached(["sh", "-c",
-                "niri msg action focus-monitor " + ws.output
-                + " && niri msg action focus-workspace " + ws.idx]);
+                'niri msg action focus-monitor "$1" && niri msg action focus-workspace "$2"',
+                "sh", ws.output, String(ws.idx)]);
         }
     }
 
@@ -54,8 +60,47 @@ Singleton {
     }
 
     function focusWindow(window) {
-        if (window)
-            Quickshell.execDetached(["niri", "msg", "action", "focus-window", "--id", String(window.id)]);
+        if (!window)
+            return;
+        Quickshell.execDetached(umbriel
+            ? ["umbriel", "msg", "window-focus", String(window.id)]
+            : ["niri", "msg", "action", "focus-window", "--id", String(window.id)]);
+    }
+
+    function snapshot(type, data) {
+        switch (type) {
+        case "workspaces":
+            workspaces = data.map(ws => ({
+                id: ws.id,
+                idx: ws.index,
+                name: ws.named ? ws.name : null,
+                output: ws.output,
+                is_active: ws.active,
+                is_focused: ws.focused,
+                is_urgent: ws.urgent,
+                occupied: ws.occupied,
+                active_window_id: ws.focused_window || null
+            }));
+            break;
+        case "windows":
+            windows = data.map(w => ({
+                id: w.id,
+                app_id: w.app_id,
+                title: w.title,
+                workspace_id: w.workspace,
+                is_focused: w.active,
+                is_urgent: w.urgent,
+                is_floating: w.floating
+            }));
+            break;
+        case "keyboard_layout":
+            kbLayoutNames = data.names;
+            kbLayoutIdx = data.current_index;
+            break;
+        case "overview":
+            overviewOpen = data.open;
+            break;
+        }
     }
 
     function handleEvent(line) {
@@ -63,6 +108,10 @@ Singleton {
         try {
             event = JSON.parse(line);
         } catch (e) {
+            return;
+        }
+        if (umbriel) {
+            snapshot(event.event, event.data);
             return;
         }
         const type = Object.keys(event)[0];
@@ -143,14 +192,23 @@ Singleton {
 
     Process {
         id: stream
-        command: ["niri", "msg", "--json", "event-stream"]
-        running: !!Quickshell.env("NIRI_SOCKET")
+        command: root.umbriel
+            ? ["umbriel", "subscribe", "workspaces,windows,keyboard_layout,overview"]
+            : ["niri", "msg", "--json", "event-stream"]
+        running: root.available
         stdout: SplitParser {
             onRead: data => root.handleEvent(data)
         }
         onRunningChanged: {
-            if (!running && Quickshell.env("NIRI_SOCKET"))
-                restartTimer.start();
+            if (running || !root.available)
+                return;
+            root.workspaces = [];
+            root.windows = [];
+            root.casts = [];
+            root.kbLayoutNames = [];
+            root.kbLayoutIdx = 0;
+            root.overviewOpen = false;
+            restartTimer.start();
         }
     }
 

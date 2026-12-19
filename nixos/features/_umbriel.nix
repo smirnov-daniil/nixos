@@ -4,7 +4,6 @@
   pkgs,
   terminal,
   quickshell,
-  umbriel,
   autostart,
   browserPackage,
   webApps,
@@ -14,9 +13,9 @@
   keys = import ../../packages/_desktop-keys.nix {inherit lib;};
   desktop = import ../../packages/_desktop-actions.nix {
     inherit self pkgs terminal quickshell browserPackage webApps;
-    windowsCommand = [(lib.getExe umbriel) "msg" "window-focus-next"];
   };
 in {
+  general.mod_key = keyboard.modifier;
   general.autostart = map (entry:
     if lib.isDerivation entry
     then lib.getExe entry
@@ -30,6 +29,7 @@ in {
   keybinds = keys.bind {
     compositor = "umbriel";
     inherit shortcuts;
+    inherit (keyboard) modifier;
     inherit (desktop) commands;
   };
 }

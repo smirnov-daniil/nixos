@@ -51,9 +51,12 @@ PopupPanel {
         // window gets focus.
         Qt.callLater(() => {
             if (entry.runInTerminal)
-                Quickshell.execDetached(SystemActions.actions.terminalCommand.concat(entry.command));
+                Quickshell.execDetached({
+                    command: SystemActions.actions.terminalCommand.concat([...entry.command]),
+                    workingDirectory: entry.workingDirectory
+                });
             else
-                Quickshell.execDetached(entry.command);
+                entry.execute();
         });
     }
 
