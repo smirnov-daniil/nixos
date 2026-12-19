@@ -7,17 +7,12 @@ _: {
   }: let
     cfg = config.features.apps;
   in {
+    options.features.apps.packages = (import ../../packages/_desktop-settings.nix {inherit pkgs lib;}).apps;
     options.features.apps.enable =
       lib.mkEnableOption "graphical applications that are not part of the wrapped CLI environment";
 
     config = lib.mkIf cfg.enable {
-      environment.systemPackages = with pkgs; [
-        localsend
-        mpv
-        obs-studio
-        telegram-desktop
-        vscode
-      ];
+      environment.systemPackages = lib.filter (app: app != null) (builtins.attrValues cfg.packages);
     };
   };
 }

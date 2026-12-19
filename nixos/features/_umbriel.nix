@@ -6,13 +6,15 @@
   quickshell,
   autostart,
   browserPackage,
+  telegramPackage,
+  audioPackage,
   webApps,
   shortcuts,
   keyboard,
 }: let
   keys = import ../../packages/_desktop-keys.nix {inherit lib;};
   desktop = import ../../packages/_desktop-actions.nix {
-    inherit self pkgs terminal quickshell browserPackage webApps;
+    inherit self pkgs terminal quickshell browserPackage webApps telegramPackage audioPackage;
   };
 in {
   general.mod_key = keyboard.modifier;

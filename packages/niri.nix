@@ -14,13 +14,14 @@
     shared = import ./_desktop-settings.nix {inherit lib pkgs;};
     desktop = import ./_desktop-actions.nix {
       inherit self pkgs;
-      inherit (config) terminal quickshell browserPackage webApps;
+      inherit (config) terminal quickshell browserPackage webApps telegramPackage audioPackage;
     };
     inherit (keys) workspaceNames;
   in {
     options = {
       inherit (keys) shortcuts;
-      inherit (shared) cursor keyboard webApps terminalExecArgs;
+      inherit (shared) cursor keyboard webApps terminalExecArgs audioPackage;
+      telegramPackage = shared.apps.telegram;
       extraBinds = lib.mkOption {
         type = lib.types.attrsOf lib.types.anything;
         default = {};

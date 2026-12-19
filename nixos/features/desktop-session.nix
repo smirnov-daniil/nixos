@@ -16,6 +16,10 @@
     };
     keys = import ../../packages/_desktop-keys.nix {inherit lib;};
     shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
+    telegramPackage =
+      if config.features.apps.enable or false
+      then config.features.apps.packages.telegram
+      else null;
     terminal = lib.getExe cfg.terminalPackage;
     terminalCommand = [terminal] ++ cfg.terminalExecArgs;
     primary = builtins.head cfg.compositors;
@@ -48,7 +52,7 @@
 
     options."desktop-session" = {
       inherit (keys) shortcuts;
-      inherit (shared) keyboard webApps terminalExecArgs;
+      inherit (shared) keyboard webApps terminalExecArgs audioPackage;
       compositors = lib.mkOption {
         type = lib.types.addCheck (lib.types.nonEmptyListOf (lib.types.enum (builtins.attrNames startSession))) lib.allUnique;
         default = ["niri"];
@@ -96,8 +100,8 @@
       environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
         source = (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_umbriel.nix {
           inherit self pkgs lib;
-          inherit terminal;
-          inherit (cfg) browserPackage webApps keyboard shortcuts;
+          inherit terminal telegramPackage;
+          inherit (cfg) browserPackage audioPackage webApps keyboard shortcuts;
           quickshell = cfg.quickshellPackage;
           autostart = config.preferences.autostart ++ [(idle "umbriel")];
         });
@@ -105,8 +109,8 @@
       programs.niri.package = inputs.wrapper-modules.wrappers.niri.wrap {
         inherit pkgs;
         imports = [self.wrappersModules.niri];
-        inherit terminal;
-        inherit (cfg) browserPackage webApps keyboard shortcuts cursor terminalExecArgs;
+        inherit terminal telegramPackage;
+        inherit (cfg) browserPackage audioPackage webApps keyboard shortcuts cursor terminalExecArgs;
         quickshell = cfg.quickshellPackage;
         autostart = config.preferences.autostart ++ config.preferences.niri.autostart ++ [(idle "niri")];
         renderDrmDevice = config.preferences.niri.renderDrmDevice;

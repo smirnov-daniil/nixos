@@ -4,6 +4,8 @@
   terminal,
   quickshell,
   browserPackage,
+  telegramPackage,
+  audioPackage,
   webApps,
 }: let
   inherit (pkgs) lib;
@@ -33,14 +35,14 @@
       previous = [playerctl "previous"];
       brighter = [(lib.getExe pkgs.brightnessctl) "set" "5%+"];
       dimmer = [(lib.getExe pkgs.brightnessctl) "set" "5%-"];
-      telegram = [(lib.getExe pkgs.telegram-desktop)];
-      audio = [(lib.getExe pkgs.pavucontrol)];
       menu = [
         (toString (pkgs.writeShellScript "desktop-menu" ''
           ${qs} ipc call shortcuts toggle ${lib.escapeShellArg (builtins.toJSON {inherit menu;})} || exec ${fallback}
         ''))
       ];
     }
+    // lib.optionalAttrs (telegramPackage != null) {telegram = [(lib.getExe telegramPackage)];}
+    // lib.optionalAttrs (audioPackage != null) {audio = [(lib.getExe audioPackage)];}
     // lib.optionalAttrs (browserPackage != null) {browser = [browser];};
   item = key: ru: desc: name: {
     inherit key ru desc;
@@ -56,13 +58,13 @@
     ]
     ++ lib.optional (browserPackage != null)
     (item "f" "а" (lib.toUpper (lib.substring 0 1 browserName) + lib.substring 1 (-1) browserName) "browser")
-    ++ [(item "t" "е" "Telegram" "telegram")]
+    ++ lib.optional (commands ? telegram) (item "t" "е" "Telegram" "telegram")
     ++ lib.optionals (browserPackage != null) (map (app: {
         inherit (app) key ru desc;
         argv = [browser app.url];
       })
       webApps)
-    ++ [(item "s" "ы" "Audio" "audio")];
+    ++ lib.optional (commands ? audio) (item "s" "ы" "Audio" "audio");
   keys = lib.concatMap (entry: lib.unique [entry.key entry.ru]) entries;
   menu = assert lib.assertMsg (lib.allUnique keys) "desktop-session.webApps contains a duplicate or reserved menu key"; entries;
   fallback = self.mkWhichKeyExe pkgs (map (entry: {

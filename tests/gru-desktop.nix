@@ -16,6 +16,7 @@
         inherit system;
         modules = [
           self.nixosModules.desktop-session
+          self.nixosModules.apps
           self.nixosModules.gtk
           self.nixosModules.display-mirror
           {
@@ -30,6 +31,11 @@
     primary = variant {};
     both = variant {
       programs.zen-browser.package = pkgs.chromium;
+      features.apps = {
+        enable = true;
+        packages.telegram = pkgs.hello;
+        packages.mpv = null;
+      };
       desktop-session = {
         compositors = ["niri" "umbriel"];
         terminalPackage = pkgs.foot;
@@ -50,6 +56,7 @@
           layout = "Mod+Escape";
           session = [];
           browser = "Mod+B";
+          telegram = "Mod+Y";
         };
         webApps = [
           {
@@ -67,6 +74,7 @@
         compositors = ["umbriel"];
         loginManager = "ly";
         browserPackage = null;
+        audioPackage = null;
       };
     };
     failed = settings: !(builtins.tryEval ((variant {desktop-session = settings;}).programs.niri.package.drvPath)).success;
@@ -99,6 +107,8 @@
     assert lib.hasInfix "--kb-sessions 2" both.services.greetd.settings.default_session.command;
     assert both.services.displayManager.defaultSession == "niri";
     assert both.desktop-session.browserPackage == pkgs.chromium;
+    assert lib.elem pkgs.hello both.environment.systemPackages && !lib.elem pkgs.mpv both.environment.systemPackages;
+    assert failed {shortcuts.telegram = "Mod+Y";};
     assert both.environment.sessionVariables.BROWSER == browser;
     assert both.environment.sessionVariables.TERMINAL == foot;
     assert both.desktop-session.quickshellPackage.iconTheme == "Adwaita";
@@ -142,7 +152,7 @@
           grep -Fq "\"$key\"" ${niri}/niri-config.kdl
           grep -Fq "$key" ${alt}
         done
-        for key in Mod+I Mod+T Mod+B Mod+Escape; do
+        for key in Mod+I Mod+T Mod+B Mod+Y Mod+Escape; do
           grep -Fq "\"$key\"" ${other}/niri-config.kdl
           grep -Fq "$key" ${toml}
         done
@@ -150,6 +160,7 @@
           if grep -Fq '"Mod+D"' "$config"; then exit 1; fi
           grep -Fq '${foot}' "$config"
           grep -Fq '${browser}' "$config"
+          [[ $(<"$config") = *'${lib.getExe pkgs.hello}'* ]]
           grep -Fq 'us,de' "$config"
         done
         grep -A1 -F '"Mod+T"' ${other}/niri-config.kdl | grep -Fq '"spawn" "${foot}"'
@@ -164,8 +175,9 @@
         menu=$(grep -o '/nix/store/[a-z0-9]*-desktop-menu' ${other}/niri-config.kdl)
         grep -Fq '${browser}' "$menu"
         grep -Fq 'https://player.example/' "$menu"
+        [[ $(<"$menu") = *'${lib.getExe pkgs.hello}'* ]]
         disabled=$(grep -o '/nix/store/[a-z0-9]*-desktop-menu' ${alt})
-        if grep -Eq 'https?://|/bin/zen' "$disabled"; then exit 1; fi
+        if grep -Eq 'https?://|/bin/zen|Telegram|pavucontrol' "$disabled"; then exit 1; fi
         touch "$out"
       '';
   };

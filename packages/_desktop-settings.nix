@@ -3,6 +3,11 @@
   pkgs,
 }: let
   inherit (lib) mkOption types;
+  optionalPackage = default:
+    mkOption {
+      type = types.nullOr types.package;
+      inherit default;
+    };
   positive = default:
     mkOption {
       type = types.ints.positive;
@@ -14,6 +19,11 @@
       inherit default;
     };
 in {
+  apps = lib.mapAttrs (_: optionalPackage) {
+    inherit (pkgs) localsend mpv obs-studio vscode;
+    telegram = pkgs.telegram-desktop;
+  };
+  audioPackage = optionalPackage pkgs.pavucontrol;
   keyboard = mkOption {
     type = types.submodule {
       options = {
