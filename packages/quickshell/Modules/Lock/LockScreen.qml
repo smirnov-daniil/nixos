@@ -15,8 +15,39 @@ Scope {
     property string password: ""
     property string error: ""
 
-    function lock() {
+    readonly property bool secure: sessionLock.locked && sessionLock.secure
+    property string pendingSleep: ""
+
+    function lock(sleep) {
+        if (sleep === "suspend" || sleep === "hibernate") {
+            pendingSleep = sleep;
+            deadline.restart();
+        }
         sessionLock.locked = true;
+        if (secure)
+            sleepWhenLocked();
+    }
+
+    function sleepWhenLocked() {
+        if (!secure || !pendingSleep)
+            return;
+        const action = pendingSleep;
+        pendingSleep = "";
+        deadline.stop();
+        Quickshell.execDetached(["systemctl", action]);
+    }
+
+    onSecureChanged: {
+        if (secure)
+            sleepWhenLocked();
+        else
+            pendingSleep = "";
+    }
+
+    Timer {
+        id: deadline
+        interval: 4000
+        onTriggered: root.pendingSleep = ""
     }
 
     SystemClock {
@@ -36,6 +67,7 @@ Scope {
             root.password = "";
             if (result === PamResult.Success) {
                 root.error = "";
+                root.pendingSleep = "";
                 sessionLock.locked = false;
             } else {
                 root.error = "Authentication failed";

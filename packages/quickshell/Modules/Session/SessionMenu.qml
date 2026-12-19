@@ -16,11 +16,11 @@ PanelWindow {
 
     readonly property var actions: [
         {key: "l", label: "Lock", glyph: "󰌾", lock: true},
-        {key: "e", label: "Logout", glyph: "󰗽", command: "loginctl terminate-user $USER"},
-        {key: "u", label: "Suspend", glyph: "󰤄", lock: true, command: "systemctl suspend"},
-        {key: "h", label: "Hibernate", glyph: "󰋊", lock: true, command: "systemctl hibernate"},
-        {key: "s", label: "Shutdown", glyph: "󰐥", command: "systemctl poweroff"},
-        {key: "r", label: "Reboot", glyph: "󰜉", command: "systemctl reboot"}
+        {key: "e", label: "Logout", glyph: "󰗽", command: ["loginctl", "terminate-session", Quickshell.env("XDG_SESSION_ID") || "self"]},
+        {key: "u", label: "Suspend", glyph: "󰤄", lock: true, sleep: "suspend"},
+        {key: "h", label: "Hibernate", glyph: "󰋊", lock: true, sleep: "hibernate"},
+        {key: "s", label: "Shutdown", glyph: "󰐥", command: ["systemctl", "poweroff"]},
+        {key: "r", label: "Reboot", glyph: "󰜉", command: ["systemctl", "reboot"]}
     ]
 
     function toggle() {
@@ -30,9 +30,9 @@ PanelWindow {
     function run(action) {
         shown = false;
         if (action.lock)
-            root.lockScreen.lock();
-        if (action.command)
-            Quickshell.execDetached(["sh", "-c", action.command]);
+            root.lockScreen.lock(action.sleep);
+        else if (action.command)
+            Quickshell.execDetached(action.command);
     }
 
     visible: shown

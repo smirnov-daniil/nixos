@@ -32,6 +32,7 @@
       desktop-session = {
         compositors = ["niri" "umbriel"];
         terminalPackage = pkgs.foot;
+        quickshellPackage = pkgs.quickshell;
         terminalExecArgs = ["--title=Menu item" "-e"];
         keyboard = {
           layout = "us,de";

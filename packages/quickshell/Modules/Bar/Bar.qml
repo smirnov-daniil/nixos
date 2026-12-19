@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
@@ -17,10 +18,15 @@ Variants {
     model: Quickshell.screens
 
     PanelWindow {
-        id: window
+        id: barWindow
 
         required property var modelData
         screen: modelData
+
+        IdleInhibitor {
+            window: barWindow
+            enabled: SystemActions.idleInhibited
+        }
 
         anchors {
             top: true
@@ -40,7 +46,7 @@ Variants {
                 spacing: 2
 
                 Workspaces {
-                    output: window.screen.name
+                    output: barWindow.screen.name
                 }
             }
 

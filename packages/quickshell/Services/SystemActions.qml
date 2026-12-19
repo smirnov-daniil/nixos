@@ -37,13 +37,6 @@ Singleton {
     }
 
     Process {
-        id: idleProc
-        command: ["systemd-inhibit", "--what=idle", "--who=Quickshell", "--why=Keep awake", "sleep", "infinity"]
-        running: root.idleInhibited
-        onExited: root.idleInhibited = false
-    }
-
-    Process {
         id: nightProc
         command: ["sh", "-c", "gammastep -O \"$1\"; trap 'gammastep -x' EXIT TERM INT; while :; do sleep 3600; done", "sh", String(root.nightTemperature)]
         running: root.nightLight

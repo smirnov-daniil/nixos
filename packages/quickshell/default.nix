@@ -9,13 +9,15 @@
     self',
     ...
   }: {
-    packages.quickshellWrapped = lib.makeOverridable ({terminalCommand ? [(lib.getExe self'.packages.terminal) "-e"]}: let
+    packages.quickshellWrapped = lib.makeOverridable ({
+      terminalCommand ? [(lib.getExe self'.packages.terminal) "-e"],
+      package ? pkgs.quickshell,
+    }: let
       inherit (import ../_screenshots.nix {inherit pkgs;}) screen region;
       configDir = "${./.}";
       actionsFile = pkgs.writeText "quickshell-actions.json" (builtins.toJSON {inherit terminalCommand screen region;});
       wrapped = inputs.wrappers.lib.wrapPackage {
-        inherit pkgs;
-        package = pkgs.quickshell;
+        inherit pkgs package;
         runtimeInputs = [
           pkgs.brightnessctl # OSD + control center brightness slider
           pkgs.cliphist
@@ -39,7 +41,10 @@
       # Repoint bin/qs at the wrapped entrypoint — wrapPackage only wraps the
       # main binary, and an unwrapped `qs` (no -p, no env) is a footgun.
       pkgs.symlinkJoin {
-        passthru = {inherit actionsFile;};
+        passthru = {
+          inherit actionsFile;
+          quickshellBase = package;
+        };
         name = "quickshell-wrapped";
         paths = [wrapped];
         postBuild = ''

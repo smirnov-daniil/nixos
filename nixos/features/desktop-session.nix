@@ -10,7 +10,10 @@
     ...
   }: let
     cfg = config."desktop-session";
-    quickshellExe = lib.getExe cfg.quickshellPackage;
+    lock = import ./_session-lock.nix {
+      inherit pkgs;
+      shell = cfg.quickshellPackage;
+    };
     keys = import ../../packages/_desktop-keys.nix {inherit lib;};
     shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
     terminal = lib.getExe cfg.terminalPackage;
@@ -23,19 +26,21 @@
       niri = "niri-session";
       umbriel = "${umbriel}/bin/start-umbriel";
     };
+    blank = toString cfg.idle.blankAfter;
     idle = compositor:
       pkgs.writeShellApplication {
         name = "idle";
         runtimeInputs = [pkgs.swayidle];
         text = ''
           exec swayidle -w \
-            timeout 300 '${quickshellExe} ipc call lock lock' \
+            timeout ${toString cfg.idle.lockAfter} '${lib.getExe lock}' \
             ${
             if compositor == "niri"
-            then "timeout 600 '${lib.getExe pkgs.niri} msg action power-off-monitors'"
-            else "timeout 600 '${umbriel}/bin/umbriel msg dpms-off' resume '${umbriel}/bin/umbriel msg dpms-on'"
+            then "timeout ${blank} '${lib.getExe pkgs.niri} msg action power-off-monitors'"
+            else "timeout ${blank} '${umbriel}/bin/umbriel msg dpms-off' resume '${umbriel}/bin/umbriel msg dpms-on'"
           } \
-            before-sleep '${quickshellExe} ipc call lock lock'
+            lock '${lib.getExe lock}' \
+            before-sleep '${lib.getExe lock}'
         '';
       };
   in {
@@ -49,6 +54,16 @@
         default = ["niri"];
         description = "Wayland sessions to install, default first.";
       };
+      idle = {
+        lockAfter = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 300;
+        };
+        blankAfter = lib.mkOption {
+          type = lib.types.ints.positive;
+          default = 600;
+        };
+      };
       loginManager = lib.mkOption {
         type = lib.types.enum ["greetd" "ly"];
         default = "greetd";
@@ -59,11 +74,22 @@
       };
       quickshellPackage = lib.mkOption {
         type = lib.types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {inherit terminalCommand;};
+        default = pkgs.quickshell;
+        apply = package:
+          self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {
+            package = package.quickshellBase or package;
+            inherit terminalCommand;
+          };
       };
     };
 
     config = {
+      assertions = [
+        {
+          assertion = cfg.idle.blankAfter > cfg.idle.lockAfter;
+          message = "desktop-session.idle.blankAfter must be greater than lockAfter (seconds).";
+        }
+      ];
       programs.niri.enable = builtins.elem "niri" cfg.compositors;
       programs.umbriel.enable = builtins.elem "umbriel" cfg.compositors;
       environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {

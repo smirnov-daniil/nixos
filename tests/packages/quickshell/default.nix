@@ -25,6 +25,10 @@
         touch "$out"
       '';
 
+    checks.quickshell-session = import ./_session.nix {
+      inherit pkgs;
+      shell = self'.packages.quickshellWrapped;
+    };
     checks.quickshell-network = pkgs.runCommand "quickshell-network" {} ''
       export HOME="$TMPDIR" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
       export QML_IMPORT_PATH=${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}

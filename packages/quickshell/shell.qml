@@ -140,5 +140,9 @@ ShellRoot {
         function lock(): void {
             lockScreen.lock();
         }
+
+        function secure(): bool {
+            return lockScreen.secure;
+        }
     }
 }
