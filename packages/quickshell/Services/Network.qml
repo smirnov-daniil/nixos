@@ -87,10 +87,10 @@ Singleton {
         lastError = "";
         _connectSsid = ssid;
         _askedForSecrets = !!password;
-        connectProc.command = ["nmcli", "device", "wifi", "connect", ssid];
-        if (password)
-            connectProc.command = connectProc.command.concat(["password", password]);
-        connectProc.running = true;
+        if (!Nmcli.connectWifi(connectProc, ssid, password)) {
+            lastError = "Invalid Wi-Fi password";
+            connecting = false;
+        }
     }
 
     Timer {
@@ -175,9 +175,13 @@ Singleton {
                     root.lastError = "";
                     root.secretsRequired(root._connectSsid);
                 } else {
-                    root.lastError = err;
+                    root.lastError = root._askedForSecrets ? "" : err;
                 }
             }
+        }
+        onExited: exitCode => {
+            if (exitCode !== 0 && root._askedForSecrets)
+                root.lastError = "Wi-Fi connection failed";
         }
         onRunningChanged: {
             if (!running) {

@@ -25,6 +25,7 @@
         touch "$out"
       '';
 
+    checks.quickshell-wifi-vm = import ./_wifi.nix {inherit pkgs;};
     checks.quickshell-session = import ./_session.nix {
       inherit pkgs;
       shell = self'.packages.quickshellWrapped;

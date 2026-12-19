@@ -10,6 +10,24 @@ TestCase {
         compare(Nmcli.fields("test\\", 1), ["test\\"]);
     }
 
+    function test_connect() {
+        let input = "";
+        const proc = {write: line => {
+            verify(proc.running && proc.stdinEnabled);
+            input += line;
+        }};
+        verify(Nmcli.connectWifi(proc, "Room 1", "fixture only"));
+        compare(proc.command, ["nmcli", "--wait", "30", "--ask", "device", "wifi", "connect", "Room 1"]);
+        compare(input, "fixture only\n");
+        verify(!proc.stdinEnabled);
+        verify(Nmcli.connectWifi(proc, "Open", ""));
+        compare(proc.command, ["nmcli", "--wait", "30", "device", "wifi", "connect", "Open"]);
+        compare(input, "fixture only\n");
+        proc.running = false;
+        verify(!Nmcli.connectWifi(proc, "Room 1", "two\nlines"));
+        verify(!proc.running);
+    }
+
     function test_status() {
         const devices = "enabled\nenabled\nwifi:connected\nethernet:connected\n";
         compare(Nmcli.status(devices + ":92:other\n*:51:wi\\:fi\n"), {

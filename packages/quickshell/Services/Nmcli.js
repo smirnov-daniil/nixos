@@ -26,6 +26,19 @@ function fields(line, count) {
     return result;
 }
 
+function connectWifi(process, ssid, password) {
+    if (/[\r\n\x00]/.test(password))
+        return false;
+    process.command = ["nmcli", "--wait", "30"].concat(password ? ["--ask"] : [], ["device", "wifi", "connect", ssid]);
+    process.stdinEnabled = !!password;
+    process.running = true;
+    if (password) {
+        process.write(password + "\n");
+        process.stdinEnabled = false;
+    }
+    return true;
+}
+
 function status(text) {
     const lines = text.split("\n").filter(line => line !== "");
     const state = {
