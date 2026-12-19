@@ -72,6 +72,7 @@
     sanctum.updaterr.sonarr.port = 11111;
     sanctum.media.stateDir = "/srv/media/private";
     sanctum.media.preferences.applications = ["jellyfin"];
+    nixflix.jellyfin.plugins."Intro Skipper".package = null;
     sanctum.media.trackfs = {
       enable = true;
       folder = "..";
@@ -119,6 +120,7 @@ in
   assert rejected "nixflix.sonarr.config.hostConfig.port";
   assert rejected "nixflix.radarr.config.hostConfig.port";
   assert rejected "use the same directories and ports";
+  assert rejected "no packaged Intro Skipper";
   assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
   assert managed.sanctum.media.preferences.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;

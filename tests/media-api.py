@@ -2,6 +2,7 @@ import hashlib
 import http.cookiejar
 import http.server
 import json
+import sqlite3
 import sys
 import threading
 import time
@@ -30,6 +31,9 @@ if sys.argv[1] == "application-settings":
     if not Path("/run/fixture/media.json").is_file():
         sys.exit("Only available in the synthetic media VM")
     state = Path(layout["stateDir"])
+    with sqlite3.connect(f"file:{state}/prowlarr/prowlarr.db?mode=ro", uri=True) as db:
+        db.execute("SELECT Id FROM Tags LIMIT 0")
+        db.execute("SELECT Id,Name,Tags FROM Indexers LIMIT 0")
     for name in clients:
         path = state / name / "config.xml"
         tree = ET.parse(path)
@@ -56,6 +60,13 @@ def api(name, path, data=None):
     )
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.load(response)
+
+
+if sys.argv[1] == "plugins":
+    active = {item["Name"] for item in api("jellyfin", "Plugins") if item["Status"] == "Active"}
+    expected = {"File Transformation", "Intro Skipper", "JavaScript Injector", "Jellyfin Enhanced", "Media Bar"}
+    assert expected <= active, sorted(active)
+    sys.exit(0)
 
 
 def verify_apps():

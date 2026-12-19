@@ -114,6 +114,9 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
     verify_music()
     machine.succeed("python /etc/media-api.py seed")
     machine.succeed("test ! -e /srv/qbittorrent")
+    page = machine.succeed(f"curl -fsS http://127.0.0.1:{services['jellyfin']}/web/index.html")
+    assert "skip-intro-button.js" in page
+    machine.succeed("python /etc/media-api.py plugins")
     for unit in ("jellyfin-api-key", "lidarr-config", "seerr-setup"):
         machine.fail(f"systemctl is-active {unit}")
     machine.succeed(
@@ -125,6 +128,7 @@ with subtest("Import within each service mount namespace and preserve the queue"
     machine.succeed(f"mkdir -p /srv/lidarr /srv/qbittorrent {media}/torrent")
     machine.succeed("systemctl restart " + " ".join(services), timeout=timedelta(seconds=300))
     wait_for_stack()
+    machine.succeed("python /etc/media-api.py plugins")
     for name in services:
         ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
         machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T /mnt/data/media/music | grep -qw ro")

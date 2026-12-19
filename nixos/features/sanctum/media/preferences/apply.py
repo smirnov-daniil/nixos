@@ -6,7 +6,6 @@ import sqlite3
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-import zipfile
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -68,17 +67,8 @@ def jellyfin(cfg):
             fields(root, locale)
             if path.parent.name in cfg["internetLibraries"]:
                 fields(root, {"EnableInternetProviders": "true", "EnableEmbeddedTitles": "false"})
-    plugins = Path("data/plugins")
-    for plugin in cfg["plugins"]:
-        folder = plugins / plugin["directory"]
-        folder.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(plugin["archive"]) as archive:
-            for name in archive.namelist():
-                if Path(name).name != name:
-                    raise ValueError("unexpected plugin layout")
-                replace(folder / name, archive.read(name))
-    injector = plugins / "configurations/Jellyfin.Plugin.JavaScriptInjector.xml"
-    injector.parent.mkdir(exist_ok=True)
+    injector = Path("data/plugins/configurations/Jellyfin.Plugin.JavaScriptInjector.xml")
+    injector.parent.mkdir(parents=True, exist_ok=True)
     url = cfg["kefin"]["kefinTweaksRoot"] + "kefinTweaks-plugin.js"
     scripts = {
         "KefinTweaks-Config": "window.KefinTweaksConfig = " + json.dumps(cfg["kefin"]) + ";",
