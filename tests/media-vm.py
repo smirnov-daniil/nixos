@@ -127,6 +127,17 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
         f"pid=$(systemctl show -p MainPID --value jellyfin); nsenter -t $pid -m -- test /srv/jellyfin/data -ef {state}/jellyfin/data"
     )
 
+with subtest("Block a live switch that would invalidate saved connections"):
+    before = machine.succeed("systemctl show -p MainPID --value radarr")
+    code, message = machine.execute(
+        "/run/booted-system/specialisation/incompatible/bin/switch-to-configuration test 2>&1",
+        timeout=timedelta(seconds=30),
+    )
+    assert code != 0 and "sanctum.media.savedConnections.radarr" in message, message
+    assert machine.succeed("systemctl show -p MainPID --value radarr") == before
+    machine.succeed("python /etc/media-api.py seed")
+
+
 with subtest("Import within each service mount namespace and preserve the queue"):
     machine.succeed(f"test $(stat -c %a {media}/music) = 2755")
     machine.succeed(f"mkdir -p /srv/lidarr /srv/qbittorrent {media}/torrent")

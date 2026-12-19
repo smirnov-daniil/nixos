@@ -210,6 +210,7 @@ in {
         }
       ]
       ++ lib.optional cfg.localDatabase pg.socketCheck;
+    system.switch.inhibitors = lib.mkIf cfg.localDatabase pg.inhibitors;
     sanctum.nginx.enable = true;
     sanctum.tcpPorts = {
       "skinem.grpc" = [cfg.grpcPort];

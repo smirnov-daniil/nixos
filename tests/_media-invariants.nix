@@ -153,6 +153,13 @@ in
   assert managed.sanctum.media.preferences.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
   assert managed.sanctum.media.resumeStorage == "Legacy";
+  assert managed.system.switch.inhibitors."sanctum.media.resumeStorage" == "Legacy";
+  assert local.system.switch.inhibitors."sanctum.media.resumeStorage" == "SQLite";
+  assert managed.system.switch.inhibitors."sanctum.media.owner.jellyfin" == "990:987";
+  assert managed.system.switch.inhibitors."sanctum.media.stateDir" == "/var/lib/test-media";
+  assert !(managed.system.switch.inhibitors ? "sanctum.media.savedConnections.sonarr");
+  assert local.system.switch.inhibitors."sanctum.media.savedConnections.sonarr" == toString local.nixflix.sonarr.config.hostConfig.port;
+  assert !(local.system.switch.inhibitors ? "sanctum.media.savedConnections.bazarr");
   assert !managed.systemd.units."prowlarr-indexers.service".enable;
   assert managed.systemd.units."lidarr-config.service".enable;
   assert lib.hasInfix "AssertPathExists=!/var/lib/test-media/.qbittorrent-webui" managed.systemd.units."nixflix-setup-dirs.service".text;

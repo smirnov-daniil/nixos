@@ -17,6 +17,12 @@
   inherit (layout) roots categories downloads torrent paths state;
   libraries = builtins.attrValues roots;
   shared = [downloads torrent "${torrent}/default" "${torrent}/temp"] ++ builtins.attrValues paths;
+  owners = lib.genAttrs (layout.daemons ++ layout.downloaders) (name: let
+    user = config.users.users.${name};
+  in "${toString user.uid}:${toString config.users.groups.${user.group}.gid}");
+  savedPeers =
+    lib.getAttrs (layout.arr ++ ["jellyfin" "qbittorrent"]) layout.ports
+    // lib.optionalAttrs config.services.flaresolverr.enable {flaresolverr = config.services.flaresolverr.port;};
   profile = state.qbittorrent;
   qdir = "${profile}/qBittorrent";
   session = ''
@@ -57,6 +63,17 @@ in {
     description = "Expected Btrfs subvolume relative to its top level. Defaults to the configured mount or media for external mounts.";
   };
   config = mkIf cfg.enable {
+    system.switch.inhibitors =
+      {
+        "sanctum.media.mediaDir" = mediaDir;
+        "sanctum.media.stateDir" = stateDir;
+        "sanctum.media.subvolume" = cfg.subvolume;
+        "sanctum.media.resumeStorage" = cfg.resumeStorage;
+      }
+      // lib.mapAttrs' (name: value: lib.nameValuePair "sanctum.media.owner.${name}" value) owners
+      // lib.optionalAttrs (!configureApplications) (lib.mapAttrs' (name: port:
+        lib.nameValuePair "sanctum.media.savedConnections.${name}" (toString port))
+      savedPeers);
     assertions = [
       {
         assertion = volume == null || (volume.fsType == "btrfs" && subvolumes == [cfg.subvolume]);

@@ -85,6 +85,8 @@
     assert lib.elem "postgresql.target" web.systemd.services.skinem-server.after;
     assert lib.elem "postgresql.target" web.systemd.services.skinem-server.requires;
     assert !remote.services.postgresql.enable && failures remote == [];
+    assert !(remote.system.switch.inhibitors ? "sanctum.postgresql.schema");
+    assert web.system.switch.inhibitors."sanctum.postgresql.schema" == web.services.postgresql.package.psqlSchema;
     assert !(lib.elem "postgresql.target" remote.systemd.services.skinem-server.requires);
     assert !(remote.systemd.services.skinem-server.environment ? DATABASE_URL);
     assert remote.systemd.services.skinem-server.serviceConfig.LoadCredential == ["DATABASE_URL:/run/secrets/skinem/external"];

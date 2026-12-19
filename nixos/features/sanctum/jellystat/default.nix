@@ -31,6 +31,7 @@ in {
     sanctum.tcpPorts.jellystat = [cfg.port];
     sanctum.generatedCredentials.jwt = ["jellystat"];
     services.postgresql = pg.setup;
+    system.switch.inhibitors = pg.inhibitors;
     users.groups.${database} = {};
     users.users.${database} = {
       isSystemUser = true;
