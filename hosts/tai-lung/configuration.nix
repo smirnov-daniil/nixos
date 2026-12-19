@@ -42,8 +42,6 @@
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media-browsec
-      ./_yandex-music.nix
-      ./_music-fetch.nix
       ./_media.nix
       self.nixosModules.rex-session
     ];
@@ -276,6 +274,19 @@
         };
       };
       media.unpackerr.enable = true;
+      media.yandexMusic = {
+        enable = true;
+        user = config.preferences.user.name;
+      };
+      media.musicFetch = {
+        enable = true;
+        albumUid = 951;
+        soulUid = 952;
+        allowedNetworks = ["192.168.31.1/32"];
+        maxAlbums = 5;
+        maxTracks = 20;
+        reserveGiB = 100;
+      };
       media.preferences = {
         applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
         ruTracker = {

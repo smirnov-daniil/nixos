@@ -169,6 +169,12 @@ Only hosts using `configureApplications = false` can opt in to the [startup pref
 
 The optional `sanctum.media.preferences.ruTracker` record identifies an existing indexer, proxy and tag. Use the local Prowlarr IDs for that host. With the default empty list and null record these updates are disabled.
 
+### Yandex Music and optional downloads
+
+Enable `sanctum.media.yandexMusic` with an existing `user` and an optional `schedule`. The timer reads the music library, or the TrackFS view when selected. The interactive `tai-yandex-login` command stores the encrypted credential locally. The export can run without download clients.
+
+`sanctum.media.musicFetch` is a separate opt-in. It requires the export and Browsec. Set distinct `albumUid` and `soulUid`, `maxAlbums`, `maxTracks` and `reserveGiB` on the host. The private downloaders use `qbittorrentPort`, `peerPort` and `soulseekPort`. The application ports come from Nixflix. Use `allowedNetworks` only for local resolver exceptions.
+
 ### Media backup
 
 Enable `sanctum.media.backup` and set `sanctum.media.backup.mountPoint` to a separate mounted directory. Restic writes to its `tai-media` subdirectory. [The module](features/sanctum/media/_backup.nix) lists the required SQLite databases and adds enabled components. The timer defaults to 03:15 plus up to ten minutes.

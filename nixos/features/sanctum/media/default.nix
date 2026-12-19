@@ -68,6 +68,8 @@
       ./_beets.nix
       ./_report.nix
       ./_preferences.nix
+      ./_yandex-music.nix
+      ./_music-fetch.nix
       (import ./_trackfs.nix {inherit self;})
     ];
     options.sanctum.media = {

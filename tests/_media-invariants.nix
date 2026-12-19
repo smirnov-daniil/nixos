@@ -29,6 +29,10 @@
       mediaDir = "/mnt/media";
       stateDir = "/var/lib/test-media";
       report.enable = true;
+      yandexMusic = {
+        enable = true;
+        user = "operator";
+      };
       unpackerr.enable = true;
       recyclarr = {
         enable = true;
@@ -40,6 +44,7 @@
         mountPoint = "/mnt/backup";
       };
     };
+    users.users.operator.isNormalUser = true;
     sanctum.updaterr.enable = true;
     nixflix = {
       jellyfin.network.internalHttpPort = 18096;
@@ -97,7 +102,10 @@ in
   assert enabled local == services && enabled managed == lib.sort builtins.lessThan (services ++ ["updaterr"]);
   assert managed.sanctum.updaterr.qbitPort == 18888 && managed.sanctum.updaterr.sonarr.port == 18989;
   assert managed.sanctum.updaterr.mediaDir == "/mnt/media" && managed.sanctum.updaterr.radarr.dataDir == "/var/lib/test-media/radarr";
-  assert !(managed.systemd.services ? trackfs);
+  assert !(managed.systemd.services ? trackfs) && !(managed.systemd.services ? tai-music-fetch);
+  assert !lib.elem "trackfs.service" managed.systemd.services.tai-yandex-music.requires;
+  assert lib.hasSuffix "sync /mnt/media/music/Playlists /mnt/media/music" managed.systemd.services.tai-yandex-music.serviceConfig.ExecStart;
+  assert managed.systemd.services.tai-yandex-music.serviceConfig.User == "operator";
   assert !local.services.unpackerr.enable && !local.services.recyclarr.enable;
   assert managed.services.recyclarr.configuration.sonarr.media-sonarr.base_url == "http://127.0.0.1:18989";
   assert managed.services.recyclarr.configuration.sonarr.media-sonarr.api_key._secret == managed.sops.secrets."media/sonarr/api".path;

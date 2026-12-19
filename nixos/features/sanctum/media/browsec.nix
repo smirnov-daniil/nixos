@@ -53,7 +53,7 @@
         };
         tun = {
           enable = true;
-          users = searchers;
+          users = searchers ++ lib.optionals media.musicFetch.enable ["tai-albums" "tai-soul"];
           mode = "split";
           routing = {
             default = "proxy";

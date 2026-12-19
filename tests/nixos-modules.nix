@@ -237,6 +237,16 @@
     assert taiLung.services.uptime-kuma.settings.HOST == "127.0.0.1";
     assert taiLung.systemd.services.jellystat.environment.JS_LISTEN_IP == "127.0.0.1";
     assert taiLung.systemd.services.tai-media-report.environment.TELEGRAM_ENABLED == "0";
+    assert !(taiLung.systemd.services ? tai-fetch-key);
+    assert lib.all (
+      name: let
+        service = taiLung.systemd.services.${name};
+      in
+        service.environment.MUSIC_FETCH_CONFIG
+        == taiLung.systemd.services.tai-music-fetch.environment.MUSIC_FETCH_CONFIG
+        && service.serviceConfig.LoadCredentialEncrypted == ["music-fetch:/var/lib/tai-media-keys/music-fetch"]
+        && lib.elem "tai-media-keys.service" service.requires
+    ) ["tai-music-fetch" "tai-albums" "tai-soul"];
     assert taiLung.systemd.services.jellystat.serviceConfig.LoadCredentialEncrypted == ["jwt:/var/lib/tai-media-keys/jwt"];
     assert taiLung.systemd.services.scrutiny.serviceConfig.LoadCredentialEncrypted == ["scrutiny:/var/lib/tai-media-keys/scrutiny"];
     assert taiLung.systemd.services.restic-backups-tai-media.serviceConfig.LoadCredentialEncrypted == ["restic:/var/lib/tai-media-keys/restic"];

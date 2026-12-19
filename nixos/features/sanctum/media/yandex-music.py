@@ -14,12 +14,12 @@ import mutagen
 from yandex_music import Client
 
 
-def login(target, creds):
+def login(target, creds, device):
     def show(code):
         print(f"Открой {code.verification_url} и введи код {code.user_code}", flush=True)
 
     client = Client()
-    token = client.device_auth(on_code=show, device_name="Tai Lung")
+    token = client.device_auth(on_code=show, device_name=device)
     client.init()
     if not client.account_uid or not token.access_token:
         raise ValueError("account")
@@ -154,13 +154,13 @@ def export(client, index, state, playlists):
 def main():
     logging.disable(logging.CRITICAL)
     if sys.argv[1] == "login":
-        login(Path(sys.argv[2]), sys.argv[3])
+        login(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
     elif sys.argv[1] == "sync":
         token = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "yandex-music").read_text().strip()
         client = Client(token).init()
         if not client.account_uid:
             raise ValueError("account")
-        export(client, library(Path("/run/trackfs/view")), Path(os.environ["STATE_DIRECTORY"]), Path(sys.argv[2]))
+        export(client, library(Path(sys.argv[3])), Path(os.environ["STATE_DIRECTORY"]), Path(sys.argv[2]))
 
 
 if __name__ == "__main__":

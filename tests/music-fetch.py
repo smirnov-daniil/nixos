@@ -9,6 +9,8 @@ from pathlib import Path
 import fastbencode
 
 m = runpy.run_path(sys.argv[1])
+assert m["MEDIA"] == Path("/srv/fixture")
+assert m["PROW"] == "http://127.0.0.1:19696"
 gib = m["GIB"]
 rows = [dict(artist="Ёлка", album="Альбом", title=f"Песня {i}", seconds="180", status="missing")
         for i in range(7)]
@@ -87,7 +89,7 @@ m["daemon"](*sys.argv[2:])"""
                     if app == "tai-albums":
                         data = {"username": "local", "password": m["secret"]("qb")}
                         response = m["request"](m["QB"] + "auth/login", data=data,
-                                                headers={"Referer": "http://127.0.0.1:8896/"})
+                                                headers={"Referer": m["QB_ORIGIN"]})
                         assert response.cookies
                         assert m["request"](m["QB"] + "torrents/info").json() == []
                         check_local_torrent(folder)

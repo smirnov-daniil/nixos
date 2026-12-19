@@ -20,7 +20,8 @@ import fastbencode
 import mutagen
 import requests
 
-MEDIA = Path("/srv/media")
+CONFIG = json.loads(Path(os.environ["MUSIC_FETCH_CONFIG"]).read_bytes())
+MEDIA = Path(CONFIG["mediaDir"])
 MUSIC = MEDIA / "music"
 TARGET = MUSIC / "Yandex"
 ALBUMS = MEDIA / "likes/tai-albums"
@@ -28,10 +29,12 @@ SONGS = MEDIA / "likes/tai-soul"
 STATE = Path("/var/lib/tai-music-fetch")
 LIKES = Path("/var/lib/tai-yandex-music/likes.csv")
 GIB = 1024 ** 3
-LIMIT = {"album": 5, "song": 20}
-QB = "http://127.0.0.1:8896/api/v2/"
-SL = "http://127.0.0.1:5048/api/v0/"
-PROW = "http://127.0.0.1:9696"
+LIMIT = CONFIG["limits"]
+RESERVE = CONFIG["reserveGiB"] * GIB
+QB_ORIGIN = f"http://127.0.0.1:{CONFIG['qbittorrentPort']}/"
+QB = QB_ORIGIN + "api/v2/"
+SL = f"http://127.0.0.1:{CONFIG['soulseekPort']}/api/v0/"
+PROW = f"http://127.0.0.1:{CONFIG['prowlarrPort']}"
 LOCAL = requests.Session()
 LOCAL.trust_env = False
 
@@ -70,7 +73,7 @@ def daemon(name, binary):
             SLSKD_SLSK_PASSWORD=secret("soul")[:28],
             SLSKD_USERNAME="local", SLSKD_PASSWORD=secret("web"),
             SLSKD_API_KEY=secret("api"), SLSKD_HTTP_IP_ADDRESS="127.0.0.1",
-            SLSKD_HTTP_PORT="5048", SLSKD_NO_HTTPS="true",
+            SLSKD_HTTP_PORT=str(CONFIG["soulseekPort"]), SLSKD_NO_HTTPS="true",
             SLSKD_SLSK_LISTEN_IP_ADDRESS="127.0.0.1",
             SLSKD_DOWNLOADS_DIR=str(SONGS / "done"),
             SLSKD_INCOMPLETE_DIR=str(SONGS / "partial"),
@@ -100,7 +103,7 @@ Session\MaxActiveDownloads=2
 Session\QueueingSystemEnabled=true
 """)
     os.execl(binary, binary, "--confirm-legal-notice", f"--profile={home}",
-             "--webui-port=8896", "--torrenting-port=48996")
+             f"--webui-port={CONFIG['qbittorrentPort']}", f"--torrenting-port={CONFIG['peerPort']}")
 
 
 def norm(s):
@@ -292,7 +295,7 @@ def torrent(group, sources, stats):
                 continue
             link = item.findtext("link", "")
             parsed = urlsplit(link)
-            if parsed.scheme != "http" or parsed.netloc not in ("localhost:9696", "127.0.0.1:9696"):
+            if parsed.scheme != "http" or parsed.netloc not in (f"localhost:{CONFIG['prowlarrPort']}", urlsplit(PROW).netloc):
                 continue
             if not parsed.path.startswith(f"/{index}/download"):
                 continue
@@ -328,7 +331,7 @@ def torrent(group, sources, stats):
 
 
 def budget(jobs, size, free):
-    return free >= 100 * GIB + 2 * (size + sum(j["bytes"] for j in jobs))
+    return free >= RESERVE + 2 * (size + sum(j["bytes"] for j in jobs))
 
 
 def reserve(jobs, kind, group, size, free):
@@ -349,7 +352,7 @@ def publish(path, row):
     name = folder / (filename + " [" + re.sub(r"\D", "", row["id"])[:24] + "].flac")
     if name.exists() or name.is_symlink():
         return False
-    if shutil.disk_usage(MEDIA).free < 100 * GIB + path.stat().st_size:
+    if shutil.disk_usage(MEDIA).free < RESERVE + path.stat().st_size:
         return False
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         target = Path(tmp) / "music"
@@ -448,7 +451,7 @@ def worker():
     completed = []
     try:
         login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
-                        headers={"Referer": "http://127.0.0.1:8896/"})
+                        headers={"Referer": QB_ORIGIN})
         if not login.cookies:
             raise RuntimeError("login")
         completed = completed_albums(request(QB + "torrents/info").json(), stats)
@@ -460,7 +463,7 @@ def worker():
             state["tried"] = {k: v for k, v in state["tried"].items()
                               if not k.startswith("album:") or v in ("submitted", "reserved")}
             state["sources"] = sources
-        lidarr = "http://127.0.0.1:8686/api/v1/"
+        lidarr = f"http://127.0.0.1:{CONFIG['lidarrPort']}/api/v1/"
         artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
         albums = request(lidarr + "album", headers=header("lidarr")).json()
         for album in albums:
