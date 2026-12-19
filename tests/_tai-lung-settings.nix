@@ -63,6 +63,7 @@
     assert (clients ? "musicFetch.qbittorrent") == (maxAlbums > 0);
     assert (clients ? "musicFetch.soulseek") == (maxTracks > 0);
     assert (cfg.sanctum.generatedCredentials ? music-fetch) == requested;
+    assert lib.all (name: !active name || cfg.systemd.units."${name}.service".text == node.config.systemd.units."${name}.service".text) ["tai-albums" "tai-soul"];
     assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
     assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
       builtins.seq cfg.system.build.toplevel.drvPath true;

@@ -22,23 +22,28 @@ import requests
 
 from .likes import TOLERANCE, add, info, library, match, norm
 
-CONFIG = json.loads(Path(os.environ["MUSIC_FETCH_CONFIG"]).read_bytes())
-MEDIA = Path(CONFIG["mediaDir"])
-MUSIC = Path(CONFIG["library"])
-TARGET = Path(CONFIG["yandexTarget"])
-ALBUMS = Path(CONFIG["downloaderPaths"]["tai-albums"])
-SONGS = Path(CONFIG["downloaderPaths"]["tai-soul"])
-STATE = Path(CONFIG["state"])
-LIKES = Path(CONFIG["likesFile"])
 GIB = 1024 ** 3
-LIMIT = CONFIG["limits"]
-RESERVE = CONFIG["reserveGiB"] * GIB
-QB_ORIGIN = f"http://127.0.0.1:{CONFIG['qbittorrentPort']}/"
-QB = QB_ORIGIN + "api/v2/"
-SL = f"http://127.0.0.1:{CONFIG['soulseekPort']}/api/v0/"
-PROW = f"http://127.0.0.1:{CONFIG['prowlarrPort']}"
-LOCAL = requests.Session()
-LOCAL.trust_env = False
+
+if "MUSIC_FETCH_CONFIG" in os.environ:
+    CONFIG = json.loads(Path(os.environ["MUSIC_FETCH_CONFIG"]).read_bytes())
+    MEDIA = Path(CONFIG["mediaDir"])
+    MUSIC = Path(CONFIG["library"])
+    TARGET = Path(CONFIG["yandexTarget"])
+    ALBUMS = Path(CONFIG["albumDownloads"])
+    SONGS = Path(CONFIG["completedTracks"])
+    STATE = Path(CONFIG["state"])
+    LIKES = Path(CONFIG["likesFile"])
+    LIMIT = CONFIG["limits"]
+    SEARCH = CONFIG["search"]
+    MAX_SIZE = {k: v["maxMiB"] * 1024 ** 2 for k, v in SEARCH.items()}
+    RESERVE = CONFIG["reserveGiB"] * GIB
+    QB_ORIGIN = CONFIG["qbittorrentUrl"]
+    QB = QB_ORIGIN + "api/v2/"
+    SL = CONFIG["soulseekUrl"]
+    PROW = CONFIG["prowlarrUrl"]
+    PROW_HOSTS = {urlsplit(PROW).netloc, f"localhost:{urlsplit(PROW).port}"}
+    LOCAL = requests.Session()
+    LOCAL.trust_env = False
 
 
 def credential(name):
@@ -64,22 +69,16 @@ def write(path, data):
     os.replace(f.name, path)
 
 
-def daemon(name, binary):
+def daemon(name, binary, *arguments):
     home = Path.cwd()
     os.environ["HOME"] = str(home)
     if name == "tai-soul":
-        for part in ("partial", "done"):
-            (SONGS / part).mkdir(mode=0o750, exist_ok=True)
+        for directory in ("SLSKD_DOWNLOADS_DIR", "SLSKD_INCOMPLETE_DIR"):
+            Path(os.environ[directory]).mkdir(mode=0o750, exist_ok=True)
         os.environ.update(
             SLSKD_SLSK_USERNAME="tl" + secret("id")[:14],
             SLSKD_SLSK_PASSWORD=secret("soul")[:28],
-            SLSKD_USERNAME="local", SLSKD_PASSWORD=secret("web"),
-            SLSKD_API_KEY=secret("api"), SLSKD_HTTP_IP_ADDRESS="127.0.0.1",
-            SLSKD_HTTP_PORT=str(CONFIG["soulseekPort"]), SLSKD_NO_HTTPS="true",
-            SLSKD_SLSK_LISTEN_IP_ADDRESS="127.0.0.1", SLSKD_SLSK_LISTEN_PORT=str(CONFIG["soulseekPeerPort"]),
-            SLSKD_DOWNLOADS_DIR=str(SONGS / "done"),
-            SLSKD_INCOMPLETE_DIR=str(SONGS / "partial"),
-            SLSKD_NO_VERSION_CHECK="true", SLSKD_NO_DISK_LOGGER="true",
+            SLSKD_PASSWORD=secret("web"), SLSKD_API_KEY=secret("api"),
         )
         os.execl(binary, binary, "--app-dir", str(home))
     config = home / "qBittorrent/config/qBittorrent.conf"
@@ -87,25 +86,11 @@ def daemon(name, binary):
     salt = os.urandom(16)
     hashed = hashlib.pbkdf2_hmac("sha512", secret("qb").encode(), salt, 100000)
     value = ":".join(base64.b64encode(b).decode() for b in (salt, hashed))
-    write(config, rf"""[Preferences]
-WebUI\Address=127.0.0.1
-WebUI\Username=local
-WebUI\Password_PBKDF2="@ByteArray({value})"
-WebUI\LocalHostAuth=true
-WebUI\UPnP=false
-[Network]
-PortForwardingEnabled=false
-[BitTorrent]
-Session\DefaultSavePath={ALBUMS}
-Session\DHTEnabled=false
-Session\PeXEnabled=false
-Session\LSDEnabled=false
-Session\BTProtocol=TCP
-Session\MaxActiveDownloads=2
-Session\QueueingSystemEnabled=true
-""")
-    os.execl(binary, binary, "--confirm-legal-notice", f"--profile={home}",
-             f"--webui-port={CONFIG['qbittorrentPort']}", f"--torrenting-port={CONFIG['peerPort']}")
+    template = Path(os.environ["QBITTORRENT_TEMPLATE"]).read_text()
+    if template.count("@PASSWORD@") != 1:
+        raise ValueError("template")
+    write(config, template.replace("@PASSWORD@", value))
+    os.execl(binary, binary, "--confirm-legal-notice", f"--profile={home}", *arguments)
 
 
 def key(row, column):
@@ -154,7 +139,7 @@ def plan(rows, existing, folders):
     albums, songs = [], []
     for pair, group in groups.items():
         compilation = re.search("boxset|discography|collection|дискография", pair[1])
-        if LIMIT["album"] and pair not in folders and len(group) >= 5 and pair[1] and not compilation:
+        if LIMIT["album"] and pair not in folders and len(group) >= CONFIG["minAlbumTracks"] and pair[1] and not compilation:
             albums.append(group)
         else:
             songs.extend([row] for row in group)
@@ -197,7 +182,7 @@ def choose(group, responses):
             seconds = item.get("length") or 0
             if path.suffix.lower() != ".flac" or abs(seconds - float(row["seconds"])) > TOLERANCE:
                 continue
-            if not 1024 ** 2 <= item["size"] <= 150 * 1024 ** 2:
+            if not 1024 ** 2 <= item["size"] <= MAX_SIZE["song"]:
                 continue
             stem = norm(re.sub(r"^\s*\d{1,3}[\s._-]+", "", path.stem))
             if stem not in {title, artist + title} or artist not in norm(str(path)):
@@ -261,7 +246,7 @@ def metadata(raw, group):
         if parts[-1].lower().endswith(b".flac"):
             names.append(norm(parts[-1][:-5].decode("utf8", "ignore")))
     hits = sum(any(norm(row["title"]) in name for name in names) for row in group)
-    if hits < max(3, len(group) // 2) or total > 2 * GIB or len(names) > 45:
+    if hits < max(3, len(group) // 2) or total > MAX_SIZE["album"] or len(names) > 45:
         return None
     return total, hashlib.sha1(fastbencode.bencode(data)).hexdigest()
 
@@ -310,7 +295,7 @@ def torrent(group, sources, stats):
                 continue
             link = item.findtext("link", "")
             parsed = urlsplit(link)
-            if parsed.scheme != "http" or parsed.netloc not in (f"localhost:{CONFIG['prowlarrPort']}", urlsplit(PROW).netloc):
+            if parsed.scheme != "http" or parsed.netloc not in PROW_HOSTS:
                 continue
             if not parsed.path.startswith(f"/{index}/download"):
                 continue
@@ -436,10 +421,10 @@ def import_track(path, wanted, existing):
 def import_ready(jobs, existing, completed):
     wanted = pending(jobs)
     files = {"song": Counter(), "album": Counter()}
-    for root in ([SONGS / "done"] if LIMIT["song"] else []) + completed:
+    for root in ([SONGS] if LIMIT["song"] else []) + completed:
         if not root.is_dir() or root.is_symlink() or root.resolve() != root:
             continue
-        counts = files["song" if root == SONGS / "done" else "album"]
+        counts = files["song" if root == SONGS else "album"]
         for path in root.rglob("*"):
             if path.suffix.lower() != ".flac" or path.is_symlink() or not path.is_file():
                 continue
@@ -488,7 +473,7 @@ def worker():
     torrents = []
     if LIMIT["album"]:
         try:
-            login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
+            login = request(QB + "auth/login", data={"username": CONFIG["username"], "password": secret("qb")},
                             headers={"Referer": QB_ORIGIN})
             if not login.cookies:
                 raise RuntimeError("login")
@@ -542,17 +527,17 @@ def worker():
             continue
         attempts = 0
         for group in candidates[kind]:
-            if sum(j["kind"] == kind for j in jobs) >= LIMIT[kind] or attempts >= (22 if kind == "song" else 6):
+            if sum(j["kind"] == kind for j in jobs) >= LIMIT[kind] or attempts >= SEARCH[kind]["perRun"]:
                 break
             if overlaps(jobs, group):
                 continue
             token = kind + ":" + group[0]["id"]
-            if sum(t.startswith(kind + ":") for t in state["tried"]) >= (120 if kind == "song" else 36):
+            if sum(t.startswith(kind + ":") for t in state["tried"]) >= SEARCH[kind]["total"]:
                 stats[kind + "_search_limit"] = True
                 break
             if token in state["tried"]:
                 continue
-            if not budget(jobs, 2 * GIB if kind == "album" else 150 * 1024 ** 2, shutil.disk_usage(MEDIA).free):
+            if not budget(jobs, MAX_SIZE[kind], shutil.disk_usage(MEDIA).free):
                 stats["disk_limit"] = True
                 break
             attempts += 1

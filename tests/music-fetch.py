@@ -49,6 +49,9 @@ assert not m["reserve"](jobs, "song", [rows[-1]], 1000, 130 * gib, "fixture")
 item = dict(filename="Other - Песня 0.flac", length=180, size=24000000)
 response = [dict(hasFreeUploadSlot=True, username="peer", files=[item])]
 assert m["choose"]([single], response)[2] == item
+item["size"] = 126 * 1024 ** 2
+assert m["choose"]([single], response) is None
+item["size"] = 24000000
 item["length"] = 220
 assert m["choose"]([single], response) is None
 files = [{b"path": [(r["title"] + ".flac").encode()], b"length": 123456} for r in rows]
@@ -90,18 +93,30 @@ if len(sys.argv) > 2:
     for app, exe in zip(["tai-albums", "tai-soul"], sys.argv[2:], strict=True):
         folder = root / app
         folder.mkdir()
-        runner = """import runpy,sys,pathlib
-m=runpy.run_module(sys.argv[1])
-m["daemon"].__globals__.update(ALBUMS=pathlib.Path.cwd(), SONGS=pathlib.Path.cwd())
-m["daemon"](*sys.argv[2:])"""
-        proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", runner, sys.argv[1], app, exe],
-                                cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        client = json.loads(Path(os.environ["MUSIC_CLIENTS"]).read_bytes())[app]
+        env = os.environ.copy()
+        del env["MUSIC_FETCH_CONFIG"]
+        env.update(client["environment"])
+        if app == "tai-albums":
+            original = Path(env["QBITTORRENT_TEMPLATE"]).read_text()
+            assert str(m["ALBUMS"]) in original
+            assert "Session\\DHTEnabled=false" in original
+            template = folder / "test.ini"
+            template.write_text(original.replace(str(m["ALBUMS"]), str(folder)))
+            env["QBITTORRENT_TEMPLATE"] = str(template)
+        else:
+            assert env["SLSKD_SLSK_LISTEN_PORT"] == "15300"
+            assert env["SLSKD_DOWNLOADS_DIR"] == str(m["SONGS"])
+            for field in ("SLSKD_DOWNLOADS_DIR", "SLSKD_INCOMPLETE_DIR"):
+                env[field] = env[field].replace(str(m["SONGS"].parent), str(folder))
+        proc = subprocess.Popen([env["MUSIC_COMMAND"], app, exe, *client["arguments"]],
+                                env=env, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for i in range(120):
                 assert proc.poll() is None, (app, proc.returncode)
                 try:
                     if app == "tai-albums":
-                        data = {"username": "local", "password": m["secret"]("qb")}
+                        data = {"username": m["CONFIG"]["username"], "password": m["secret"]("qb")}
                         response = m["request"](m["QB"] + "auth/login", data=data,
                                                 headers={"Referer": m["QB_ORIGIN"]})
                         assert response.cookies
@@ -294,7 +309,7 @@ with tempfile.TemporaryDirectory() as tmp:
         published.append(path.stem)
         return "published"
 
-    with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
+    with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs / "done",
                     inventory=lambda: ({}, set()), indexers=unavailable, request=offline_queue,
                     secret=lambda label: "fixture", sl=lambda endpoint: SimpleNamespace(json=lambda: {"isLoggedIn": True}),
                     info=lambda path: tags[path.stem], publish=capture):
@@ -314,7 +329,7 @@ with tempfile.TemporaryDirectory() as tmp:
     os.utime(likes, (old, old))
     for reason in ["stale", "FileNotFoundError"]:
         published.clear()
-        with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
+        with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs / "done",
                         inventory=lambda: ({}, set()), request=offline_queue, secret=lambda label: "fixture",
                         info=lambda path: tags[path.stem], publish=capture,
                         indexers=lambda: sys.exit("unexpected search")):

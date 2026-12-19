@@ -6,6 +6,7 @@
   }: let
     inherit (self'.packages.sanctum-music) python;
     music = import ../nixos/features/sanctum/media/_music-settings.nix {
+      inherit pkgs;
       inherit (pkgs) lib;
       config.sanctum.media = {
         mediaDir = "/srv/fixture";
@@ -14,6 +15,17 @@
           indexers = ["NoNaMe Club" "NoNaMe ClubL" "RuTracker" "RuTracker.org"];
           maxLikesAgeHours = 8;
           maxTracks = 20;
+          minAlbumTracks = 5;
+          search.album = {
+            perRun = 3;
+            total = 35;
+            maxMiB = 2048;
+          };
+          search.song = {
+            perRun = 4;
+            total = 72;
+            maxMiB = 125;
+          };
           reserveGiB = 100;
           qbittorrentPort = 18896;
           peerPort = 48997;
@@ -48,7 +60,9 @@
     checks.tai-lung-music-fetch =
       pkgs.runCommand "tai-lung-music-fetch" {
         nativeBuildInputs = [pkgs.flac];
-        MUSIC_FETCH_CONFIG = pkgs.writeText "music-fetch-test.json" (builtins.toJSON music);
+        MUSIC_FETCH_CONFIG = pkgs.writeText "music-fetch-test.json" (builtins.toJSON music.worker);
+        MUSIC_CLIENTS = pkgs.writeText "music-clients-test.json" (builtins.toJSON music.clients);
+        MUSIC_COMMAND = "${self'.packages.sanctum-music}/bin/sanctum-fetch";
       } ''
         ${python}/bin/python3 -I -B ${./music-fetch.py} sanctum_music.fetch ${pkgs.qbittorrent-nox}/bin/qbittorrent-nox ${pkgs.slskd}/bin/slskd
         touch "$out"

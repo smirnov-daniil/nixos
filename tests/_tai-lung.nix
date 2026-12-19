@@ -86,8 +86,8 @@
       name: let
         service = units.${name};
       in
-        service.environment.MUSIC_FETCH_CONFIG
-        == units.tai-music-fetch.environment.MUSIC_FETCH_CONFIG
+        (service.environment ? MUSIC_FETCH_CONFIG)
+        == (name == "tai-music-fetch")
         && lib.elem "tai-media-keys.service" service.requires
     ) (layout.downloaders ++ ["tai-music-fetch"]);
   routing = let

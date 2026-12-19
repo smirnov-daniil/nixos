@@ -7,7 +7,21 @@
   media = config.sanctum.media;
   cfg = media.musicFetch;
   layout = import ./_layout.nix {inherit config lib;};
-  settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix {inherit config lib;}));
+  settings = import ./_music-settings.nix {inherit config lib pkgs;};
+  searchLimits = perRun: total: maxMiB: {
+    perRun = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = perRun;
+    };
+    total = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = total;
+    };
+    maxMiB = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = maxMiB;
+    };
+  };
   daemons = layout.downloaders;
   albums = lib.elem "tai-albums" daemons;
   songs = lib.elem "tai-soul" daemons;
@@ -28,10 +42,12 @@
     ConditionPathExists = media.requiredPaths;
     RequiresMountsFor = [base target];
   };
-  daemon = name: binary: {
+  daemon = name: binary: let
+    client = settings.clients.${name};
+  in {
     wantedBy = ["multi-user.target"];
     unitConfig = gated;
-    environment.MUSIC_FETCH_CONFIG = settings;
+    inherit (client) environment;
     after = [guard "browsec-tun.service" "network-online.target"];
     bindsTo = [guard];
     wants = ["browsec-tun.service" "network-online.target"];
@@ -43,7 +59,7 @@
         StateDirectory = name;
         StateDirectoryMode = "0700";
         WorkingDirectory = layout.serviceState.${name};
-        ExecStart = "${cmd} ${name} ${binary}";
+        ExecStart = lib.concatStringsSep " " ([cmd name binary] ++ client.arguments);
         Restart = "on-failure";
         RestartSec = 30;
         ReadWritePaths = [layout.downloaderPaths.${name}];
@@ -73,6 +89,12 @@ in {
       default = 36;
       description = "Stop new searches after this many hours without a successful likes export.";
     };
+    minAlbumTracks = lib.mkOption {
+      type = lib.types.ints.between 3 45;
+      default = 5;
+    };
+    search.album = searchLimits 6 36 2048;
+    search.song = searchLimits 22 120 150;
     maxAlbums = lib.mkOption {
       type = lib.types.ints.unsigned;
       default = 0;
@@ -145,7 +167,7 @@ in {
       tai-soul = lib.mkIf songs (daemon "tai-soul" "${pkgs.slskd}/bin/slskd");
       tai-music-fetch = {
         unitConfig = gated;
-        environment.MUSIC_FETCH_CONFIG = settings;
+        environment.MUSIC_FETCH_CONFIG = pkgs.writeText "music-fetch.json" (builtins.toJSON settings.worker);
         after =
           ["tai-yandex-music.service"]
           ++ map (name: "${name}.service") daemons
