@@ -12,14 +12,12 @@ name: define: {
     inherit (config) sanctum;
     cfg = sanctum.${name};
     mkModule = {
-      key ? "sanctum-${name}",
       imports ? [],
       description ? name,
       options ? {},
       registry ? null,
       config,
     }: {
-      inherit key;
       imports = [self.nixosModules.sanctum-core] ++ imports;
       options.sanctum.${name} = options // {enable = lib.mkEnableOption description;};
       config = lib.mkIf cfg.enable (lib.mkMerge (

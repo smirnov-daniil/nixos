@@ -103,7 +103,6 @@ import ../_service.nix "skinem" ({
       else null;
   });
 in {
-  key = toString ./default.nix;
   imports = [
     self.nixosModules.sanctum-nginx
     upstream.nixosModules.default

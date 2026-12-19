@@ -86,9 +86,12 @@
   outputs = inputs: let
     inherit (import ./tools/_sources.nix) moduleFiles;
 
-    mkFlake = inputs.flake-parts.lib.mkFlake {inherit inputs;};
-  in
-    mkFlake {
+    outputs = inputs.flake-parts.lib.mkFlake {inherit inputs;} {
       imports = [./parts.nix ./theme.nix] ++ moduleFiles ./.;
+    };
+  in
+    outputs
+    // {
+      nixosModules = builtins.mapAttrs (_: module: module // {key = module._file;}) outputs.nixosModules;
     };
 }

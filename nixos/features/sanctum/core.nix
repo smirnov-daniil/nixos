@@ -18,7 +18,6 @@
           else [])
         openssh.listenAddresses;
   in {
-    key = toString ./core.nix;
     imports = [./_core-options.nix];
     config.sanctum.tcpPorts = {
       openssh = lib.optionals openssh.enable (lib.unique listeners);

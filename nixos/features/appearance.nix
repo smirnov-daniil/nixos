@@ -8,7 +8,6 @@
     inherit (config.desktop-session) cursor icons;
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
   in {
-    key = toString ./appearance.nix;
     options.desktop-session = {
       cursor = (import ../../packages/_desktop-settings.nix {inherit pkgs lib;}).cursor;
       icons = {

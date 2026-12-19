@@ -44,7 +44,24 @@
     extensions = ["sanctum-core" "sanctum-media" "sanctum-media-browsec"];
     services = lib.filter (lib.hasPrefix "sanctum-") (builtins.attrNames (removeAttrs leaves extensions));
     unregistered = lib.subtractLists (builtins.attrNames sanctumLeaves) services;
-    inventory = assert lib.assertMsg (hostNames == builtins.attrNames self.nixosConfigurations) "Host profiles must match nixosConfigurations";
+    keys = map (module: module.key) (builtins.attrValues self.nixosModules);
+    composition = evaluationCheck "composition" {
+      imports = with self.nixosModules; [
+        general
+        user-environment
+        desktop
+        desktop-session
+        zen-browser
+        deploy-rs
+        deploy-rs-initiator
+        sanctum
+        sanctum-nginx
+        sanctum-media
+        sanctum-media-browsec
+      ];
+    };
+    inventory = assert lib.assertMsg (lib.allUnique keys) "NixOS modules must have distinct import keys.";
+    assert lib.assertMsg (hostNames == builtins.attrNames self.nixosConfigurations) "Host profiles must match nixosConfigurations";
     assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
     assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate entry in Sanctum serviceNames.";
@@ -208,6 +225,7 @@
       // lib.mapAttrs hostEvaluationCheck hostsForSystem
       // {
         nixos-inventory = inventory;
+        nixos-module-composition = composition;
         nixos-enabled-browsec = browsecAccess;
       };
   };

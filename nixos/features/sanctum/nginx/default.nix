@@ -93,7 +93,6 @@ import ../_service.nix "nginx" ({
   '';
 in {
   # Imported both by the aggregate and by independently usable service leaves.
-  key = toString ./default.nix;
   description = "nginx web server";
   options = {
     httpPort = mkOption {
