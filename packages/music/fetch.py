@@ -76,7 +76,7 @@ def daemon(name, binary):
             SLSKD_USERNAME="local", SLSKD_PASSWORD=secret("web"),
             SLSKD_API_KEY=secret("api"), SLSKD_HTTP_IP_ADDRESS="127.0.0.1",
             SLSKD_HTTP_PORT=str(CONFIG["soulseekPort"]), SLSKD_NO_HTTPS="true",
-            SLSKD_SLSK_LISTEN_IP_ADDRESS="127.0.0.1",
+            SLSKD_SLSK_LISTEN_IP_ADDRESS="127.0.0.1", SLSKD_SLSK_LISTEN_PORT=str(CONFIG["soulseekPeerPort"]),
             SLSKD_DOWNLOADS_DIR=str(SONGS / "done"),
             SLSKD_INCOMPLETE_DIR=str(SONGS / "partial"),
             SLSKD_NO_VERSION_CHECK="true", SLSKD_NO_DISK_LOGGER="true",
@@ -153,7 +153,8 @@ def plan(rows, existing, folders):
         groups[key(row, "album")].append(row)
     albums, songs = [], []
     for pair, group in groups.items():
-        if pair not in folders and len(group) >= 5 and pair[1] and not re.search("boxset|discography|collection|дискография", pair[1]):
+        compilation = re.search("boxset|discography|collection|дискография", pair[1])
+        if LIMIT["album"] and pair not in folders and len(group) >= 5 and pair[1] and not compilation:
             albums.append(group)
         else:
             songs.extend([row] for row in group)
@@ -266,7 +267,7 @@ def metadata(raw, group):
 
 
 def indexers():
-    order = {"nonameclub": 0, "nonameclubl": 1, "rutracker": 2, "rutrackerorg": 2}
+    order = {norm(name): rank for rank, name in enumerate(CONFIG["indexers"])}
     configured = request(CONFIG["prowlarrApi"] + "/indexer", headers=header("prowlarr")).json()
     enabled = [(order[norm(i["name"])], int(i["id"])) for i in configured
                if i.get("enable") and norm(i["name"]) in order]
@@ -435,7 +436,7 @@ def import_track(path, wanted, existing):
 def import_ready(jobs, existing, completed):
     wanted = pending(jobs)
     files = {"song": Counter(), "album": Counter()}
-    for root in [SONGS / "done", *completed]:
+    for root in ([SONGS / "done"] if LIMIT["song"] else []) + completed:
         if not root.is_dir() or root.is_symlink() or root.resolve() != root:
             continue
         counts = files["song" if root == SONGS / "done" else "album"]
@@ -449,7 +450,7 @@ def import_ready(jobs, existing, completed):
 def reconcile(state, torrents):
     hashes = {t["hash"] for t in torrents}
     for job in state["jobs"]:
-        if job.get("status") != "reserved" or not job.get("reference"):
+        if not LIMIT[job["kind"]] or job.get("status") != "reserved" or not job.get("reference"):
             continue
         reference = job["reference"]
         if job["kind"] == "album":
@@ -485,15 +486,16 @@ def worker():
     existing, folders = inventory()
     completed = []
     torrents = []
-    try:
-        login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
-                        headers={"Referer": QB_ORIGIN})
-        if not login.cookies:
-            raise RuntimeError("login")
-        torrents = request(QB + "torrents/info").json()
-        completed = completed_albums(torrents, stats)
-    except Exception as error:
-        stats["album_error"] = type(error).__name__
+    if LIMIT["album"]:
+        try:
+            login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
+                            headers={"Referer": QB_ORIGIN})
+            if not login.cookies:
+                raise RuntimeError("login")
+            torrents = request(QB + "torrents/info").json()
+            completed = completed_albums(torrents, stats)
+        except Exception as error:
+            stats["album_error"] = type(error).__name__
     reconcile(state, torrents)
     stats["files"] = import_ready(jobs, existing, completed)
     stats["available"] = sum(present(existing, r) for j in jobs for r in j["rows"])
@@ -508,33 +510,35 @@ def worker():
     report(state)
     if "likes_error" in stats:
         return
-    try:
-        sources = indexers()
-        stats["sources"] = len(sources)
-        if not sources:
-            raise Unavailable
-        if state.get("sources") != sources:
-            state["tried"] = {k: v for k, v in state["tried"].items()
-                              if not k.startswith("album:") or v in ("submitted", "reserved")}
-            state["sources"] = sources
-        lidarr = CONFIG["lidarrApi"] + "/"
-        artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
-        albums = request(lidarr + "album", headers=header("lidarr")).json()
-        for album in albums:
-            if (album.get("statistics") or {}).get("trackFileCount") and album["artistId"] in artists:
-                folders.add((norm(artists[album["artistId"]]), norm(album["title"])))
-    except Exception as error:
-        stats["album_error"] = type(error).__name__
-    try:
-        server = sl("server").json()
-        if not server.get("isLoggedIn"):
-            stats["song_error"] = "offline"
-    except Exception as error:
-        stats["song_error"] = type(error).__name__
+    if LIMIT["album"] and "album_error" not in stats:
+        try:
+            sources = indexers()
+            stats["sources"] = len(sources)
+            if not sources:
+                raise Unavailable
+            if state.get("sources") != sources:
+                state["tried"] = {k: v for k, v in state["tried"].items()
+                                  if not k.startswith("album:") or v in ("submitted", "reserved")}
+                state["sources"] = sources
+            lidarr = CONFIG["lidarrApi"] + "/"
+            artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
+            albums = request(lidarr + "album", headers=header("lidarr")).json()
+            for album in albums:
+                if (album.get("statistics") or {}).get("trackFileCount") and album["artistId"] in artists:
+                    folders.add((norm(artists[album["artistId"]]), norm(album["title"])))
+        except Exception as error:
+            stats["album_error"] = type(error).__name__
+    if LIMIT["song"]:
+        try:
+            server = sl("server").json()
+            if not server.get("isLoggedIn"):
+                stats["song_error"] = "offline"
+        except Exception as error:
+            stats["song_error"] = type(error).__name__
     report(state)
     candidates = plan(rows, existing, folders)
     for kind, fetch in (("album", lambda group: torrent(group, sources, stats)), ("song", soul)):
-        if kind + "_error" in stats:
+        if not LIMIT[kind] or kind + "_error" in stats:
             continue
         attempts = 0
         for group in candidates[kind]:

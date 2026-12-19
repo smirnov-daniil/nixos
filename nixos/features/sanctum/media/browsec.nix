@@ -55,7 +55,7 @@
         };
         tun = {
           enable = true;
-          users = searchers ++ lib.optionals media.musicFetch.enable layout.downloaders;
+          users = searchers ++ layout.downloaders;
           mode = "split";
           routing = {
             default = "proxy";

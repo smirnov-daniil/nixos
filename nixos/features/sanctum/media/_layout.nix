@@ -35,8 +35,13 @@
     };
   url = name: "http://127.0.0.1:${toString ports.${name}}";
   api = lib.genAttrs arr (name: "${url name}/api/${nixflix.${name}.config.apiVersion}");
-  serviceState = lib.genAttrs (downloaders ++ ["tai-yandex-music" "tai-music-fetch" "tai-beets" "updaterr"]) (name: "/var/lib/${name}");
-  downloaders = ["tai-albums" "tai-soul"];
+  serviceState = lib.genAttrs (builtins.attrNames downloaderPaths ++ ["tai-yandex-music" "tai-music-fetch" "tai-beets" "updaterr"]) (name: "/var/lib/${name}");
+  fetch = media.musicFetch;
+  downloaders = lib.optionals (media.enable && fetch.enable) (
+    lib.optional (fetch.maxAlbums > 0) "tai-albums"
+    ++ lib.optional (fetch.maxTracks > 0) "tai-soul"
+  );
+  downloaderPaths = lib.genAttrs ["tai-albums" "tai-soul"] (name: "${likes}/${name}");
   likes = "${mediaDir}/likes";
   qbData = "${state.qbittorrent}/qBittorrent/data";
   trackfs = {
@@ -46,7 +51,7 @@
   };
 in {
   inherit qbData arr videos libraries daemons roots categories downloads torrent paths state ports trackfs xml url api serviceState downloaders likes;
-  downloaderPaths = lib.genAttrs downloaders (name: "${likes}/${name}");
+  inherit downloaderPaths;
   yandexTarget = "${roots.lidarr}/Yandex";
   playlists = "${roots.lidarr}/Playlists";
   navidromeDatabase = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";

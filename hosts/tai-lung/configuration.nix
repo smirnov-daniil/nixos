@@ -15,6 +15,10 @@
     operator = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
     minecraft = config.services.minecraft-servers;
+    musicIndexers = {
+      noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
+      rutracker = ["RuTracker" "RuTracker.org"];
+    };
   in {
     imports = [
       inputs.nix-minecraft.nixosModules.minecraft-servers
@@ -239,6 +243,7 @@
         albumUid = 951;
         soulUid = 952;
         allowedNetworks = ["192.168.31.1/32"];
+        indexers = lib.concatLists (builtins.attrValues musicIndexers);
         maxAlbums = 5;
         maxTracks = 20;
         reserveGiB = 100;
@@ -246,7 +251,7 @@
       media.preferences = {
         applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
         extraVideoLibraries = ["Сериалы" "Series"];
-        flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable ["rutracker" "noname"];
+        flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable (builtins.attrNames musicIndexers);
       };
       navidrome.enable = mediaEnabled;
       feishin.enable = lib.mkDefault config.sanctum.navidrome.enable;

@@ -204,6 +204,13 @@ with tempfile.TemporaryDirectory() as tmp:
         m["worker"]()
         assert status()["unconfirmed"] == 0 and state()["tried"] == {"song:42": "submitted"}
         assert state()["jobs"][0]["reference"] == submitted[-1] and len(submitted) == 2
+        with patch.dict(m["LIMIT"], album=0), patch.dict(m["worker"].__globals__, request=lambda *a, **k: sys.exit("qBittorrent disabled")):
+            m["worker"]()
+            assert "torrents" not in status()
+            assert m["plan"](rows, {}, set())["song"] == [[r] for r in rows]
+        with patch.dict(m["LIMIT"], song=0), patch.dict(m["worker"].__globals__, sl=lambda *a, **k: sys.exit("Soulseek disabled")):
+            m["worker"]()
+            assert status()["torrents"] == 0 and "song_error" not in status()
 
     waiting = {"tried": {}, "jobs": []}
     assert m["reserve"](waiting["jobs"], "album", [track], gib, 120 * gib, "f" * 40)
@@ -229,6 +236,8 @@ def indexer_api(url, **kw):
 
 with patch.dict(m["torrent"].__globals__, request=indexer_api, header=lambda app: {}):
     assert m["indexers"]() == [8, 3, 1]
+    with patch.dict(m["CONFIG"], indexers=["Other", "RuTracker"]):
+        assert m["indexers"]() == [7, 1]
     stats = {}
     assert m["torrent"](rows, [8, 3, 1], stats) is None
     assert stats == {"index_8": 200, "index_3": 429, "index_1": 429}

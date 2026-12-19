@@ -11,12 +11,14 @@
         mediaDir = "/srv/fixture";
         musicFetch = {
           maxAlbums = 5;
+          indexers = ["NoNaMe Club" "NoNaMe ClubL" "RuTracker" "RuTracker.org"];
           maxLikesAgeHours = 8;
           maxTracks = 20;
           reserveGiB = 100;
           qbittorrentPort = 18896;
           peerPort = 48997;
           soulseekPort = 15048;
+          soulseekPeerPort = 15300;
         };
       };
       config.nixflix.prowlarr.config.apiVersion = "v1";

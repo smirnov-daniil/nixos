@@ -99,7 +99,7 @@
     proxy = "socks5://${browsec.socks.address}:${toString browsec.socks.port}";
   in
     assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
-    assert browsec.tun.users == layout.searchers ++ lib.optionals media.musicFetch.enable layout.downloaders && browsec.tun.routing.default == "proxy";
+    assert browsec.tun.users == layout.searchers ++ layout.downloaders && browsec.tun.routing.default == "proxy";
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
     assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
     assert !(browsecUnit.unitConfig ? ConditionPathExists);
@@ -143,7 +143,8 @@
 in
   assert !media.enable || ownership;
   assert !media.enable || !media.trackfs.enable || music;
-  assert !media.enable || !media.musicFetch.enable || fetch;
+  assert enabled "tai-music-fetch" == (layout.downloaders != []);
+  assert layout.downloaders == [] || fetch;
   assert !media.enable || !media.browsec.enable || routing;
   assert !sanctum.updaterr.enable || !media.enable || updaterr;
   assert !media.enable || !media.backup.enable || config.services.restic.backups.tai-media.repository == "${media.backup.mountPoint}/tai-media";

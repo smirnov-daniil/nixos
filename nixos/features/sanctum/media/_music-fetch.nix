@@ -9,6 +9,8 @@
   layout = import ./_layout.nix {inherit config lib;};
   settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix {inherit config lib;}));
   daemons = layout.downloaders;
+  albums = lib.elem "tai-albums" daemons;
+  songs = lib.elem "tai-soul" daemons;
   cmd = "${self.packages.${pkgs.stdenv.hostPlatform.system}.sanctum-music}/bin/sanctum-fetch";
   base = layout.likes;
   target = layout.yandexTarget;
@@ -56,6 +58,11 @@ in {
     enable = lib.mkEnableOption "limited album and single-track downloads via Browsec";
     albumUid = lib.mkOption {type = lib.types.ints.positive;};
     soulUid = lib.mkOption {type = lib.types.ints.positive;};
+    indexers = lib.mkOption {
+      type = lib.types.listOf lib.types.nonEmptyStr;
+      default = [];
+      description = "Enabled Prowlarr indexer names to search for albums, in priority order.";
+    };
     allowedNetworks = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [];
@@ -66,8 +73,16 @@ in {
       default = 36;
       description = "Stop new searches after this many hours without a successful likes export.";
     };
-    maxAlbums = lib.mkOption {type = lib.types.ints.unsigned;};
-    maxTracks = lib.mkOption {type = lib.types.ints.unsigned;};
+    maxAlbums = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 0;
+      description = "Maximum queued albums across all runs. Zero disables the private qBittorrent instance.";
+    };
+    maxTracks = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 0;
+      description = "Maximum queued tracks across all runs. Zero disables Soulseek.";
+    };
     reserveGiB = lib.mkOption {type = lib.types.ints.positive;};
     qbittorrentPort = lib.mkOption {
       type = lib.types.port;
@@ -77,13 +92,17 @@ in {
       type = lib.types.port;
       default = 48996;
     };
+    soulseekPeerPort = lib.mkOption {
+      type = lib.types.port;
+      default = 50300;
+    };
     soulseekPort = lib.mkOption {
       type = lib.types.port;
       default = 5048;
     };
   };
 
-  config = lib.mkIf (media.enable && cfg.enable) {
+  config = lib.mkIf (daemons != []) {
     assertions = [
       {
         assertion = media.browsec.enable or false;
@@ -94,14 +113,17 @@ in {
         message = "sanctum.media.musicFetch needs an enabled Yandex Music export.";
       }
       {
-        assertion = cfg.albumUid != cfg.soulUid;
+        assertion = !albums || (cfg.indexers != [] && cfg.indexers == lib.unique cfg.indexers);
+        message = "sanctum.media.musicFetch.indexers must list the album indexers once each when maxAlbums is positive.";
+      }
+      {
+        assertion = !albums || !songs || cfg.albumUid != cfg.soulUid;
         message = "sanctum.media.musicFetch requires separate downloader accounts.";
       }
     ];
     sanctum.tcpPorts = {
-      "musicFetch.qbittorrent" = [cfg.qbittorrentPort];
-      "musicFetch.peer" = [cfg.peerPort];
-      "musicFetch.soulseek" = [cfg.soulseekPort];
+      "musicFetch.qbittorrent" = lib.mkIf albums [cfg.qbittorrentPort cfg.peerPort];
+      "musicFetch.soulseek" = lib.mkIf songs [cfg.soulseekPort cfg.soulseekPeerPort];
     };
     sanctum.generatedCredentials.music-fetch = daemons ++ ["tai-music-fetch"];
     users.users = lib.genAttrs daemons (name: {
@@ -119,12 +141,15 @@ in {
       ]
       ++ map (name: "d ${layout.downloaderPaths.${name}} 2750 ${name} media -") daemons;
     systemd.services = {
-      tai-albums = daemon "tai-albums" "${pkgs.qbittorrent-nox}/bin/qbittorrent-nox";
-      tai-soul = daemon "tai-soul" "${pkgs.slskd}/bin/slskd";
+      tai-albums = lib.mkIf albums (daemon "tai-albums" "${pkgs.qbittorrent-nox}/bin/qbittorrent-nox");
+      tai-soul = lib.mkIf songs (daemon "tai-soul" "${pkgs.slskd}/bin/slskd");
       tai-music-fetch = {
         unitConfig = gated;
         environment.MUSIC_FETCH_CONFIG = settings;
-        after = ["tai-albums.service" "tai-soul.service" "prowlarr.service" "lidarr.service" "tai-yandex-music.service"];
+        after =
+          ["tai-yandex-music.service"]
+          ++ map (name: "${name}.service") daemons
+          ++ lib.optionals albums ["prowlarr.service" "lidarr.service"];
         serviceConfig =
           shared
           // {
@@ -133,7 +158,7 @@ in {
             Group = "media";
             StateDirectory = "tai-music-fetch";
             StateDirectoryMode = "0700";
-            LoadCredential = layout.xmlCredentials ["prowlarr" "lidarr"];
+            LoadCredential = lib.optionals albums (layout.xmlCredentials ["prowlarr" "lidarr"]);
             ExecStart = "${cmd} run";
             ReadWritePaths = [target];
             IPAddressDeny = ["any"];

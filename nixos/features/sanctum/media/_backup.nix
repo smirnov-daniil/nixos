@@ -40,10 +40,8 @@
     ++ lib.optional media.trackfs.enable layout.trackfs.catalogs
     ++ lib.optional (sanctum.updaterr.enable or false) serviceState.updaterr
     ++ lib.optional media.yandexMusic.enable serviceState.tai-yandex-music
-    ++ lib.optionals media.musicFetch.enable [
-      "${serviceState.tai-music-fetch}/ledger.json"
-      "${serviceState.tai-albums}/qBittorrent/data/BT_backup"
-    ];
+    ++ lib.optional (layout.downloaders != []) "${serviceState.tai-music-fetch}/ledger.json"
+    ++ lib.optional (lib.elem "tai-albums" layout.downloaders) "${serviceState.tai-albums}/qBittorrent/data/BT_backup";
 in {
   imports = [../_credentials.nix];
   options.sanctum.media.backup = {

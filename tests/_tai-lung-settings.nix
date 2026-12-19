@@ -39,6 +39,33 @@
     };
     nixflix.radarr.config.hostConfig.port = 18787;
   };
+  downloaders = maxAlbums: maxTracks: let
+    cfg = extend {
+      sanctum.media.musicFetch = {
+        maxAlbums = mkForce maxAlbums;
+        maxTracks = mkForce maxTracks;
+        indexers = mkForce (lib.optional (maxAlbums > 0) "Test Indexer");
+      };
+    };
+    inherit (cfg.systemd) services;
+    active = name: services.${name}.enable or false;
+    check = name: expected:
+      active name
+      == expected
+      && (cfg.users.users ? ${name}) == expected
+      && lib.elem name cfg.services.browsec-headless.tun.users == expected;
+    clients = cfg.sanctum.tcpPorts;
+    requested = maxAlbums + maxTracks > 0;
+  in
+    assert valid cfg;
+    assert check "tai-albums" (maxAlbums > 0) && check "tai-soul" (maxTracks > 0);
+    assert active "tai-music-fetch" == requested;
+    assert (clients ? "musicFetch.qbittorrent") == (maxAlbums > 0);
+    assert (clients ? "musicFetch.soulseek") == (maxTracks > 0);
+    assert (cfg.sanctum.generatedCredentials ? music-fetch) == requested;
+    assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
+    assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
+      builtins.seq cfg.system.build.toplevel.drvPath true;
   contract = cfg: let
     inherit (cfg) networking services sanctum;
     inherit (networking.firewall) allowedTCPPorts trustedInterfaces;
@@ -62,6 +89,7 @@ in
   assert (deployment custom).sshOpts == ["-p" "9443"];
   assert (deployment reduced).sshOpts == ["-p" "2202"];
   assert contract custom && contract reduced;
+  assert downloaders 0 2 && downloaders 1 0 && downloaders 0 0;
   assert custom.sanctum.nginx.sshOverTls.sshPort == 2222;
   assert lib.all (port: lib.elem port custom.networking.firewall.allowedTCPPorts) [2222 25575 9443];
   assert lib.intersectLists [22 443 25565] custom.networking.firewall.allowedTCPPorts == [];
