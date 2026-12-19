@@ -36,7 +36,7 @@
   assert config.nixflix.jellyfin.configDir == "${state}/jellyfin/config" && config.nixflix.jellyfin.cacheDir == "${state}/jellyfin/cache";
   assert !media.configureApplications && !config.nixflix.downloadarr.enable;
   assert !lib.hasInfix volumes.qbittorrent config.systemd.units.${layout.setup}.text;
-  assert config.users.groups.media.gid == media.gids.media && config.boot.kernel.sysctl."fs.protected_hardlinks" == 1;
+  assert config.users.groups.media.gid == config.nixflix.globals.gids.media && config.boot.kernel.sysctl."fs.protected_hardlinks" == 1;
   assert lib.elem "${state}/.enabled" media.requiredPaths;
   assert lib.all guarded (layout.daemons ++ [(lib.removeSuffix ".service" layout.setup)]);
   assert lib.all (name: !lib.hasInfix "/run/secrets/media/" (unit name)) layout.daemons;
@@ -119,7 +119,7 @@
     in
       unit.serviceConfig.User
       == name
-      && config.users.users.${name}.uid == config.sanctum.media.uids.${name}
+      && config.users.users.${name}.uid == config.nixflix.globals.uids.${name}
       && lib.elem "browsec-guard.service" unit.bindsTo
       && lib.elem "${name}.service" guard.before)
     layout.searchers; true;

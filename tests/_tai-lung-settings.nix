@@ -6,7 +6,8 @@
   pkgs,
 }: let
   node = self.nixosConfigurations.tai-lung;
-  deploy = self.deploy.nodes.tai-lung;
+  deploy = self.deploy.nodes.tai-lung or null;
+  target = node.config.features.deploy-rs.server;
   deployment = config: let
     host = import ../hosts/tai-lung/default.nix {
       inherit inputs;
@@ -16,37 +17,78 @@
     host.flake.deploy.nodes.tai-lung;
   extend = module: (node.extendModules {modules = [module];}).config;
   inherit (lib) mkForce;
-  reduced = extend {
+  fixture = overrides:
+    extend (lib.recursiveUpdate {
+        features.deploy-rs.server.enable = mkForce true;
+        services.openssh = {
+          enable = mkForce true;
+          listenAddresses = mkForce [];
+          openFirewall = mkForce true;
+        };
+        sanctum.nginx = {
+          enable = mkForce true;
+          sshOverTls.enable = mkForce true;
+        };
+      }
+      overrides);
+  reduced = fixture {
     sanctum.media.enable = mkForce false;
     services.minecraft-servers.enable = mkForce false;
     services.tailscale.enable = mkForce false;
-    services.openssh.ports = [2202];
+    services.openssh.ports = mkForce [2202];
     sanctum.nginx.sshOverTls.plainSsh = mkForce false;
   };
-  custom = extend {
+  custom = fixture {
     preferences.user.name = mkForce "fixture";
     users.users.fixture.home = mkForce "/srv/operator";
-    services.openssh.ports = [2222];
-    services.minecraft-servers.servers.minecraft-server.serverProperties.server-port = 25575;
-    services.tailscale.interfaceName = "tail-test";
+    services.openssh.ports = mkForce [2222];
+    services.minecraft-servers = {
+      enable = mkForce true;
+      openFirewall = mkForce true;
+      servers.minecraft-server = {
+        enable = mkForce true;
+        serverProperties.server-port = mkForce 25575;
+      };
+    };
+    services.tailscale = {
+      enable = mkForce true;
+      interfaceName = mkForce "tail-test";
+    };
+    services.flaresolverr.enable = mkForce true;
     sanctum = {
       domain = mkForce "example.org";
-      nginx.httpsPort = 9443;
-      skinem.domain = "bill.example.org";
+      nginx.httpsPort = mkForce 9443;
+      nginx.sshOverTls.plainSsh = mkForce true;
+      skinem.enable = mkForce true;
+      skinem.domain = mkForce "bill.example.org";
+      media.enable = mkForce true;
+      media.browsec.enable = mkForce true;
+      updaterr.enable = mkForce true;
+      jellystat.enable = mkForce true;
       media.yandexMusic.enable = mkForce false;
       media.trackfs.enable = mkForce false;
       navidrome.enable = mkForce false;
     };
-    nixflix.radarr.config.hostConfig.port = 18787;
+    nixflix.radarr.config.hostConfig.port = mkForce 18787;
   };
-  downloaders = maxAlbums: maxTracks: let
-    cfg = extend {
-      sanctum.media.musicFetch = {
-        maxAlbums = mkForce maxAlbums;
-        maxTracks = mkForce maxTracks;
-        indexers = mkForce (lib.optional (maxAlbums > 0) "Test Indexer");
+  music = maxAlbums: maxTracks:
+    extend {
+      sanctum.media = {
+        enable = mkForce true;
+        browsec.enable = mkForce true;
+        backup.enable = mkForce true;
+        yandexMusic.enable = mkForce true;
+        musicFetch = {
+          enable = mkForce true;
+          maxAlbums = mkForce maxAlbums;
+          maxTracks = mkForce maxTracks;
+          indexers = mkForce (lib.optional (maxAlbums > 0) "Test Indexer");
+        };
       };
     };
+  both = music 1 2;
+  downloaders = maxAlbums: maxTracks: let
+    cfg = music maxAlbums maxTracks;
     inherit (cfg.systemd) services;
     active = name: services.${name}.enable or false;
     check = name: expected:
@@ -63,7 +105,7 @@
     assert (clients ? "musicFetch.qbittorrent") == (maxAlbums > 0);
     assert (clients ? "musicFetch.soulseek") == (maxTracks > 0);
     assert (cfg.sanctum.generatedCredentials ? music-fetch) == requested;
-    assert lib.all (name: !active name || cfg.systemd.units."${name}.service".text == node.config.systemd.units."${name}.service".text) ["tai-albums" "tai-soul"];
+    assert lib.all (name: !active name || cfg.systemd.units."${name}.service".text == both.systemd.units."${name}.service".text) ["tai-albums" "tai-soul"];
     assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
     assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
       builtins.seq cfg.system.build.toplevel.drvPath true;
@@ -80,12 +122,12 @@
     assert lib.all (port: lib.elem port allowedTCPPorts) services.openssh.ports;
     assert lib.all (service: exists service == sanctum.media.enable) ["jellyfin" "qbittorrent" "radarr" "updaterr"];
     assert lib.all (unit: enabled unit == sanctum.media.enable) ["jellyfin" "radarr" "flaresolverr" "browsec-guard" "updaterr" "jellystat"];
-    assert lib.all enabled ["scrutiny" "uptime-kuma" "vaultwarden"];
+    assert lib.all (name: enabled name == sanctum.${name}.enable) ["scrutiny" "uptime-kuma" "vaultwarden"];
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
-  assert deploy.hostname == node.config.sanctum.domain && deploy.sshUser == node.config.features.deploy-rs.server.user;
-  assert deploy.interactiveSudo;
+  assert (deploy != null) == target.enable;
+  assert !target.enable || (deploy.hostname == node.config.sanctum.domain && deploy.sshUser == target.user && deploy.interactiveSudo == !target.passwordlessSudo);
   assert (deployment custom).hostname == "example.org" && (deployment custom).sshUser == "fixture";
   assert (deployment custom).sshOpts == ["-p" "9443"];
   assert (deployment reduced).sshOpts == ["-p" "2202"];
@@ -102,6 +144,7 @@ in
   assert custom.sanctum.skinem.environment.TELEGRAM_LOGIN_REDIRECT_URI == "https://bill.example.org:9443/";
   assert !custom.sanctum.feishin.enable && !reduced.sanctum.feishin.enable;
   assert reduced.sanctum.media.requiredPaths == [];
-  assert reduced.systemd.services.tai-media-keys.unitConfig.ConditionPathExists == [];
+  assert (reduced.systemd.services ? tai-media-keys) == (reduced.sanctum.generatedCredentials != {});
+  assert (reduced.systemd.services.tai-media-keys.unitConfig.ConditionPathExists or []) == [];
   assert !(reduced.sops.secrets ? "browsec/credentials");
     pkgs.runCommand "tai-lung-settings" {} "touch $out"
