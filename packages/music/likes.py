@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import Counter, defaultdict
+from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -52,8 +52,28 @@ def norm(value):
     return re.sub(r"[\W_]+", "", (value or "").casefold().replace("ё", "е"))
 
 
-def library(root):
-    index = defaultdict(list)
+TOLERANCE = 3
+
+
+def info(path):
+    try:
+        audio = mutagen.File(path, easy=True)
+        if audio and audio.get("title") and audio.get("artist"):
+            return audio["artist"], audio["title"][0], audio.info.length, audio.get("album", [""])[0]
+    except (mutagen.MutagenError, ValueError):
+        pass
+    return None
+
+
+def add(index, artists, title, album, seconds, ref):
+    for artist in set(map(norm, artists)):
+        if artist and norm(title):
+            index.setdefault((artist, norm(title)), []).append((norm(album), seconds, ref))
+
+
+def library(root, cache=None):
+    index = {}
+    current = {}
 
     def fail(error):
         raise error
@@ -67,19 +87,21 @@ def library(root):
             relative = str(path.relative_to(root))
             if path.is_symlink() or not relative.isprintable():
                 continue
-            try:
-                audio = mutagen.File(path, easy=True)
-            except mutagen.MutagenError:
-                continue
-            if not audio or not audio.get("title"):
-                continue
-            title = norm(audio["title"][0])
-            album = norm(audio.get("album", [""])[0])
-            for artist in set(map(norm, audio.get("artist", []))):
-                if artist and title:
-                    index[artist, title].append((album, audio.info.length, relative))
+            if cache is None:
+                tags = info(path)
+            else:
+                st = path.stat()
+                stamp = f"{st.st_dev}-{st.st_ino}-{st.st_mtime_ns}-{st.st_size}"
+                tags = cache[stamp] if stamp in cache else info(path)
+                current[stamp] = tags
+            if tags:
+                artists, title, seconds, album = tags
+                add(index, artists, title, album, seconds, relative)
     if not index:
         raise RuntimeError("empty library")
+    if cache is not None:
+        cache.clear()
+        cache.update(current)
     return index
 
 
@@ -87,7 +109,7 @@ def match(index, artists, title, album, seconds):
     candidates = set()
     for artist in artists:
         for record in index.get((norm(artist), norm(title)), []):
-            if seconds and abs(record[1] - seconds) <= 3:
+            if seconds and abs(record[1] - seconds) <= TOLERANCE:
                 candidates.add(record)
     exact = [r for r in candidates if norm(album) and r[0] == norm(album)]
     choices = exact or list(candidates)
@@ -113,7 +135,7 @@ def rows_for(client, index):
             track = found.get(str(like.id))
             base = [like.track_id, like.timestamp]
             if not track or not track.title:
-                yield base + ["", "", "", "", "unavailable", ""]
+                yield base + ["", "", "", "", "[]", "unavailable", ""]
                 continue
             artists = [a.name for a in track.artists or [] if a.name]
             albums = track.albums or []
@@ -122,7 +144,7 @@ def rows_for(client, index):
             title = track.title + (f" ({track.version})" if track.version else "")
             seconds = (track.duration_ms or 0) / 1000
             status, path = match(index, artists, title, album, seconds)
-            yield base + [", ".join(artists), title, album, seconds, status, path]
+            yield base + [", ".join(artists), title, album, seconds, json.dumps(artists, ensure_ascii=False), status, path]
         if start + 50 < len(likes):
             time.sleep(0.5)
 
@@ -159,7 +181,7 @@ def export(client, index, state, playlists):
     missing = [row for row in rows if not row[-1]]
     albums = Counter((r[2], r[4]) for r in missing if r[2] and r[4])
     counts = dict(total=len(rows), **Counter(r[-2] for r in rows))
-    header = ["id", "liked_at", "artist", "title", "album", "seconds", "status", "path"]
+    header = ["id", "liked_at", "artist", "title", "album", "seconds", "artists", "status", "path"]
     playlist = playlists / "Яндекс Музыка — Мне нравится.m3u"
     if not paths and playlist.exists():
         raise RuntimeError("no matches for existing playlist")

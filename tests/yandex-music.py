@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
         rows = list(csv.DictReader(file))
     assert [r["status"] for r in rows] == ["matched", "unavailable", "missing"]
     assert rows[-1]["title"] == "'=test"
+    assert rows[-1]["artists"] == '["Ёлка"]'
     before = (state / "likes.csv").read_bytes()
     files = [playlist, state / "likes.csv", state / "missing.csv", state / "albums.csv", state / "status.json", state / "account"]
     snapshot = [file.read_bytes() for file in files]

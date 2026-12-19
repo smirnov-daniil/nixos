@@ -18,8 +18,9 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import urlsplit
 
 import fastbencode
-import mutagen
 import requests
+
+from .likes import TOLERANCE, add, info, library, match, norm
 
 CONFIG = json.loads(Path(os.environ["MUSIC_FETCH_CONFIG"]).read_bytes())
 MEDIA = Path(CONFIG["mediaDir"])
@@ -107,72 +108,65 @@ Session\QueueingSystemEnabled=true
              f"--webui-port={CONFIG['qbittorrentPort']}", f"--torrenting-port={CONFIG['peerPort']}")
 
 
-def norm(s):
-    return re.sub(r"[\W_]+", "", s.casefold().replace("ё", "е"))
-
-
 def key(row, column):
     return norm(row["artist"]), norm(row[column])
 
 
+def artists(row):
+    return json.loads(row["artists"]) if row.get("artists") else [row["artist"]]
+
+
+def remember(index, row, ref=None):
+    add(index, artists(row), row["title"], row["album"], float(row["seconds"] or 0), ref)
+
+
+def present(index, row):
+    return match(index, artists(row), row["title"], row["album"], float(row["seconds"] or 0))[0] != "missing"
+
+
+def pending(jobs):
+    index, rows = {}, []
+    for job in jobs:
+        for row in job["rows"]:
+            remember(index, row, len(rows))
+            rows.append(row)
+    return index, rows
+
+
+def overlaps(jobs, group):
+    index, _ = pending(jobs)
+    return any(present(index, row) for row in group)
+
+
 def plan(rows, existing, folders):
     groups = defaultdict(list)
-    seen = {key(r, "title") for r in rows if r["status"] != "missing"} | existing
+    seen = {}
     for row in rows:
-        song = key(row, "title")
-        if row["status"] != "missing" or not all(song) or song in seen or not float(row["seconds"]):
+        if row["status"] != "missing":
+            remember(seen, row)
+    for row in rows:
+        if row["status"] != "missing" or not all(key(row, "title")) or not float(row["seconds"]):
             continue
-        seen.add(song)
+        if present(existing, row) or present(seen, row):
+            continue
+        remember(seen, row)
         groups[key(row, "album")].append(row)
     albums, songs = [], []
     for pair, group in groups.items():
-        if pair in folders:
-            continue
-        if len(group) >= 5 and pair[1]:
-            if not re.search("boxset|discography|collection|дискография", pair[1]):
-                albums.append(group)
+        if pair not in folders and len(group) >= 5 and pair[1] and not re.search("boxset|discography|collection|дискография", pair[1]):
+            albums.append(group)
         else:
             songs.extend([row] for row in group)
     return {"album": sorted(albums, key=len, reverse=True), "song": songs}
 
 
-def info(path):
-    try:
-        audio = mutagen.File(path, easy=True)
-        if audio and audio.get("artist") and audio.get("title"):
-            return norm(audio["artist"][0]), norm(audio["title"][0]), audio.info.length
-    except (mutagen.MutagenError, ValueError):
-        pass
-    return None
-
-
 def inventory():
-    tracks, folders = set(), set()
     cache_path = STATE / "tags.json"
     cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
-    current = {}
-    for folder, dirs, names in MUSIC.walk(on_error=fail):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        parts = folder.relative_to(MUSIC).parts
-        if len(parts) >= 2:
-            folders.add((norm(parts[-2]), norm(parts[-1])))
-        for name in names:
-            path = folder / name
-            if path.suffix.lower() in {".flac", ".mp3", ".ogg", ".opus", ".m4a"} and not path.is_symlink():
-                st = path.stat()
-                stamp = f"{st.st_ino}-{st.st_mtime_ns}-{st.st_size}"
-                tag = cache[stamp] if stamp in cache else info(path)
-                current[stamp] = tag
-                if tag:
-                    tracks.add(tuple(tag[:2]))
-    if not tracks:
-        raise RuntimeError("empty")
-    write(cache_path, json.dumps(current))
+    tracks = library(MUSIC, cache)
+    folders = {(artist, album) for (artist, _), records in tracks.items() for album, _, _ in records if album}
+    write(cache_path, json.dumps(cache))
     return tracks, folders
-
-
-def fail(error):
-    raise error
 
 
 def request(url, **kw):
@@ -200,7 +194,7 @@ def choose(group, responses):
                 continue
             path = PureWindowsPath(item["filename"])
             seconds = item.get("length") or 0
-            if path.suffix.lower() != ".flac" or abs(seconds - float(row["seconds"])) > 3:
+            if path.suffix.lower() != ".flac" or abs(seconds - float(row["seconds"])) > TOLERANCE:
                 continue
             if not 1024 ** 2 <= item["size"] <= 150 * 1024 ** 2:
                 continue
@@ -357,7 +351,7 @@ def budget(jobs, size, free):
 def reserve(jobs, kind, group, size, free, reference):
     if not budget(jobs, size, free) or sum(j["kind"] == kind for j in jobs) >= LIMIT[kind]:
         return False
-    if any(key(row, "title") == key(old, "title") for job in jobs for old in job["rows"] for row in group):
+    if overlaps(jobs, group):
         return False
     jobs.append({"kind": kind, "rows": group, "bytes": size, "status": "reserved", "reference": reference})
     return True
@@ -420,26 +414,26 @@ def completed_albums(torrents, stats):
 
 def import_track(path, wanted, existing):
     tags = info(path)
-    if not tags or not all(tags[:2]):
+    if not tags:
         return "untagged"
-    row = wanted.get(tags[:2])
-    if not row:
-        return "unmatched"
-    if tags[:2] in existing:
+    names, title, seconds, album = tags
+    index, rows = wanted
+    status, position = match(index, names, title, album, seconds)
+    if status == "missing":
+        return "duration_mismatch" if any((norm(n), norm(title)) in index for n in names) else "unmatched"
+    if status != "matched":
+        return status
+    row = rows[position]
+    if present(existing, row):
         return "existing"
-    if not -3 <= tags[2] - float(row["seconds"]) <= 3:
-        return "duration_mismatch"
     result = publish(path, row)
     if result == "published":
-        existing.add(tags[:2])
+        add(existing, names, title, album, seconds, str(path))
     return result
 
 
 def import_ready(jobs, existing, completed):
-    wanted = {}
-    for job in jobs:
-        for row in job["rows"]:
-            wanted[key(row, "title")] = row
+    wanted = pending(jobs)
     files = {"song": Counter(), "album": Counter()}
     for root in [SONGS / "done", *completed]:
         if not root.is_dir() or root.is_symlink() or root.resolve() != root:
@@ -502,7 +496,7 @@ def worker():
         stats["album_error"] = type(error).__name__
     reconcile(state, torrents)
     stats["files"] = import_ready(jobs, existing, completed)
-    stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
+    stats["available"] = sum(present(existing, r) for j in jobs for r in j["rows"])
     try:
         with LIKES.open(encoding="utf-8-sig", newline="") as src:
             age = time.time() - os.fstat(src.fileno()).st_mtime
@@ -546,7 +540,7 @@ def worker():
         for group in candidates[kind]:
             if sum(j["kind"] == kind for j in jobs) >= LIMIT[kind] or attempts >= (22 if kind == "song" else 6):
                 break
-            if any(key(r, "title") == key(old, "title") for j in jobs for old in j["rows"] for r in group):
+            if overlaps(jobs, group):
                 continue
             token = kind + ":" + group[0]["id"]
             if sum(t.startswith(kind + ":") for t in state["tried"]) >= (120 if kind == "song" else 36):

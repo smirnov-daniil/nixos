@@ -23,10 +23,19 @@ gib = m["GIB"]
 rows = [dict(artist="Ёлка", album="Альбом", title=f"Песня {i}", seconds="180", status="missing")
         for i in range(7)]
 single = dict(rows[0], artist="Other")
-plan = m["plan"](rows + [single, single], {("елка", "песня0")}, set())
+plan = m["plan"](rows + [single, single], {("елка", "песня0"): [("альбом", 180, "x")]}, set())
 assert plan["album"] == [rows[1:]]
 assert plan["song"] == [[single]]
-assert not m["plan"](rows, set(), {("елка", "альбом")})["album"]
+partial = m["plan"](rows, {}, {("елка", "альбом")})
+assert not partial["album"] and partial["song"] == [[row] for row in rows]
+duet = dict(rows[0], artist="Other, Ёлка", artists=json.dumps(["Other", "Ёлка"]))
+different = dict(duet, seconds="220")
+existing = {("елка", "песня0"): [("альбом", 180, "x")]}
+assert m["plan"]([duet, different], existing, set())["song"] == [[different]]
+assert m["plan"]([duet, dict(rows[0], status="matched")], {}, set())["song"] == []
+assert m["plan"]([duet, dict(rows[0], status="ambiguous")], {}, set())["song"] == []
+assert m["overlaps"]([{"rows": [duet]}], [rows[0]])
+assert not m["overlaps"]([{"rows": [duet]}], [different])
 jobs = []
 for r in rows[:5]:
     assert m["reserve"](jobs, "album", [r], gib, 120 * gib, "fixture")
@@ -180,7 +189,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return json.loads((root / "status.json").read_text())
 
     with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=root, SONGS=root,
-                    inventory=lambda: (set(), set()), indexers=lambda: [], sl=queue,
+                    inventory=lambda: ({}, set()), indexers=lambda: [], sl=queue,
                     request=lambda *args, **kw: SimpleNamespace(json=lambda: [], cookies=True),
                     secret=lambda label: "fixture"), patch("shutil.disk_usage", return_value=SimpleNamespace(free=300 * gib)):
         m["worker"]()
@@ -267,8 +276,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("tagless", "mismatch", "long"):
         (songs / "done" / f"{name}.flac").touch()
     tags = {
-        "a": ("елка", "песня0", 179), "b": ("елка", "песня1", 180), "e": ("елка", "песня2", 180),
-        "tagless": None, "mismatch": ("private-marker", "другое", 181), "long": ("other", "песня0", 220),
+        "a": (["Елка"], "песня0", 179, "Альбом"), "b": (["елка"], "песня1", 180, ""), "e": (["елка"], "песня2", 180, ""),
+        "tagless": None, "mismatch": (["private-marker"], "другое", 181, ""), "long": (["other"], "песня0", 220, ""),
     }
     published = []
 
@@ -277,7 +286,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return "published"
 
     with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
-                    inventory=lambda: (set(), set()), indexers=unavailable, request=offline_queue,
+                    inventory=lambda: ({}, set()), indexers=unavailable, request=offline_queue,
                     secret=lambda label: "fixture", sl=lambda endpoint: SimpleNamespace(json=lambda: {"isLoggedIn": True}),
                     info=lambda path: tags[path.stem], publish=capture):
         m["worker"]()
@@ -297,7 +306,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for reason in ["stale", "FileNotFoundError"]:
         published.clear()
         with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
-                        inventory=lambda: (set(), set()), request=offline_queue, secret=lambda label: "fixture",
+                        inventory=lambda: ({}, set()), request=offline_queue, secret=lambda label: "fixture",
                         info=lambda path: tags[path.stem], publish=capture,
                         indexers=lambda: sys.exit("unexpected search")):
             m["worker"]()
@@ -323,15 +332,21 @@ with tempfile.TemporaryDirectory() as tmp:
     row = dict(single, id="42:7", title="Sample", seconds="1")
     target = root / "published"
     target.mkdir()
-    wanted = {m["key"](row, "title"): row}
+    wanted = m["pending"]([{"rows": [row]}])
     with patch.dict(m["publish"].__globals__, TARGET=target, MEDIA=root, RESERVE=0), patch("fcntl.ioctl", clone):
         assert m["info"](source)
-        assert m["import_track"](source, wanted, set()) == "invalid_flac"
+        assert m["import_track"](source, wanted, {}) == "invalid_flac"
         assert not list(target.rglob("*.flac"))
         source.write_bytes(data)
-        assert m["import_track"](source, wanted, set()) == "published"
+        assert m["import_track"](source, wanted, {}) == "published"
         result, = target.rglob("*.flac")
         assert result.read_bytes() == data and result.stat().st_ino != source.stat().st_ino
+        with patch.dict(m["inventory"].__globals__, MUSIC=target, STATE=root):
+            tracks, _ = m["inventory"]()
+            assert m["present"](tracks, row)
+            assert m["import_track"](source, wanted, tracks) == "existing"
+            with patch("sanctum_music.likes.info", side_effect=AssertionError):
+                assert m["inventory"]()[0] == tracks
 
 stats = {}
 assert not m["completed_albums"]([
