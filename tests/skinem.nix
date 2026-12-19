@@ -65,6 +65,15 @@
     privateEnv = private.systemd.services.skinem-server.environment;
     samePorts = evaluate {sanctum.skinem.healthPort = 9080;};
     customDatabasePort = evaluate {services.postgresql.settings.port = 5544;};
+    external = {
+      sanctum.skinem = {
+        localDatabase = false;
+        secrets.DATABASE_URL = "skinem/external";
+      };
+      inherit (bot) sops;
+    };
+    remote = evaluate external;
+    databaseError = "skinem: use localDatabase or set DATABASE_URL once in secrets or environment.";
     failures = config: map (item: item.message) (builtins.filter (item: !item.assertion) config.assertions);
     routes = config: config.services.nginx.virtualHosts."split.example.org".locations;
     dashboard = lib.concatMap (group: group.Services or []) web.services.homepage-dashboard.services;
@@ -73,6 +82,19 @@
     assert aggregate.sanctum.nginx.enable;
     assert polling.systemd.services.skinem-server.environment.TELEGRAM_MODE == "polling";
     assert customDatabasePort.systemd.services.skinem-server.environment.DATABASE_URL == "postgresql:///skinem?host=/run/postgresql&port=5544";
+    assert lib.elem "postgresql.target" web.systemd.services.skinem-server.after;
+    assert lib.elem "postgresql.target" web.systemd.services.skinem-server.requires;
+    assert !remote.services.postgresql.enable && failures remote == [];
+    assert !(lib.elem "postgresql.target" remote.systemd.services.skinem-server.requires);
+    assert !(remote.systemd.services.skinem-server.environment ? DATABASE_URL);
+    assert remote.systemd.services.skinem-server.serviceConfig.LoadCredential == ["DATABASE_URL:/run/secrets/skinem/external"];
+    assert failures (evaluate {sanctum.skinem.localDatabase = false;}) == [databaseError];
+    assert failures (evaluate {sanctum.skinem.environment.DATABASE_URL = "postgresql:///wrong";}) == [databaseError];
+    assert lib.elem databaseError (failures (evaluate {
+      imports = [external];
+      sanctum.skinem.environment.DATABASE_URL = "postgresql:///wrong";
+    }));
+    assert failures (evaluate {services.postgresql.settings.unix_socket_directories = "/tmp";}) == ["sanctum.skinem needs the local PostgreSQL socket at /run/postgresql."];
     assert web.systemd.services.skinem-server.serviceConfig.User == "skinem";
     assert web.systemd.services.skinem-server.serviceConfig.KillMode == "mixed";
     assert web.systemd.services.skinem-server.serviceConfig.LoadCredential == [];

@@ -13,6 +13,11 @@ import ../_service.nix "skinem" ({
   packages = upstream.packages.${pkgs.stdenv.hostPlatform.system};
   definitions = builtins.fromTOML (builtins.readFile "${upstream}/secretspec.toml");
   service = sanctum.services.skinem;
+  pg = import ../_postgresql.nix {
+    inherit config lib;
+    name = "skinem";
+  };
+  databaseSources = [cfg.localDatabase (cfg.secrets ? DATABASE_URL) (cfg.environment ? DATABASE_URL)];
   environment =
     {
       SKINEM_PUBLIC_ORIGIN = service.url;
@@ -23,7 +28,7 @@ import ../_service.nix "skinem" ({
       WEBHOOK_URL = "${service.url}/tg/webhook";
     }
     // lib.optionalAttrs cfg.localDatabase {
-      DATABASE_URL = "postgresql:///skinem?host=/run/postgresql&port=${toString config.services.postgresql.settings.port}";
+      DATABASE_URL = "postgresql:///skinem?host=${pg.socket}&port=${pg.port}";
     }
     // cfg.environment;
   webhook = cfg.secrets ? TELEGRAM_BOT_TOKEN && environment.TELEGRAM_MODE == "webhook";
@@ -99,7 +104,7 @@ import ../_service.nix "skinem" ({
     };
     databaseSocket =
       if cfg.localDatabase
-      then "/run/postgresql/.s.PGSQL.${toString config.services.postgresql.settings.port}"
+      then "${pg.socket}/.s.PGSQL.${pg.port}"
       else null;
   });
 in {
@@ -181,24 +186,30 @@ in {
   };
 
   config = {
-    assertions = [
-      {
-        assertion = !service.reverseProxy && environment.WEBHOOK_PORT == toString cfg.webhookPort && environment.SKINEM_PUBLIC_ORIGIN == service.url;
-        message = "skinem: configure the public URL and webhook port via domain, nginx.httpsPort and webhookPort.";
-      }
-      {
-        assertion = lib.all (name: builtins.match "[A-Z][A-Z0-9_]*" name != null) secretNames;
-        message = "skinem: credential names must be uppercase environment variable names.";
-      }
-      {
-        assertion = cfg.localDatabase || cfg.secrets ? DATABASE_URL || cfg.environment ? DATABASE_URL;
-        message = "skinem: configure DATABASE_URL when localDatabase is disabled.";
-      }
-      {
-        assertion = webhook -> cfg.secrets ? WEBHOOK_SECRET;
-        message = "skinem: webhook mode requires WEBHOOK_SECRET when the bot is enabled.";
-      }
-    ];
+    assertions =
+      [
+        {
+          assertion = !service.reverseProxy && environment.WEBHOOK_PORT == toString cfg.webhookPort && environment.SKINEM_PUBLIC_ORIGIN == service.url;
+          message = "skinem: configure the public URL and webhook port via domain, nginx.httpsPort and webhookPort.";
+        }
+        {
+          assertion = lib.all (name: builtins.match "[A-Z][A-Z0-9_]*" name != null) secretNames;
+          message = "skinem: credential names must be uppercase environment variable names.";
+        }
+        {
+          assertion = lib.count lib.id databaseSources == 1;
+          message = "skinem: use localDatabase or set DATABASE_URL once in secrets or environment.";
+        }
+        {
+          assertion = lib.intersectLists secretNames (builtins.attrNames cfg.environment ++ ["WEBHOOK_PORT" "SKINEM_PUBLIC_ORIGIN" "TELEGRAM_MODE"]) == [];
+          message = "skinem: keep credentials separate from environment and Nix-managed listener settings.";
+        }
+        {
+          assertion = webhook -> cfg.secrets ? WEBHOOK_SECRET;
+          message = "skinem: webhook mode requires WEBHOOK_SECRET when the bot is enabled.";
+        }
+      ]
+      ++ lib.optional cfg.localDatabase pg.socketCheck;
     sanctum.nginx.enable = true;
     sanctum.tcpPorts = {
       "skinem.grpc" = [cfg.grpcPort];
@@ -222,17 +233,10 @@ in {
         inherit cfg http lib service webhook;
         webapp = packages.skinem-webapp;
       });
-      postgresql = lib.mkIf cfg.localDatabase {
-        enable = true;
-        ensureDatabases = ["skinem"];
-        ensureUsers = [
-          {
-            name = "skinem";
-            ensureDBOwnership = true;
-          }
-        ];
-        authentication = lib.mkBefore "local skinem skinem peer";
-      };
+      postgresql = lib.mkIf cfg.localDatabase (pg.setup
+        // {
+          authentication = lib.mkBefore "local skinem skinem peer";
+        });
       skinem = {
         enable = true;
         package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server;
@@ -245,8 +249,8 @@ in {
 
     systemd.services = {
       skinem-server = {
-        after = lib.optional cfg.localDatabase "postgresql.service" ++ lib.optional (secretNames != []) "sops-install-secrets.service";
-        requires = lib.optional cfg.localDatabase "postgresql.service";
+        after = lib.optional cfg.localDatabase "postgresql.target" ++ lib.optional (secretNames != []) "sops-install-secrets.service";
+        requires = lib.optional cfg.localDatabase "postgresql.target";
         environment =
           (lib.mapAttrs (_: value: lib.mkForce value)
             (lib.filterAttrs (name: _: !(builtins.hasAttr name cfg.secrets)) environment))

@@ -7,8 +7,10 @@ import ../_service.nix "jellystat" ({
   ...
 }: let
   database = "jellystat";
-  pg = config.services.postgresql;
-  socket = "/run/postgresql";
+  pg = import ../_postgresql.nix {
+    inherit config lib;
+    name = database;
+  };
 in {
   imports = [../_credentials.nix];
   options = {
@@ -24,23 +26,11 @@ in {
         assertion = !config.services.jellystat.enable;
         message = "Use one Jellystat instance. The Sanctum service reads its encrypted JWT from systemd.";
       }
-      {
-        assertion = lib.elem socket (map lib.trim (lib.splitString "," (pg.settings.unix_socket_directories or socket)));
-        message = "sanctum.jellystat needs the local PostgreSQL socket at ${socket}.";
-      }
+      pg.socketCheck
     ];
     sanctum.tcpPorts.jellystat = [cfg.port];
     sanctum.generatedCredentials.jwt = ["jellystat"];
-    services.postgresql = {
-      enable = true;
-      ensureDatabases = [database];
-      ensureUsers = [
-        {
-          name = database;
-          ensureDBOwnership = true;
-        }
-      ];
-    };
+    services.postgresql = pg.setup;
     users.groups.${database} = {};
     users.users.${database} = {
       isSystemUser = true;
@@ -55,8 +45,8 @@ in {
       environment = {
         POSTGRES_USER = database;
         POSTGRES_DB = database;
-        POSTGRES_IP = socket;
-        POSTGRES_PORT = toString pg.settings.port;
+        POSTGRES_IP = pg.socket;
+        POSTGRES_PORT = pg.port;
         POSTGRES_PASSWORD = "";
         JS_PORT = toString cfg.port;
         JS_LISTEN_IP = "127.0.0.1";
