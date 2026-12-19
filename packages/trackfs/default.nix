@@ -4,7 +4,7 @@
     python = pkgs.python3.withPackages (p: [p.lark p.mfusepy p.mutagen]);
     trackfs = pkgs.stdenvNoCC.mkDerivation {
       pname = "trackfs-jellyfin";
-      version = "0.2.6";
+      version = "0.2.7";
       src = pkgs.fetchzip {
         name = rev;
         extension = "tar.gz";
@@ -26,6 +26,7 @@
           --add-flags "-B $out/share/trackfs/view.py"
       '';
       meta = {
+        description = "Local read-only FLAC view using the TrackFS CUE parser";
         homepage = "https://github.com/andresch/trackfs";
         license = pkgs.lib.licenses.lgpl3Plus;
         mainProgram = "trackfs";

@@ -135,6 +135,26 @@ for name, metadata in expected.items():
     mapped.release(path, fd)
     assert catalog.snapshot(audio) == metadata
 
+layout = {"folder": "Images", "mappedAlbums": ["Artist/Album"]}
+(library / "Images").mkdir()
+(catalogs / "a.json").write_text("{")
+(catalogs / "broken.json").write_text(json.dumps(dict(record, album="Artist/Missing")))
+(catalogs / "extra.json").write_text(json.dumps(dict(record, tracks=record["tracks"] + record["tracks"][1:])))
+(catalogs / "album.json").rename(catalogs / "album.disabled")
+partial = Music(library, downloads, catalogs, layout)
+assert not partial.albums and sorted(partial.entries("/Images/wavpack")) == names
+(catalogs / "album.disabled").rename(catalogs / "z.json")
+partial = Music(library, downloads, catalogs, layout)
+assert set(partial.entries("/Artist/Album")) == set(expected)
+assert not partial.entries("/Images/wavpack") and "Images" in partial.entries("/")
+assert not Music(library, downloads, catalogs, dict(layout, mappedAlbums=[])).albums
+(library / "Images/private.txt").touch()
+try:
+    Music(library, downloads, catalogs, layout)
+    raise AssertionError
+except ValueError:
+    pass
+(catalogs / "z.json").rename(catalogs / "album.json")
 (catalogs / "manual.json").write_text(json.dumps({"wavpack": "previous"}))
 (catalogs / "album.json").rename(catalogs / "album.disabled")
 manual_view = Music(library, downloads, catalogs)

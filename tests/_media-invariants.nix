@@ -30,6 +30,11 @@
       mountPoint = "/backup";
     };
     sanctum.media.resumeStorage = "SQLite";
+    sanctum.media.trackfs = {
+      enable = true;
+      folder = "Images";
+      mappedAlbums = ["Музыка/100% Live"];
+    };
   };
   managed = evaluate {
     sanctum.media = {
@@ -67,6 +72,11 @@
     sanctum.updaterr.sonarr.port = 11111;
     sanctum.media.stateDir = "/srv/media/private";
     sanctum.media.preferences.applications = ["jellyfin"];
+    sanctum.media.trackfs = {
+      enable = true;
+      folder = "..";
+      mappedAlbums = ["Artist/Test" "Artist/Test"];
+    };
   };
   rejected = message: lib.any (check: !check.assertion && lib.hasInfix message check.message) bad.assertions;
   enabled = cfg: builtins.attrNames (lib.filterAttrs (_: srv: srv.enable && srv.homepage.enable) cfg.sanctum.services);
@@ -103,6 +113,9 @@ in
   assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [local managed];
   assert rejected "separate the media";
   assert rejected "requires application-owned state";
+  assert rejected "stay inside the music library";
+  assert rejected "must be unique and separate";
+  assert lib.all (album: lib.elem (builtins.toJSON "-/run/trackfs/ready/${album}:/srv/media/music/${album}") local.systemd.services.lidarr.serviceConfig.BindReadOnlyPaths) ["Images" "Музыка/100%% Live"];
   assert rejected "nixflix.sonarr.config.hostConfig.port";
   assert rejected "nixflix.radarr.config.hostConfig.port";
   assert rejected "use the same directories and ports";

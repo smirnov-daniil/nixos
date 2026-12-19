@@ -160,47 +160,63 @@ def size(source, index):
 class Music(Operations):
     use_ns = True
 
-    def __init__(self, library, downloads, catalogs=None):
+    def __init__(self, library, downloads, catalogs=None, layout=None):
         self.library = library.resolve(strict=True)
         self.downloads = downloads.resolve(strict=True)
-        self.folder = "CUE Albums"
-        while (self.library / self.folder).exists():
-            self.folder += "+"
-
+        self.folder = layout["folder"] if layout else "CUE Albums"
+        reserved = self.library / self.folder
+        if not self.folder or self.folder in (".", "..") or Path(self.folder).name != self.folder:
+            raise ValueError("Invalid CUE folder name")
+        if reserved.is_symlink() or (reserved.exists() and (not reserved.is_dir() or any(reserved.iterdir()))):
+            raise ValueError("CUE folder name already in use")
         self.albums = {}
         self.mapped = set()
         self.manual = {}
         if catalogs:
-            catalogs = catalogs.resolve()
-            exclusions = catalogs / "manual.json"
-            if exclusions.exists():
-                for release, album in record(exclusions, version(exclusions.lstat())).items():
-                    if Path(release).name != release or Path(album).is_absolute() or ".." in Path(album).parts:
-                        raise ValueError("Invalid manual album path")
-                    self.manual[release] = self.library / album
-            for path in sorted(catalogs.glob("*.json")):
-                if path == exclusions:
-                    continue
-                stamp = version(path.lstat())
-                data = record(path, stamp)
-                album, image = Path(data["album"]), Path(data["image"])
-                if any(p.is_absolute() or ".." in p.parts or len(p.parts) < 2 for p in (album, image)):
-                    raise ValueError("Invalid catalog path")
-                folder = self.library / album
-                if folder.resolve() != folder or not folder.is_dir() or folder in self.albums:
-                    raise ValueError("Missing or duplicate album folder")
-                items = self.entries("/" + self.folder + "/" + str(image.parent))
-                sources = {s for s, i in items.values() if i is not None and s.path == self.downloads / image}
-                if len(sources) != 1:
-                    raise ValueError("Missing or duplicate catalog image")
-                source = replace(sources.pop(), metadata=path, metadata_version=stamp)
-                rows = data["tracks"]
-                names = [row["name"] for row in rows]
-                if len(set(names)) != len(tracks(source)) or len(rows) != len(names) or any(
-                        Path(n).name != n or not n.lower().endswith(".flac") for n in names):
-                    raise ValueError("Invalid catalog tracks")
-                self.albums[folder] = {n: (source, i) for i, n in enumerate(names)}
-                self.mapped.add(source.path)
+            selected = set(layout["mappedAlbums"]) if layout else None
+            for path in sorted(catalogs.resolve().glob("*.json"), key=lambda p: (p.name != "manual.json", p)):
+                try:
+                    if path.name == "manual.json":
+                        self.load_manual(path)
+                    else:
+                        self.load_album(path, selected)
+                except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                    logging.warning("Ignoring %s: %s", path, error)
+            if selected:
+                for album in sorted(selected):
+                    if self.library / album not in self.albums:
+                        logging.warning("Missing catalog for %s", album)
+
+    def load_manual(self, path):
+        entries = record(path, version(path.lstat()))
+        for release, album in entries.items():
+            if not release or Path(release).name != release or Path(album).is_absolute() or ".." in Path(album).parts:
+                raise ValueError("Invalid manual album path")
+        self.manual = {release: self.library / album for release, album in entries.items()}
+
+    def load_album(self, path, selected):
+        stamp = version(path.lstat())
+        data = record(path, stamp)
+        album, image = Path(data["album"]), Path(data["image"])
+        if any(p.is_absolute() or ".." in p.parts or len(p.parts) < 2 for p in (album, image)):
+            raise ValueError("Invalid catalog path")
+        if selected is not None and str(album) not in selected:
+            raise ValueError("Album not selected")
+        folder = self.library / album
+        if folder.resolve() != folder or not folder.is_dir() or folder in self.albums:
+            raise ValueError("Missing or duplicate album folder")
+        items = self.entries("/" + self.folder + "/" + str(image.parent))
+        sources = {s for s, i in items.values() if i is not None and s.path == self.downloads / image}
+        if len(sources) != 1:
+            raise ValueError("Missing or duplicate catalog image")
+        source = replace(sources.pop(), metadata=path, metadata_version=stamp)
+        rows = data["tracks"]
+        names = [row["name"] for row in rows]
+        if not names or len(set(names)) != len(names) or len(names) != len(tracks(source)) or any(
+                Path(n).name != n or not n.lower().endswith(".flac") for n in names):
+            raise ValueError("Invalid catalog tracks")
+        self.albums[folder] = {n: (source, i) for i, n in enumerate(names)}
+        self.mapped.add(source.path)
 
     def directory(self, path):
         parts = Path(path).parts[1:]
@@ -247,6 +263,8 @@ class Music(Operations):
                 except FileNotFoundError:
                     continue
                 src = Source(Path(entry.path), version(info))
+                if path == "/" and entry.name == self.folder:
+                    continue
                 if stat.S_ISDIR(info.st_mode):
                     result[entry.name] = (src, None)
                 elif stat.S_ISREG(info.st_mode):
@@ -340,9 +358,11 @@ if __name__ == "__main__":
     parser.add_argument("downloads", type=Path)
     parser.add_argument("mount")
     parser.add_argument("--catalogs", type=Path)
+    parser.add_argument("--layout", type=Path)
     parser.add_argument("--allow-other", action="store_true")
     args = parser.parse_args()
     if not os.getuid():
         parser.error("run as an unprivileged user")
-    FUSE(Music(args.library, args.downloads, args.catalogs), args.mount, foreground=True, ro=True,
+    layout = json.loads(args.layout.read_bytes()) if args.layout else None
+    FUSE(Music(args.library, args.downloads, args.catalogs, layout), args.mount, foreground=True, ro=True,
          default_permissions=True, allow_other=args.allow_other, nothreads=True)

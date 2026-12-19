@@ -13,9 +13,16 @@
   downloads = layout.folder "lidarr";
   inherit (layout.trackfs) mount ready catalogs;
   inherit (layout) setup;
+  mapping = pkgs.writeText "trackfs-layout.json" (builtins.toJSON {inherit (cfg) folder mappedAlbums;});
+  bind = album: builtins.toJSON (lib.replaceStrings ["%"] ["%%"] "-${ready}/${album}:${library}/${album}");
 in {
   options.sanctum.media.trackfs = {
     enable = lib.mkEnableOption "a read-only track view of CUE albums";
+    folder = lib.mkOption {
+      type = lib.types.strMatching "[^/:\n]+";
+      default = "CUE Albums";
+      description = "Reserved directory for CUE images from downloads.";
+    };
     mappedAlbums = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "[^/:\n]+/[^/:\n]+");
       default = [];
@@ -26,8 +33,12 @@ in {
   config = lib.mkIf (media.enable && cfg.enable) {
     assertions = [
       {
-        assertion = lib.all (album: lib.all (part: !lib.elem part ["." ".."]) (lib.splitString "/" album)) cfg.mappedAlbums;
-        message = "sanctum.media.trackfs.mappedAlbums must stay inside the music library.";
+        assertion = lib.all (album: lib.all (part: !lib.elem part ["." ".."]) (lib.splitString "/" album)) (cfg.mappedAlbums ++ [cfg.folder]);
+        message = "sanctum.media.trackfs paths must stay inside the music library.";
+      }
+      {
+        assertion = cfg.mappedAlbums == lib.unique cfg.mappedAlbums && !lib.any (lib.hasPrefix "${cfg.folder}/") cfg.mappedAlbums;
+        message = "sanctum.media.trackfs.mappedAlbums must be unique and separate from the CUE folder.";
       }
     ];
     programs.fuse = {
@@ -55,7 +66,7 @@ in {
         CacheDirectory = "trackfs";
         CacheDirectoryMode = "0700";
         UMask = "0077";
-        ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other --catalogs ${catalogs}";
+        ExecStart = "${lib.getExe trackfs} ${library} ${downloads} ${mount} --allow-other --catalogs ${catalogs} --layout ${mapping}";
         Restart = "on-failure";
         RestartSec = 5;
       };
@@ -85,7 +96,7 @@ in {
     systemd.services.lidarr = {
       after = ["trackfs.service"];
       wants = ["trackfs.service"];
-      serviceConfig.BindReadOnlyPaths = map (album: builtins.toJSON "-${ready}/${album}:${library}/${album}") (cfg.mappedAlbums ++ ["CUE Albums"]);
+      serviceConfig.BindReadOnlyPaths = map bind (cfg.mappedAlbums ++ [cfg.folder]);
     };
     systemd.services.jellyfin = {
       after = ["trackfs.service"];
