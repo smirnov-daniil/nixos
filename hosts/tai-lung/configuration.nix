@@ -42,10 +42,8 @@
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media-browsec
-      ./_media-extras.nix
       ./_yandex-music.nix
       ./_music-fetch.nix
-      ./_media-report.nix
       ./_media-arr.nix
       ./_media-backup.nix
       ./_preferences.nix
@@ -188,7 +186,12 @@
         country = "de";
         auth.sourceCountry = "ru";
       };
-      feishin.settings.SERVER_NAME = "Tai Lung";
+      scrutiny.collector.schedule = "*-*-* 06,18:10:00";
+      btrfs.autoScrub = {
+        enable = true;
+        fileSystems = [config.sanctum.media.mediaDir];
+        interval = "Sun *-*-01..07 04:00:00";
+      };
       flaresolverr.enable = true;
       skinem.package = inputs.skinem.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server.overrideAttrs (old: {
         postPatch =
@@ -257,6 +260,12 @@
     };
 
     sanctum = {
+      displayName = "Tai Lung";
+      jellystat.enable = true;
+      scrutiny.enable = true;
+      uptime-kuma.enable = true;
+      media.beets.enable = true;
+      media.report.enable = true;
       navidrome.enable = true;
       feishin.enable = true;
       media.browsec = {

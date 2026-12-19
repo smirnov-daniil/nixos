@@ -8,6 +8,7 @@
   target = "/srv/backups/tai-media";
   dumps = "/var/cache/${unit}/databases";
 in {
+  sanctum.generatedCredentials.restic = [unit];
   services.restic.backups.tai-media = {
     initialize = true;
     repository = target;
@@ -44,15 +45,14 @@ in {
     '';
   };
   systemd.services.${unit} = {
-    requires = ["tai-media-keys.service" "postgresql.service"];
-    after = ["tai-media-keys.service" "postgresql.service"];
+    requires = ["postgresql.service"];
+    after = ["postgresql.service"];
     unitConfig = {
       ConditionPathExists = ["${stateDir}/.enabled"];
       RequiresMountsFor = ["/srv/backups"];
       AssertPathIsMountPoint = "/srv/backups";
     };
     serviceConfig = {
-      LoadCredentialEncrypted = ["restic:/var/lib/tai-media-keys/restic"];
       UMask = "0077";
       Nice = 15;
       IOSchedulingClass = "idle";

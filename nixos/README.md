@@ -159,6 +159,12 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### Local monitoring
+
+`sanctum.jellystat`, `sanctum.scrutiny` and `sanctum.uptime-kuma` each have an independent `enable` switch. They listen on loopback. Jellystat uses local PostgreSQL. Scrutiny uses a local InfluxDB instance. Their encrypted credentials stay under `/var/lib/tai-media-keys`. Set `sanctum.displayName` to choose a common label for Feishin, monitors and reports.
+
+Run `tai-kuma-monitors --setup` in a private terminal on first use and `tai-kuma-monitors` afterwards. The command creates missing monitors and flags changed targets. It leaves existing monitors in place. `sanctum.media.report.enable` writes local reports. Telegram delivery defaults to off.
+
 ### Music streaming
 
 [`sanctum-navidrome`](features/sanctum/navidrome/default.nix) and [`sanctum-feishin`](features/sanctum/feishin/default.nix) are separate services in `sanctum`. Enable each with `sanctum.navidrome.enable` and `sanctum.feishin.enable`. With Sanctum nginx enabled, the public names default to `navidrome.<domain>` and `music.<domain>`. Restrict access with each service's `allowedNetworks`. The public Navidrome proxy returns 503 until the local database contains an administrator.

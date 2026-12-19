@@ -1,3 +1,4 @@
+import json
 import os
 import runpy
 import secrets
@@ -30,6 +31,13 @@ for path in sources:
 for db in connections:
     db.close()
 
+Path("report.json").write_text(json.dumps({
+    "displayName": "Test", "mediaDir": str(root), "proxy": None, "scrutiny": None, "updaterr": None,
+    "active": [], "jobs": [], "ports": {},
+}))
+subprocess.run([sys.executable, report, "report.json"], check=True, env={"STATE_DIRECTORY": str(root)})
+state = json.loads((root / "status.json").read_text())
+assert state["added"] == [] and not any("API" in item or "Browsec" in item for item in state["issues"])
 checks = runpy.run_path(report)
 summarize = checks["summarize"]
 drive = {"device": {"device_name": "sda", "device_status": 0}, "smart": {"temperature": 42}}

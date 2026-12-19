@@ -4,12 +4,15 @@
     "croc"
     "feishin"
     "homepage"
+    "jellystat"
     "microbin"
     "navidrome"
     "nginx"
+    "scrutiny"
     "skinem"
     "ttyd"
     "updaterr"
+    "uptime-kuma"
     "vaultwarden"
   ];
 in {

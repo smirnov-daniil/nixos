@@ -1,5 +1,4 @@
 import ../_service.nix "feishin" ({
-  config,
   lib,
   sanctum,
   ...
@@ -14,7 +13,7 @@ import ../_service.nix "feishin" ({
     domain = "music.localhost";
     settings = {
       ANALYTICS_DISABLED = "true";
-      SERVER_NAME = lib.mkDefault config.networking.hostName;
+      SERVER_NAME = lib.mkDefault sanctum.displayName;
       SERVER_URL = lib.mkDefault "https://${sanctum.services.navidrome.domain or "navidrome.${sanctum.domain}"}";
       SERVER_TYPE = "navidrome";
     };

@@ -9,6 +9,12 @@ with lib; let
   byDomain = groupBy (domain: toLower (removeSuffix "." domain)) domains;
 in {
   options.sanctum = {
+    displayName = mkOption {
+      type = types.nonEmptyStr;
+      default = config.networking.hostName or "localhost";
+      description = "Server name shown to users and in local monitoring.";
+    };
+
     domain = mkOption {
       type = types.str;
       default = "localhost";

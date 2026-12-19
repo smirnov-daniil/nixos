@@ -67,43 +67,47 @@ def send(message):
 
 
 def main():
-    report = Path("/var/lib/tai-media-report/status.json")
+    report = Path(os.environ["STATE_DIRECTORY"]) / "status.json"
     previous = json.loads(report.read_bytes()) if report.exists() else {}
     issues = []
-    state = {}
-    base = "http://127.0.0.1:" + sys.argv[1] + "/api/"
-    try:
-        state = summarize(fetch(base + "items"), fetch(base + "downloads"))
-    except (OSError, ValueError, KeyError):
-        issues.append("Updaterr API")
-        state = {k: previous.get(k, []) for k in ("missingRussian", "goblin", "added")}
-    try:
-        issues.extend(disk_issues(fetch("http://127.0.0.1:8085/api/summary")))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        issues.append("Scrutiny API")
-    for app, port in json.loads(sys.argv[3]).items():
+    cfg = json.loads(Path(sys.argv[1]).read_bytes())
+    state = summarize([], [])
+    if cfg["updaterr"]:
+        base = f"http://127.0.0.1:{cfg['updaterr']}/api/"
+        try:
+            state = summarize(fetch(base + "items"), fetch(base + "downloads"))
+        except (OSError, ValueError, KeyError):
+            issues.append("Updaterr API")
+            state = {k: previous.get(k, []) for k in state}
+    if cfg["scrutiny"]:
+        try:
+            issues.extend(disk_issues(fetch(f"http://127.0.0.1:{cfg['scrutiny']}/api/summary")))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            issues.append("Scrutiny API")
+    for app, port in cfg["ports"].items():
         try:
             issues.extend(import_issues(app, port))
         except (OSError, ValueError, KeyError, TypeError, ET.ParseError):
             issues.append(app + " API")
-    for service in ("jellyfin", "sonarr", "radarr", "lidarr", "prowlarr", "qbittorrent", "bazarr", "seerr",
-                    "browsec-tun", "browsec-guard", "navidrome", "trackfs", "jellystat", "scrutiny", "unpackerr"):
+    for service in cfg["active"]:
         if subprocess.run(["systemctl", "is-active", "--quiet", service]).returncode:
             issues.append(service)
-    for service in ("tai-beets", "recyclarr", "restic-backups-tai-media", "scrutiny-collector"):
+    for service in cfg["jobs"]:
         if not subprocess.run(["systemctl", "is-failed", "--quiet", service]).returncode:
             issues.append(service)
-    if subprocess.run(["curl", "-q", "--silent", "--fail", "--max-time", "10", "--proxy", sys.argv[2],
-                       "--output", "/dev/null", "https://www.gstatic.com/generate_204"]).returncode:
+    if cfg["proxy"] and subprocess.run([
+        "curl", "-q", "--silent", "--fail", "--max-time", "10", "--proxy", cfg["proxy"],
+        "--output", "/dev/null", "https://www.gstatic.com/generate_204"
+    ]).returncode:
         issues.append("Browsec HTTPS")
-    for path in ("/", "/srv/media"):
+    for path in ("/", cfg["mediaDir"]):
         usage = shutil.disk_usage(path)
         if usage.free < max(10 * 1024**3, usage.total // 10):
             issues.append("Свободное место " + path)
     state["issues"] = sorted(issues)
     new = len(set(state["added"]) - set(previous.get("added", []))) if previous else 0
     if state["issues"] != previous.get("issues", []) or new:
-        message = "Tai Lung. " + (", ".join(state["issues"]) or "Проверки прошли")
+        message = cfg["displayName"] + ". " + (", ".join(state["issues"]) or "Проверки прошли")
         if new:
             message += f". Новых заданий с русским звуком выполнено {new}"
         print(message)

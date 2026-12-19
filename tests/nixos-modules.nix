@@ -236,6 +236,20 @@
     assert taiLung.services.uptime-kuma.settings.HOST == "127.0.0.1";
     assert taiLung.systemd.services.jellystat.environment.JS_LISTEN_IP == "127.0.0.1";
     assert taiLung.systemd.services.tai-media-report.environment.TELEGRAM_ENABLED == "0";
+    assert taiLung.systemd.services.jellystat.serviceConfig.LoadCredentialEncrypted == ["jwt:/var/lib/tai-media-keys/jwt"];
+    assert taiLung.systemd.services.scrutiny.serviceConfig.LoadCredentialEncrypted == ["scrutiny:/var/lib/tai-media-keys/scrutiny"];
+    assert taiLung.systemd.services.restic-backups-tai-media.serviceConfig.LoadCredentialEncrypted == ["restic:/var/lib/tai-media-keys/restic"];
+    assert lib.all (name: lib.elem "${state}/.enabled" (lib.toList taiLung.systemd.services.${name}.unitConfig.ConditionPathExists)) [
+      "navidrome"
+      "trackfs"
+      "tai-media-keys"
+      "jellystat"
+      "scrutiny"
+      "scrutiny-collector"
+      "uptime-kuma"
+      "tai-beets"
+      "tai-media-report"
+    ];
     assert taiLung.services.restic.backups.tai-media.repository == "/srv/backups/tai-media";
     assert lib.length taiLung.systemd.services.unpackerr.serviceConfig.LoadCredential == 3;
     assert lib.length taiLung.systemd.services.recyclarr.serviceConfig.LoadCredential == 2;

@@ -1,23 +1,9 @@
 const { io } = require(process.argv[2]);
 const fs = require('node:fs');
 const { username, password, token, setup } = JSON.parse(fs.readFileSync(0, 'utf8'));
-const base = 'http://127.0.0.1:3001';
+const { label, port, checks } = JSON.parse(fs.readFileSync(process.env.KUMA_MONITORS, 'utf8'));
+const base = 'http://127.0.0.1:' + port;
 const socket = io(base, { extraHeaders: { Origin: base }, reconnection: false });
-const checks = {
-  Jellyfin: [8096, '/health'],
-  Navidrome: [4533, '/ping'],
-  Feishin: [4534, '/'],
-  Updaterr: [5290, '/api/health'],
-  Scrutiny: [8085, '/'],
-  Jellystat: [3003, '/'],
-  Radarr: [7878, '/ping'],
-  Sonarr: [8989, '/ping'],
-  Lidarr: [8686, '/ping'],
-  Prowlarr: [9696, '/ping'],
-  Seerr: [5055, '/api/v1/status'],
-  Bazarr: [6767],
-  qBittorrent: [8888],
-};
 let current;
 socket.on('monitorList', list => { current = Object.values(list); });
 const call = async (name, ...args) => {
@@ -30,7 +16,7 @@ async function sync() {
   await call('getMonitorList');
   if (!current) throw new Error('No monitor list');
   for (const [service, [port, path]] of Object.entries(checks)) {
-    const name = 'Tai Lung / ' + service;
+    const name = label + ' / ' + service;
     if (current.some(m => m.name === name)) continue;
     await call('add', {
       name, type: path ? 'http' : 'port', hostname: '127.0.0.1', port,
@@ -40,8 +26,14 @@ async function sync() {
     });
   }
   await call('getMonitorList');
-  for (const key of Object.keys(checks)) {
-    if (current.filter(m => m.name === 'Tai Lung / ' + key).length !== 1) throw new Error('Monitor count mismatch');
+  for (const [service, [port, path]] of Object.entries(checks)) {
+    const matches = current.filter(m => m.name === label + ' / ' + service);
+    if (matches.length !== 1) throw new Error('Monitor count mismatch for ' + service);
+    const [monitor] = matches;
+    const valid = path
+      ? monitor.type === 'http' && monitor.url === 'http://127.0.0.1:' + port + path
+      : monitor.type === 'port' && monitor.hostname === '127.0.0.1' && Number(monitor.port) === port;
+    if (!valid) throw new Error('Monitor target mismatch for ' + service);
   }
   console.log('Verified monitors', Object.keys(checks).length);
 }
