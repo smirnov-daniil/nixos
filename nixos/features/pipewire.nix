@@ -1,15 +1,21 @@
 {
-  flake.nixosModules.pipewire = _: {
-    security.rtkit.enable = true;
+  flake.nixosModules.pipewire = {
+    config,
+    lib,
+    ...
+  }: let
+    cfg = config.services.pipewire;
+  in {
+    security.rtkit.enable = lib.mkIf cfg.enable (lib.mkDefault true);
+    environment.systemPackages = lib.optional (cfg.enable && !config.services.jack.jackd.enable) cfg.package.jack;
     services.pipewire = {
-      enable = true;
+      enable = lib.mkDefault true;
       # Without at least one of these, services.pipewire.audio.enable defaults
       # to false and PipeWire runs compositor-only: no ALSA devices, no
       # sources, just a Dummy Output.
-      alsa.enable = true;
-      alsa.support32Bit = true;
-      pulse.enable = true;
-      jack.enable = true;
+      alsa.enable = lib.mkDefault cfg.enable;
+      alsa.support32Bit = lib.mkDefault (cfg.enable && cfg.alsa.enable);
+      pulse.enable = lib.mkDefault cfg.enable;
 
       # extraConfig = {
       #   # cooler denoising
