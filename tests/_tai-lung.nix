@@ -139,7 +139,7 @@
     assert service.enable && lib.elem "default.target" service.wantedBy && !service.restartIfChanged;
     assert service.serviceConfig.ExecStart == "${rex.package}/bin/rex server run" && service.serviceConfig.Restart == "always";
       !(units ? rex);
-  credential = id: consumers: lib.all (name: lib.elem "${id}:/var/lib/tai-media-keys/${id}" units.${name}.serviceConfig.LoadCredentialEncrypted) consumers;
+  credential = id: consumers: lib.all (name: lib.elem "${id}:${sanctum.credentialDirectory}/${id}" units.${name}.serviceConfig.LoadCredentialEncrypted) consumers;
 in
   assert !media.enable || ownership;
   assert !media.enable || !media.trackfs.enable || music;
@@ -160,6 +160,8 @@ in
   );
   assert lib.all guarded (lib.filter enabled ["navidrome" "trackfs" "tai-media-keys" "jellystat" "scrutiny" "scrutiny-collector" "uptime-kuma" "tai-beets" "tai-media-report"]);
   assert lib.all lib.id (lib.mapAttrsToList credential sanctum.generatedCredentials);
+  assert sanctum.generatedCredentials == {} || "/var/lib/${units.tai-media-keys.serviceConfig.StateDirectory}" == sanctum.credentialDirectory;
+  assert !(enabled "tai-yandex-music") || units.tai-yandex-music.serviceConfig.LoadCredentialEncrypted == ["yandex-music:${sanctum.credentialDirectory}/yandex-music"];
   assert !sanctum.navidrome.enable || config.services.navidrome.settings.Address == "127.0.0.1";
   assert !(published "navidrome") || (tls "navidrome" && lib.hasInfix "if (!-f /run/navidrome-public/ready) { return 503; }" navidrome.locations."/".extraConfig);
   assert !(published "feishin") || tls "feishin";

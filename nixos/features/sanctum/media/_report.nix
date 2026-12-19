@@ -73,7 +73,7 @@ in {
       StateDirectoryMode = "0700";
       ExecStart = "${pkgs.python3}/bin/python3 -I -B ${./report.py} ${settings}";
       LoadCredential = layout.xmlCredentials apps;
-      LoadCredentialEncrypted = lib.optional cfg.telegram "telegram:/var/lib/tai-media-keys/telegram";
+      LoadCredentialEncrypted = lib.optional cfg.telegram "telegram:${sanctum.credentialDirectory}/telegram";
       PrivateTmp = true;
       ProtectSystem = "strict";
       NoNewPrivileges = true;

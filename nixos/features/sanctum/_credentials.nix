@@ -5,8 +5,9 @@
   ...
 }: let
   requests = config.sanctum.generatedCredentials;
-  keys = "/var/lib/tai-media-keys";
-  generator = "tai-media-keys.service";
+  state = "tai-media-keys";
+  keys = config.sanctum.credentialDirectory;
+  generator = "${state}.service";
   consumers = name: units:
     lib.genAttrs units (_: {
       requires = [generator];
@@ -14,6 +15,12 @@
       serviceConfig.LoadCredentialEncrypted = ["${name}:${keys}/${name}"];
     });
 in {
+  options.sanctum.credentialDirectory = lib.mkOption {
+    internal = true;
+    readOnly = true;
+    type = lib.types.str;
+    default = "/var/lib/${state}";
+  };
   options.sanctum.generatedCredentials = lib.mkOption {
     internal = true;
     type = lib.types.attrsOf (lib.types.listOf lib.types.nonEmptyStr);
@@ -24,12 +31,12 @@ in {
     lib.mapAttrsToList consumers requests
     ++ [
       {
-        tai-media-keys = {
+        ${state} = {
           unitConfig.ConditionPathExists = config.sanctum.media.requiredPaths or [];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
-            StateDirectory = "tai-media-keys";
+            StateDirectory = state;
             StateDirectoryMode = "0700";
             UMask = "0077";
           };

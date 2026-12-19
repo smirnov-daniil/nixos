@@ -15,7 +15,8 @@
     then "trackfs.service"
     else layout.setup;
   inherit (layout) playlists;
-  credential = "/var/lib/tai-media-keys/yandex-music";
+  keys = config.sanctum.credentialDirectory;
+  credential = "${keys}/yandex-music";
 in {
   options.sanctum.media.yandexMusic = {
     enable = lib.mkEnableOption "daily export of liked tracks to a playlist and CSV files";
@@ -42,7 +43,7 @@ in {
         exec ${pkgs.systemd}/bin/systemctl start tai-yandex-music.service
       '')
     ];
-    systemd.tmpfiles.rules = ["d /var/lib/tai-media-keys 0700 root root -" "d ${playlists} 2750 ${user} media -"];
+    systemd.tmpfiles.rules = ["d ${keys} 0700 root root -" "d ${playlists} 2750 ${user} media -"];
     systemd.services.tai-yandex-music = {
       description = "Match Yandex Music likes with the Navidrome library";
       after = ["network-online.target" dependency];
