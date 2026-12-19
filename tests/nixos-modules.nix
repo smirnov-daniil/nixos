@@ -101,6 +101,23 @@
           sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
           sops.age.keyFile = "/tmp/test-age-key";
         };
+        solaar = {config, ...}: let
+          unit = config.systemd.user.services.solaar;
+        in {
+          imports = [self.nixosModules.solaar];
+          preferences.user.name = "operator";
+          users.users.operator.isNormalUser = true;
+          features.solaar = {
+            enable = true;
+            rules = "sample";
+          };
+          assertions = [
+            {
+              assertion = unit.unitConfig.ConditionUser == "operator" && lib.any (lib.hasSuffix ":%E/solaar/rules.yaml") unit.serviceConfig.BindReadOnlyPaths;
+              message = "Solaar rules must follow the configured user and stay scoped to the service.";
+            }
+          ];
+        };
         vm-admin = {
           imports = [self.nixosModules.vm];
           features.vm.adminUser = "operator";
