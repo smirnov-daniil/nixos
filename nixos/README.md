@@ -185,7 +185,7 @@ Tai Lung stores these backups on the same disk as the library. They cover select
 
 `sanctum.jellystat`, `sanctum.scrutiny` and `sanctum.uptime-kuma` each have an independent `enable` switch. They listen on loopback. Jellystat uses local PostgreSQL. Scrutiny uses a local InfluxDB instance. Their encrypted credentials stay under `/var/lib/tai-media-keys`. Set `sanctum.displayName` to choose a common label for Feishin, monitors and reports.
 
-Run `tai-kuma-monitors --setup` in a private terminal on first use and `tai-kuma-monitors` afterwards. The command creates missing monitors and flags changed targets. It leaves existing monitors in place. `sanctum.media.report.enable` writes local reports. Telegram delivery defaults to off.
+Run `tai-kuma-monitors --setup` in a private terminal on first use and `tai-kuma-monitors` afterwards. Run it again after changing a target. Monitors marked `sanctum/<service>` keep their IDs and history across port and label changes. The command pauses disabled targets and resumes only monitors it paused. It refuses ambiguous matches. `sanctum.media.report.enable` writes local reports. Telegram delivery defaults to off.
 
 ### Music streaming
 

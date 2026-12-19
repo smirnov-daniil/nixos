@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   perSystem = {pkgs, ...}: let
     music = import ../nixos/features/sanctum/media/_music-settings.nix {
       sanctum.media = {
@@ -15,7 +15,24 @@
       nixflix.prowlarr.config.hostConfig.port = 19696;
       nixflix.lidarr.config.hostConfig.port = 18686;
     };
-    monitors = import ../nixos/features/sanctum/uptime-kuma/_monitors.nix self.nixosConfigurations.tai-lung.config;
+    monitors = import ../nixos/features/sanctum/uptime-kuma/_monitors.nix {
+      sanctum = {
+        displayName = "Fixture";
+        services = {
+          navidrome = {
+            enable = true;
+            port = 14533;
+          };
+          qbittorrent = {
+            enable = true;
+            port = 18081;
+          };
+          radarr.enable = false;
+        };
+      };
+      services.uptime-kuma.settings.PORT = "13001";
+      services.scrutiny.enable = false;
+    };
   in {
     checks.tai-lung-music-fetch =
       pkgs.runCommand "tai-lung-music-fetch" {
@@ -28,10 +45,11 @@
       ${import ../nixos/features/sanctum/media/_yandex-python.nix pkgs}/bin/python3 -I -B ${./yandex-music.py} ${../nixos/features/sanctum/media/yandex-music.py}
       touch "$out"
     '';
-    checks.tai-lung-kuma = assert builtins.length (builtins.attrNames monitors.checks) == 13;
-    assert monitors.label == "Tai Lung";
+    checks.tai-lung-kuma = assert monitors.checks.radarr == null;
+    assert monitors.checks.navidrome.url == "http://127.0.0.1:14533/ping";
+    assert monitors.checks.qbittorrent.port == 18081;
       pkgs.runCommand "tai-lung-kuma" {
-        KUMA_MONITORS = pkgs.writeText "kuma-monitors.json" (builtins.toJSON (monitors // {port = "3001";}));
+        KUMA_MONITORS = pkgs.writeText "kuma-monitors.json" (builtins.toJSON monitors);
       } ''
         ${pkgs.python3}/bin/python3 -I -B ${./media-kuma.py} ${pkgs.uptime-kuma} ${pkgs.lib.getExe pkgs.nodejs} ${../nixos/features/sanctum/uptime-kuma/kuma.js}
         touch "$out"
