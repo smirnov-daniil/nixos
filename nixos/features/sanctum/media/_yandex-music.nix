@@ -1,11 +1,10 @@
-{
+{self}: {
   config,
   pkgs,
   lib,
   ...
 }: let
-  python = import ./_yandex-python.nix pkgs;
-  command = "${python}/bin/python3 -I -B ${./yandex-music.py}";
+  command = "${self.packages.${pkgs.stdenv.hostPlatform.system}.sanctum-music}/bin/sanctum-likes";
   media = config.sanctum.media;
   cfg = media.yandexMusic;
   inherit (cfg) user;

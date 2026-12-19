@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from yandex_music import TrackShort
 
-sync = runpy.run_path(sys.argv[1])
+sync = runpy.run_module(sys.argv[1])
 index = {("елка", "трек"): [("альбом", 180, "А/Б.flac"), ("сборник", 181, "В.flac")]}
 assert sync["match"](index, ["Ёлка"], "Трек", "", 180) == ("ambiguous", "")
 assert sync["match"](index, ["Ёлка"], "Трек", "", 190) == ("missing", "")

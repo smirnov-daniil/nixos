@@ -1,5 +1,10 @@
 {...}: {
-  perSystem = {pkgs, ...}: let
+  perSystem = {
+    pkgs,
+    self',
+    ...
+  }: let
+    inherit (self'.packages.sanctum-music) python;
     music = import ../nixos/features/sanctum/media/_music-settings.nix {
       inherit (pkgs) lib;
       config.sanctum.media = {
@@ -43,11 +48,11 @@
         nativeBuildInputs = [pkgs.flac];
         MUSIC_FETCH_CONFIG = pkgs.writeText "music-fetch-test.json" (builtins.toJSON music);
       } ''
-        ${pkgs.python3.withPackages (ps: [ps.fastbencode ps.requests ps.mutagen])}/bin/python3 -I -B ${./music-fetch.py} ${../nixos/features/sanctum/media/music-fetch.py} ${pkgs.qbittorrent-nox}/bin/qbittorrent-nox ${pkgs.slskd}/bin/slskd
+        ${python}/bin/python3 -I -B ${./music-fetch.py} sanctum_music.fetch ${pkgs.qbittorrent-nox}/bin/qbittorrent-nox ${pkgs.slskd}/bin/slskd
         touch "$out"
       '';
     checks.tai-lung-yandex-music = pkgs.runCommand "tai-lung-yandex-music" {} ''
-      ${import ../nixos/features/sanctum/media/_yandex-python.nix pkgs}/bin/python3 -I -B ${./yandex-music.py} ${../nixos/features/sanctum/media/yandex-music.py}
+      ${python}/bin/python3 -I -B ${./yandex-music.py} sanctum_music.likes
       touch "$out"
     '';
     checks.tai-lung-kuma = assert monitors.checks.radarr == null;

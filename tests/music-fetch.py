@@ -11,7 +11,7 @@ from pathlib import Path
 
 import fastbencode
 
-m = runpy.run_path(sys.argv[1])
+m = runpy.run_module(sys.argv[1])
 assert m["MEDIA"] == Path("/srv/fixture")
 assert m["PROW"] == "http://127.0.0.1:19696"
 assert m["CONFIG"]["lidarrApi"] == "http://127.0.0.1:18686/api/v1"
@@ -82,7 +82,7 @@ if len(sys.argv) > 2:
         folder = root / app
         folder.mkdir()
         runner = """import runpy,sys,pathlib
-m=runpy.run_path(sys.argv[1])
+m=runpy.run_module(sys.argv[1])
 m["daemon"].__globals__.update(ALBUMS=pathlib.Path.cwd(), SONGS=pathlib.Path.cwd())
 m["daemon"](*sys.argv[2:])"""
         proc = subprocess.Popen([sys.executable, "-I", "-B", "-c", runner, sys.argv[1], app, exe],

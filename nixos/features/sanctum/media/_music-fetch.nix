@@ -1,4 +1,4 @@
-{
+{self}: {
   config,
   lib,
   pkgs,
@@ -9,8 +9,7 @@
   layout = import ./_layout.nix {inherit config lib;};
   settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix {inherit config lib;}));
   daemons = layout.downloaders;
-  python = pkgs.python3.withPackages (ps: [ps.fastbencode ps.requests ps.mutagen]);
-  cmd = "${python}/bin/python3 -I -B ${./music-fetch.py}";
+  cmd = "${self.packages.${pkgs.stdenv.hostPlatform.system}.sanctum-music}/bin/sanctum-fetch";
   base = layout.likes;
   target = layout.yandexTarget;
   owner = media.yandexMusic.user;
@@ -123,7 +122,6 @@ in {
       tai-albums = daemon "tai-albums" "${pkgs.qbittorrent-nox}/bin/qbittorrent-nox";
       tai-soul = daemon "tai-soul" "${pkgs.slskd}/bin/slskd";
       tai-music-fetch = {
-        path = [pkgs.flac];
         unitConfig = gated;
         environment.MUSIC_FETCH_CONFIG = settings;
         after = ["tai-albums.service" "tai-soul.service" "prowlarr.service" "lidarr.service" "tai-yandex-music.service"];
