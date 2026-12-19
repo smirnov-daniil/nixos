@@ -227,9 +227,7 @@ histdb_file="${HISTDB_FILE:-${HOME}/.histdb/zsh-history.db}"
 
 redact() {
   sed -E \
-    -e 's/((token|password|passwd|secret|api[_-]?key)[[:space:]]*=[[:space:]]*)[^[:space:]]+/\1[REDACTED]/Ig' \
-    -e 's/(Authorization:[[:space:]]*Bearer[[:space:]]+)[^[:space:]]+/\1[REDACTED]/Ig' \
-    -e 's#(https?://)[^/@:]+:[^/@]+@#\1[REDACTED]@#g'
+    -e '/(token|password|passwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|authorization|cookie|bearer|--user([=[:space:]]|$)|(curl|wget|httpie).*([[:space:]]-[ubH]|--header|--data)|[a-z]+:\/\/[^/[:space:]]+@)/I s/^[^\t]*/[sensitive command omitted]/'
 }
 
 sql_escape() {
@@ -238,34 +236,37 @@ sql_escape() {
 
 history_context() {
   [ -r "$histdb_file" ] || return 0
-
+  local where limit host directory
   case "$mode" in
     last|error)
-      sqlite3 -readonly -separator $'\t' "$histdb_file" "
-        select c.argv, p.dir, h.exit_status, h.session,
-               datetime(h.start_time, 'unixepoch', 'localtime')
-        from history h
-        join commands c on c.id = h.command_id
-        join places p on p.id = h.place_id
-        where c.argv not like 'sysq%'
-        order by h.id desc limit 1;
-      " | redact
+      where=1
+      if [[ -n "${HISTDB_SESSION:-}" ]]; then
+        [[ "$HISTDB_SESSION" =~ ^[0-9]+$ ]] || return 0
+        where+=" and h.session = $HISTDB_SESSION"
+      fi
+      limit=1
       ;;
     history)
-      local escaped
-      escaped=$(sql_escape "$question")
-      sqlite3 -readonly -separator $'\t' "$histdb_file" "
-        select c.argv, p.dir, h.exit_status, h.session,
-               datetime(h.start_time, 'unixepoch', 'localtime')
-        from history h
-        join commands c on c.id = h.command_id
-        join places p on p.id = h.place_id
-        where c.argv like '%$escaped%'
-        order by (p.dir = '$(sql_escape "$PWD")') desc, h.id desc
-        limit 20;
-      " | redact
+      [[ "$question" == *[![:space:]]* ]] || return 0
+      where="instr(lower(c.argv), lower('$(sql_escape "$question")')) > 0"
+      limit=20
       ;;
+    *) return 0 ;;
   esac
+  host=$(sql_escape "${SYSQ_HISTORY_HOST:-$(uname -n)}")
+  directory=$(sql_escape "$PWD")
+  sqlite3 -readonly -separator $'\t' "$histdb_file" "
+    select case when c.argv glob ('*[' || char(1) || '-' || char(31) || char(127) || ']*')
+                then '[non-printable command omitted]' else c.argv end,
+           p.dir, h.exit_status, h.session, datetime(h.start_time, 'unixepoch', 'localtime')
+    from history h
+    join commands c on c.id = h.command_id
+    join places p on p.id = h.place_id
+    where p.host = '$host' and p.dir = '$directory'
+      and h.exit_status is not null and $where
+      and ltrim(c.argv) not like 'sysq%' and ltrim(c.argv) not like 'command sysq%'
+    order by h.id desc limit $limit;
+  " | redact
 }
 
 show_context() {

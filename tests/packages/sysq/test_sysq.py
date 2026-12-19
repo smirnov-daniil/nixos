@@ -399,27 +399,75 @@ Path(os.environ['TEST_LOG'] + '.clipboard').write_bytes(sys.stdin.buffer.read())
         self.assertIn("Web search is enabled", second["system"])
         self.assertNotEqual(first["threadId"], second["threadId"])
 
-    def test_history_context_is_redacted(self):
+    def history_fixture(self, commands):
         db = self.root / "history.db"
         self.env["HISTDB_FILE"] = str(db)
         with sqlite3.connect(db) as connection:
             connection.executescript("""
               create table history (id, command_id, place_id, exit_status, session, start_time);
               create table commands (id, argv);
-              create table places (id, dir);
-              insert into history values (1, 1, 1, 2, 1, 0);
-              insert into places values (1, '/home/test');
+              create table places (id, host, dir);
             """)
-            connection.execute("insert into commands values (1, ?)", (
-                "curl token=secret1 'Authorization: Bearer secret2' https://user:secret3@example.test",))
+            connection.executemany("insert into places values (?, ?, ?)", [
+                (1, os.uname().nodename, str(self.root)),
+                (2, os.uname().nodename, str(self.root.parent)),
+                (3, "different-host", str(self.root)),
+            ])
+            for i, (command, place, status, session) in enumerate(commands, start=1):
+                connection.execute("insert into commands values (?, ?)", (i, command))
+                connection.execute("insert into history values (?, ?, ?, ?, ?, 0)", (i, i, place, status, session))
+
+    def test_history_context_omits_sensitive_and_multiline_commands(self):
+        self.history_fixture([
+            ("curl token=secret1 'Authorization: Bearer secret2' https://user:secret3@example.test", 1, 2, 1),
+            ("curl -H 'Cookie: a=secret4; b=secret5'", 1, 2, 1),
+            ("curl --password 'secret6 other half'", 1, 2, 1),
+            ("curl https://user:secret7@example.test", 1, 2, 1),
+            ("curl host\necho secret8", 1, 2, 1),
+        ])
         self.assert_success(self.run_sysq("--model", "fast", "last"))
         self.assert_success(self.run_sysq("--model", "fast", "history", "curl"))
-        for call in self.calls("ask"):
-            self.assertIn("Relevant history entries", call["prompt"])
-            self.assertIn("token=[REDACTED]", call["prompt"])
-            self.assertIn("Authorization: Bearer [REDACTED]", call["prompt"])
-            self.assertIn("https://[REDACTED]@example.test", call["prompt"])
-            self.assertNotIn("secret", call["prompt"])
+        last, history = [call["prompt"] for call in self.calls("ask")]
+        self.assertIn("[non-printable command omitted]", last)
+        self.assertEqual(history.count("[sensitive command omitted]"), 4)
+        self.assertNotIn("secret", last + history)
+        self.assertNotIn("other half", history)
+
+    def test_history_is_local_and_queries_are_literal(self):
+        self.env["HISTDB_SESSION"] = "0"
+        self.history_fixture([
+            ("printf '100% visible'", 1, 1, 0),
+            ("echo other-session", 1, 0, 5),
+            ("echo 100% wrong-directory", 2, 0, 0),
+            ("echo 100% wrong-host", 3, 0, 0),
+            ("echo 100% running", 1, None, 0),
+            ("sysq last", 1, 0, 0),
+        ])
+        for args in [("last",), ("error", "failure"), ("history", "%"), ("history", "'100%")]:
+            self.assert_success(self.run_sysq("--model", "fast", *args))
+        prompts = [call["prompt"] for call in self.calls("ask")]
+        self.assertEqual(len(prompts), 4)
+        for prompt in prompts:
+            self.assertIn("100% visible", prompt)
+            for hidden in ["sysq last", "wrong-directory", "wrong-host", "other-session", "100% running"]:
+                self.assertNotIn(hidden, prompt)
+        self.assert_success(self.run_sysq("--model", "fast", "history", "other-session"))
+        self.assertIn("echo other-session", self.calls("ask")[-1]["prompt"])
+        self.env["HISTDB_SESSION"] = "invalid"
+        self.assert_success(self.run_sysq("--model", "fast", "last"))
+        self.assertNotIn("Relevant history entries", self.calls("ask")[-1]["prompt"])
+
+    def test_zsh_passes_its_unexported_history_session(self):
+        self.env.pop("HISTDB_SESSION", None)
+        self.history_fixture([("echo current-tab", 1, 0, 2), ("echo wrong-tab", 1, 0, 3)])
+        result, _ = self.run_zsh((
+            (b"SYSQ_PROMPT> ", b"HISTDB_SESSION=2; sysq --model fast last\n"),
+            (b"SYSQ_PROMPT> ", b"\x04"),
+        ))
+        self.assert_success(result)
+        prompt = self.calls("ask")[-1]["prompt"]
+        self.assertIn("echo current-tab", prompt)
+        self.assertNotIn("echo wrong-tab", prompt)
 
     def test_interactive_follow_up_stays_in_thread(self):
         result = self.run_terminal("--model", "fast", interactions=(
@@ -596,6 +644,27 @@ Path(os.environ['TEST_LOG'] + '.clipboard').write_bytes(sys.stdin.buffer.read())
         self.assertTrue((self.root / "codex.jsonl").exists())
         self.assertFalse(Path(str(self.log) + ".choose").exists())
         self.assertEqual(list(self.root.glob("sysq-result.*")), [])
+
+    def test_tmux_popup_preserves_shell_history_scope(self):
+        self.env["TMUX"] = "mock"
+        self.env.pop("HISTDB_SESSION", None)
+        self.make_tool("tmux", """
+import json, os, sys
+from pathlib import Path
+Path(os.environ["TEST_LOG"] + ".popup").write_text(json.dumps(sys.argv[1:]))
+""")
+        result, _ = self.run_zsh((
+            (b"SYSQ_PROMPT> ", b"HISTDB_SESSION=5\n"),
+            (b"SYSQ_PROMPT> ", b"?"),
+            (b"SYSQ_PROMPT> ", b"\x04"),
+        ))
+        self.assert_success(result)
+        args = json.loads(Path(str(self.log) + ".popup").read_text())
+        self.assertEqual(args[args.index("-d") + 1], str(self.root))
+        scope = [args[i + 1] for i, flag in enumerate(args) if flag == "-e"]
+        self.assertIn("HISTDB_SESSION=5", scope)
+        self.assertIn(f"HISTDB_FILE={self.env['HISTDB_FILE']}", scope)
+        self.assertIn(f"SYSQ_HISTORY_HOST={os.uname().nodename}", scope)
 
     def test_widget_still_fills_current_zsh_buffer(self):
         self.offer_command("printf 'selected'")

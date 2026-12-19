@@ -1,5 +1,6 @@
 _sysq_command() {
-  command "${_sysq_executable:-sysq}" "$@"
+  HISTDB_FILE="${HISTDB_FILE:-}" HISTDB_SESSION="${HISTDB_SESSION:-}" SYSQ_HISTORY_HOST="$HOST" \
+    command "${_sysq_executable:-sysq}" "$@"
 }
 
 sysq() {
@@ -34,7 +35,9 @@ _sysq_run() {
     else
       popup_command="${(q)executable} --return-file ${(q)result_file}"
     fi
-    tmux display-popup -E -w '80%' -h '65%' "$popup_command"
+    tmux display-popup -E -w '80%' -h '65%' -d "$PWD" \
+      -e "HISTDB_FILE=${HISTDB_FILE:-}" -e "HISTDB_SESSION=${HISTDB_SESSION:-}" \
+      -e "SYSQ_HISTORY_HOST=$HOST" "$popup_command"
   elif (( explain )); then
     _sysq_command explain --return-file "$result_file" -- "$BUFFER" </dev/tty >/dev/tty
   else

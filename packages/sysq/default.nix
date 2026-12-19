@@ -40,6 +40,7 @@
 
     apps.sysq = {
       type = "app";
+      meta.description = "Ask Codex about shell commands with optional local history context";
       program = "${sysq}/bin/sysq";
     };
   };
