@@ -7,3 +7,20 @@
          # compose entire fzf command with all args into single file which will be executed later
          printf "%s\n" "export FZF_DEFAULT_OPTS=\"${kak_opt_fzf_default_opts:-}\""
          printf "%s\n" "cd \"${PWD}\" && ${preview_position} ${items_cmd} ${fzf_impl} ${default_query} ${fzf_args} ${preview_cmd} ${filter} > ${result}"
+@@ -216,4 +217,10 @@
+     chmod 755 "${fzfcmd}"
+ 
+-    if [ -n "${kak_client_env_TMUX}" ]; then
++    if [ -n "${kak_client_env_REX_BLOCK:-}" ]; then
++        if ! rex --autostart=false run --block "$kak_client_env_REX_BLOCK" --split=below --ratio=65 --shell=none -- "$fzfcmd" >/dev/null; then
++            rm -f "$fzfcmd"
++            printf "%s\n" "fail 'Cannot open fzf in Rex'"
++        fi
++        cmd=nop
++    elif [ -n "${kak_client_env_TMUX}" ]; then
+         # set default height if not set already
+--- a/rc/modules/fzf-grep.kak
++++ b/rc/modules/fzf-grep.kak
+@@ -71 +71 @@
+-    printf "%s\n" "fzf -kak-cmd %{evaluate-commands} ${preview_cmd} -fzf-args %{--expect ${kak_opt_fzf_window_map:-ctrl-w} $additional_flags  --delimiter=':' -n'3..'} -items-cmd %{$cmd} -filter %{sed -E 's/([^:]+):([^:]+):.*/edit -existing \1; execute-keys \2gvc/'}"
++    printf "%s\n" "fzf -kak-cmd %{evaluate-commands} ${preview_cmd} -fzf-args %{--expect ${kak_opt_fzf_window_map:-ctrl-w} $additional_flags  --delimiter=':' -n'3..'} -items-cmd %{$cmd} -filter %{sed -nE '/^[^:]*$/p; s/\\x27/\\x27\\x27/g; s/^([^:]+):([0-9]+):.*/edit -existing \\x27\1\\x27 \2/p'}"

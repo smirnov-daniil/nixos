@@ -9,11 +9,13 @@ import tempfile
 import time
 
 
-def main(rex, tui, shell):
+@contextlib.contextmanager
+def fixture(rex, shell, base=None):
     with tempfile.TemporaryDirectory(prefix="rex-") as temporary:
         root = Path(temporary)
         environment = {
-            "PATH": os.environ["PATH"],
+            **(base or {}),
+            "PATH": (base or os.environ)["PATH"],
             "HOME": temporary,
             "SHELL": shell,
             "TERM": "xterm-256color",
@@ -85,6 +87,13 @@ def main(rex, tui, shell):
                         raise
                 assert process.returncode == 0, process.returncode
 
+        assert run(getent, "passwd", user.pw_name).stdout == run(getent, "passwd", str(user.pw_uid)).stdout
+        assert run(getent, "passwd", str(user.pw_uid + 1), check=False).returncode == 2
+        yield temporary, environment, socket, run, cli, server
+
+
+def main(rex, tui, shell):
+    with fixture(rex, shell) as (temporary, environment, socket, run, cli, server):
         def sessions():
             return json.loads(run(tui, "-S", socket, "ls", "--json").stdout)
 
@@ -93,8 +102,6 @@ def main(rex, tui, shell):
             del result["revision"]
             return result
 
-        assert run(getent, "passwd", user.pw_name).stdout == run(getent, "passwd", str(user.pw_uid)).stdout
-        assert run(getent, "passwd", str(user.pw_uid + 1), check=False).returncode == 2
         command = ("--cwd", temporary, "--shell=none", "--", shell, "--noprofile", "--norc", "-i")
         with server():
             assert sessions() == []

@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import pty
 import select
-import shlex
+import contextlib
 import shutil
 import struct
 import subprocess
@@ -38,8 +38,6 @@ class EditorRuntimeTests(unittest.TestCase):
         self.env["FZF_DEFAULT_COMMAND"] = "invalid-inherited-fzf-command"
         self.kak = os.environ["KAK_TEST_WRAPPER"]
         self.session = self.root.name
-        self.tmux_command = [shutil.which("tmux"), "-u", "-S", str(self.root / "socket"),
-                             "-f", "/dev/null"]
         self.xclip = shutil.which("xclip")
         self.assertNotEqual(subprocess.run([self.env["SHELL"], "-c", "command -v fd"],
                                           env=self.env, capture_output=True).returncode, 0)
@@ -72,26 +70,29 @@ class EditorRuntimeTests(unittest.TestCase):
                                      (self.root / "runtime").glob("wayland-*")))
             self.env["WAYLAND_DISPLAY"] = next(path.name for path in
                 (self.root / "runtime").glob("wayland-*") if path.is_socket())
-        self.tmux("new-session", "-d", "-s", "editor", "-c", str(self.root), "sleep 60")
+        from rex_fixture import fixture
+
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        _, environment, socket, _, cli, server = stack.enter_context(
+            fixture(os.environ["KAK_TEST_REX"], self.env["SHELL"], self.env))
+        environment['XDG_RUNTIME_DIR'] = self.env['XDG_RUNTIME_DIR']
+        self.env.update(environment)
+        stack.enter_context(server())
         server_env = dict(self.env)
         server_env.pop("DISPLAY", None)
         server_env.pop("WAYLAND_DISPLAY", None)
-        server_env["TMUX"] = self.tmux("display-message", "-p", "#{socket_path},#{pid},0")
         self.server = subprocess.Popen([self.kak, "-d", "-s", self.session], env=server_env,
                                        cwd=self.root, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL)
         self.wait_for(lambda: self.session in subprocess.check_output(
             [self.kak, "-l"], env=self.env, text=True, timeout=3).splitlines())
-        command = shlex.join([self.kak, "-c", self.session, str(self.fixture)])
-        self.tmux("respawn-pane", "-k", "-t", "editor", "-c", str(self.root), command)
-        self.tmux("set", "-g", "status", "off")
-        self.client = subprocess.Popen([*self.tmux_command, "attach", "-t", "editor"],
+        session = cli("new", "editor", "--cwd", str(self.root), "--shell=none", "--",
+                      self.kak, "-c", self.session, str(self.fixture)).stdout.strip()
+        self.client = subprocess.Popen([os.environ["KAK_TEST_TUI"], "-S", socket, "attach", session],
                                        stdin=self.slave, stdout=self.slave, stderr=self.slave,
-                                       env=self.env)
+                                       env=environment, start_new_session=True)
         self.wait_for(lambda: any("second line" in row for row in self.screen.display))
-
-    def tmux(self, *args):
-        return subprocess.check_output([*self.tmux_command, *args], env=self.env, text=True).strip()
 
     def kak_command(self, command):
         subprocess.run([self.kak, "-p", self.session], input=command, env=self.env,
@@ -107,7 +108,7 @@ class EditorRuntimeTests(unittest.TestCase):
                 self.stream.feed(os.read(self.master, 65536))
 
     def wait_for(self, predicate):
-        deadline = time.monotonic() + 8
+        deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             self.drain()
             if predicate():
@@ -118,7 +119,6 @@ class EditorRuntimeTests(unittest.TestCase):
         self.fail("Timed out waiting for Kakoune:\n" + details)
 
     def stop(self):
-        subprocess.run([*self.tmux_command, "kill-server"], env=self.env, capture_output=True)
         if self.client:
             try:
                 self.client.wait(timeout=3)
@@ -174,12 +174,12 @@ class EditorRuntimeTests(unittest.TestCase):
                 self.assertEqual(output.read_text(), expected)
 
     def test_file_picker_preserves_editor_path(self):
-        target = self.root / "selected file.txt"
+        target = self.root / "selected файл.txt"
         target.write_text("PICKED_FILE_CONTENT\n")
         self.kak_command("set-option global fzf_use_main_selection false")
         self.send("  ")
         self.wait_for(lambda: any(" > " in row for row in self.screen.display))
-        self.send("selected file")
+        self.send("selected")
         self.wait_for(lambda: any(target.name in row for row in self.screen.display))
         self.send("\r")
         observed = self.root / "opened"
@@ -190,6 +190,24 @@ class EditorRuntimeTests(unittest.TestCase):
 
         self.wait_for(selected)
         self.wait_for(lambda: any("PICKED_FILE_CONTENT" in row for row in self.screen.display))
+
+        def pick(keys, query, expected):
+            self.send(keys)
+            self.wait_for(lambda: any(" > " in row for row in self.screen.display))
+            self.send(query)
+            self.wait_for(lambda: any(expected in row for row in self.screen.display))
+            self.send("\r")
+            self.wait_for(lambda: not any(" > " in row for row in self.screen.display))
+
+        pick(" b", "original", "original.txt")
+        self.wait_for(lambda: any("second line" in row for row in self.screen.display))
+        pick(" /", "PICKED_FILE", "PICKED_FILE_CONTENT")
+        self.wait_for(selected)
+        self.send("  ")
+        self.wait_for(lambda: any(" > " in row for row in self.screen.display))
+        self.send("\x1b")
+        self.wait_for(lambda: not any(" > " in row for row in self.screen.display))
+        self.assertTrue(selected())
 
 
 class WaylandEditorRuntimeTests(EditorRuntimeTests):

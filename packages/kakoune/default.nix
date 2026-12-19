@@ -106,7 +106,7 @@
       ];
     };
   in {
-    # Terminal editor, also used by the tmux project launcher.
+    # Terminal editor.
     packages.kakoune = inputs.wrappers.lib.wrapPackage {
       inherit pkgs;
       package = kakoune;
@@ -125,6 +125,7 @@
 
         # pickers and vcs gutter
         pkgs.fzf
+        self'.packages.rex
         pkgs.fd
         pkgs.ripgrep
         self'.packages.bat

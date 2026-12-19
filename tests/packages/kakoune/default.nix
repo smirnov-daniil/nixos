@@ -10,12 +10,13 @@
           (pkgs.python3.withPackages (ps: [ps.pyte]))
           pkgs.bash
           pkgs.shellcheck
-          pkgs.tmux
           pkgs.wl-clipboard
           pkgs.sway-unwrapped
           pkgs.xclip
           pkgs.xvfb-run
         ];
+        KAK_TEST_REX = pkgs.lib.getExe self'.packages.rex;
+        KAK_TEST_TUI = pkgs.lib.getExe self'.packages.rex-tui;
         KAK_TEST_WRAPPER = pkgs.lib.getExe self'.packages.kakoune;
         KAK_TEST_SHELL = pkgs.lib.getExe pkgs.bash;
         KAK_TEST_SWAY = pkgs.lib.getExe pkgs.sway-unwrapped;
@@ -26,10 +27,10 @@
           pkgs.gnugrep
           pkgs.gnused
           pkgs.ncurses
-          pkgs.tmux
         ];
       } ''
         ${import ../_python-source.nix ./.}
+        cp ${../rex/test_session.py} rex_fixture.py
         unset WAYLAND_DISPLAY
         xvfb-run -a python3 -B -m unittest discover -v
         shellcheck -s bash clipboard.sh

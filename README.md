@@ -82,7 +82,7 @@ Settings and command symlinks under `.claude/` are generated from `tools/_claude
 
 ### Terminal workspace
 
-Ghostty opens a login shell. Kakoune is the default `$EDITOR`.
+Ghostty opens a login shell. Kakoune is the default `$EDITOR`. In Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
 
 The wrapped zsh aliases `c` to `clear`. Trust a project once with `devenv allow`;
 its environment also applies to nested repositories. The native hook does not
