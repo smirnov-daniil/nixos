@@ -58,7 +58,8 @@ class ProbeTests(unittest.TestCase):
     def test_collection_has_no_secret_or_mutating_commands(self):
         config = {
             "units": ["skinem-server.service"], "systemctl": "systemctl",
-            "curl": "curl", "domain": "split.example.org",
+            "curl": "curl", "domain": "split.example.org", "httpsPort": 9443,
+            "url": "https://split.example.org:9443",
             "tcp": {"backend": 50051}, "databaseSocket": "/run/postgresql/socket",
         }
         with patch("health.command_ok", return_value=True) as command, patch("health.socket_ok", return_value=True) as connect:
@@ -66,7 +67,8 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(len(checks), 4)
         self.assertTrue(all(checks.values()))
         self.assertEqual(command.call_args_list[0].args[0], ["systemctl", "is-active", "--quiet", "skinem-server.service"])
-        self.assertIn("split.example.org:443:127.0.0.1", command.call_args.args[0])
+        self.assertIn("split.example.org:9443:127.0.0.1", command.call_args.args[0])
+        self.assertIn("https://split.example.org:9443/", command.call_args.args[0])
         self.assertNotIn("--insecure", command.call_args.args[0])
         connect.assert_any_call("/run/postgresql/socket", socket.AF_UNIX)
 

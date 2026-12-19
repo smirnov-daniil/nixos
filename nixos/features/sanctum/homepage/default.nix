@@ -1,16 +1,16 @@
 import ../_service.nix "homepage" ({
   cfg,
   config,
+  http,
   lib,
   sanctum,
   ...
 }: let
-  domain = "home.${sanctum.domain}";
   visible = builtins.filter (service: service.enable && service.homepage.enable) (builtins.attrValues sanctum.services);
   byCategory = builtins.groupBy (service: service.homepage.category) visible;
   link = service: let
     inherit (service) homepage;
-    href = "https://${service.domain}";
+    href = service.url;
   in {
     ${homepage.name} =
       {
@@ -65,7 +65,7 @@ in {
   };
 
   registry = {
-    inherit domain;
+    domain = lib.mkDefault "home.${sanctum.domain}";
     inherit (cfg) port;
     description = "Dashboard";
   };
@@ -78,7 +78,7 @@ in {
 
       listenPort = cfg.port;
 
-      allowedHosts = domain;
+      allowedHosts = http.authority sanctum.services.homepage.domain;
 
       customCSS = ''
         body, html {

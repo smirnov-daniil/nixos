@@ -11,12 +11,13 @@ import ../_service.nix "feishin" ({
   config.services.feishin = {
     enable = true;
     domain = "music.localhost";
-    settings = {
-      ANALYTICS_DISABLED = "true";
-      SERVER_NAME = lib.mkDefault sanctum.displayName;
-      SERVER_URL = lib.mkDefault "https://${sanctum.services.navidrome.domain or "navidrome.${sanctum.domain}"}";
-      SERVER_TYPE = "navidrome";
-    };
+    settings =
+      {ANALYTICS_DISABLED = "true";}
+      // lib.optionalAttrs (sanctum.services.navidrome.enable or false) {
+        SERVER_NAME = lib.mkDefault sanctum.displayName;
+        SERVER_URL = lib.mkDefault sanctum.services.navidrome.url;
+        SERVER_TYPE = lib.mkDefault "navidrome";
+      };
     nginx = {
       enable = true;
       virtualHost.listen = [

@@ -1,6 +1,7 @@
 import ../_service.nix "skinem" ({
   cfg,
   config,
+  http,
   inputs,
   lib,
   pkgs,
@@ -11,14 +12,15 @@ import ../_service.nix "skinem" ({
   upstream = inputs.skinem;
   packages = upstream.packages.${pkgs.stdenv.hostPlatform.system};
   definitions = builtins.fromTOML (builtins.readFile "${upstream}/secretspec.toml");
+  service = sanctum.services.skinem;
   environment =
     {
-      SKINEM_PUBLIC_ORIGIN = "https://${cfg.domain}";
+      SKINEM_PUBLIC_ORIGIN = service.url;
       CLICKHOUSE_URL = "";
       TELEGRAM_MODE = "webhook";
       WEBHOOK_PORT = toString cfg.webhookPort;
-      WEBAPP_URL = "https://${cfg.domain}/";
-      WEBHOOK_URL = "https://${cfg.domain}/tg/webhook";
+      WEBAPP_URL = "${service.url}/";
+      WEBHOOK_URL = "${service.url}/tg/webhook";
     }
     // lib.optionalAttrs cfg.localDatabase {
       DATABASE_URL = "postgresql:///skinem?host=/run/postgresql&port=${toString config.services.postgresql.settings.port}";
@@ -67,7 +69,8 @@ import ../_service.nix "skinem" ({
     (builtins.readFile "${upstream}/deploy/envoy.yaml"));
   probeConfig = pkgs.writeText "skinem-probes.json" (builtins.toJSON {
     port = cfg.healthPort;
-    inherit (cfg) domain;
+    inherit (service) domain url;
+    inherit (sanctum.nginx) httpsPort;
     systemctl = "${pkgs.systemd}/bin/systemctl";
     curl = "${pkgs.curl}/bin/curl";
     units =
@@ -168,6 +171,10 @@ in {
   config = {
     assertions = [
       {
+        assertion = !service.reverseProxy && environment.WEBHOOK_PORT == toString cfg.webhookPort && environment.SKINEM_PUBLIC_ORIGIN == service.url;
+        message = "skinem: configure the public URL and webhook port via domain, nginx.httpsPort and webhookPort.";
+      }
+      {
         assertion = lib.length (lib.unique [cfg.grpcPort cfg.gatewayPort cfg.webhookPort cfg.healthPort]) == 4;
         message = "skinem: backend, gateway, webhook and health ports must differ.";
       }
@@ -197,10 +204,10 @@ in {
     };
 
     services = {
-      nginx.virtualHosts.${cfg.domain} = import ./_virtual-host.nix {
-        inherit cfg lib webhook;
+      nginx.virtualHosts = http.secure service.domain (import ./_virtual-host.nix {
+        inherit cfg http lib service webhook;
         webapp = packages.skinem-webapp;
-      };
+      });
       postgresql = lib.mkIf cfg.localDatabase {
         enable = true;
         ensureDatabases = ["skinem"];

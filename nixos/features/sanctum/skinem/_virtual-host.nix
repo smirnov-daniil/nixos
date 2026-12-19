@@ -1,6 +1,8 @@
 {
   cfg,
+  http,
   lib,
+  service,
   webapp,
   webhook,
 }: let
@@ -17,10 +19,9 @@
   };
   uncached = static "$uri =404" "no-cache";
 in {
-  forceSSL = true;
-  enableACME = true;
   root = "${webapp}";
   extraConfig = ''
+    ${http.access service.allowedNetworks}
     client_max_body_size 8m;
     access_log off;
     ${securityHeaders}
@@ -32,20 +33,26 @@ in {
     "/core/" = uncached;
     "= /sw.js" = uncached;
     "= /manifest.webmanifest" = uncached;
-    "/skinem.v1.SplitService/" = {
-      proxyPass = "http://127.0.0.1:${toString cfg.gatewayPort}";
-      extraConfig = ''
-        proxy_http_version 1.1;
-        proxy_set_header Connection "";
-        proxy_buffering off;
-        proxy_cache off;
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 60s;
-      '';
-    };
-    "= /tg/webhook" = lib.mkIf webhook {
-      proxyPass = "http://127.0.0.1:${toString cfg.webhookPort}";
-      extraConfig = "proxy_read_timeout 15s;";
-    };
+    "/skinem.v1.SplitService/" = lib.mkMerge [
+      (http.proxy service.domain)
+      {
+        proxyPass = "http://127.0.0.1:${toString cfg.gatewayPort}";
+        extraConfig = ''
+          proxy_http_version 1.1;
+          proxy_set_header Connection "";
+          proxy_buffering off;
+          proxy_cache off;
+          proxy_read_timeout 3600s;
+          proxy_send_timeout 60s;
+        '';
+      }
+    ];
+    "= /tg/webhook" = lib.mkIf webhook (lib.mkMerge [
+      (http.proxy service.domain)
+      {
+        proxyPass = "http://127.0.0.1:${toString cfg.webhookPort}";
+        extraConfig = "proxy_read_timeout 15s;";
+      }
+    ]);
   };
 }

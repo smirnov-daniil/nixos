@@ -26,7 +26,7 @@ in {
   };
 
   registry = {
-    domain = "bin.${sanctum.domain}";
+    domain = lib.mkDefault "bin.${sanctum.domain}";
     inherit (cfg) port;
     description = "Minimal paste bin service.";
     homepage = {
@@ -61,7 +61,7 @@ in {
       settings = {
         MICROBIN_WIDE = true;
         MICROBIN_MAX_FILE_SIZE_UNENCRYPTED_MB = 2048;
-        MICROBIN_PUBLIC_PATH = "https://${sanctum.services.microbin.domain}/";
+        MICROBIN_PUBLIC_PATH = "${sanctum.services.microbin.url}/";
         MICROBIN_BIND = "127.0.0.1";
         MICROBIN_PORT = cfg.port;
         MICROBIN_HIDE_LOGO = true;

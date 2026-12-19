@@ -1,6 +1,7 @@
 import ../_service.nix "nginx" ({
   cfg,
   config,
+  http,
   lib,
   pkgs,
   sanctum,
@@ -8,50 +9,51 @@ import ../_service.nix "nginx" ({
 }: let
   inherit (lib) mkEnableOption mkOption types;
   ssh = cfg.sshOverTls;
+  sshd = config.services.openssh;
+  loopbackPorts =
+    if sshd.listenAddresses == []
+    then sshd.ports
+    else
+      lib.concatMap (listener:
+        if lib.elem listener.addr ["0.0.0.0" "127.0.0.1" "localhost" "*"]
+        then
+          if listener.port == null
+          then sshd.ports
+          else [listener.port]
+        else [])
+      sshd.listenAddresses;
   proxied = lib.filterAttrs (_: service: service.enable && service.reverseProxy) sanctum.services;
-  makeServiceVirtualHost = _: service: {
-    ${service.domain} = {
-      forceSSL = true;
-      enableACME = true;
-      extraConfig = lib.optionalString (service.allowedNetworks != []) (
-        lib.concatMapStrings (network: "allow ${network};\n") service.allowedNetworks
-        + "deny all;\n"
-      );
-      locations."/" = {
-        proxyPass = "http://127.0.0.1:${toString service.port}";
-        proxyWebsockets = true;
-      };
+  makeServiceVirtualHost = _: service:
+    http.secure service.domain {
+      extraConfig = http.access service.allowedNetworks;
+      locations."/" =
+        http.proxy service.domain
+        // {
+          proxyPass = "http://127.0.0.1:${toString service.port}";
+          proxyWebsockets = true;
+        };
     };
-  };
 
   serviceVirtualHosts = lib.concatMapAttrs makeServiceVirtualHost proxied;
 
-  mainVirtualHost = {
-    "${sanctum.domain}" = {
-      forceSSL = true;
-      enableACME = true;
-      default = true;
-      locations."/" = {
-        root = pkgs.writeTextDir "index.html" ''
-          <html>
-            <body>
-              <h1>Server Ready!</h1>
-            </body>
-          </html>
-        '';
-      };
+  mainVirtualHost = http.secure sanctum.domain {
+    default = true;
+    locations."/" = {
+      root = pkgs.writeTextDir "index.html" ''
+        <html>
+          <body>
+            <h1>Server Ready!</h1>
+          </body>
+        </html>
+      '';
     };
   };
 
   # The SNI name only needs a certificate; HTTPS requests that somehow reach
   # the HTTP server for it (never through the public port) get 404.
-  sshVirtualHost = lib.optionalAttrs ssh.enable {
-    "${ssh.domain}" = {
-      forceSSL = true;
-      enableACME = true;
-      locations."/".return = "404";
-    };
-  };
+  sshVirtualHost = lib.optionalAttrs ssh.enable (http.secure ssh.domain {
+    locations."/".return = "404";
+  });
 
   allVirtualHosts = mainVirtualHost // serviceVirtualHosts // sshVirtualHost;
 
@@ -133,7 +135,10 @@ in {
 
       sshPort = mkOption {
         type = types.port;
-        default = 22;
+        default =
+          if loopbackPorts == []
+          then 22
+          else builtins.head loopbackPorts;
         description = "Local sshd port that receives the multiplexed connections.";
       };
 
@@ -166,10 +171,18 @@ in {
   config = lib.mkMerge [
     {
       sanctum.reservedDomains = [sanctum.domain] ++ lib.optional ssh.enable ssh.domain;
+      assertions = [
+        {
+          assertion = cfg.httpPort != cfg.httpsPort;
+          message = "sanctum.nginx: HTTP and HTTPS need separate ports";
+        }
+      ];
       networking.firewall.allowedTCPPorts = [cfg.httpPort cfg.httpsPort];
 
       services.nginx = {
         enable = true;
+        defaultHTTPListenPort = cfg.httpPort;
+        defaultSSLListenPort = cfg.httpsPort;
         recommendedProxySettings = true;
         recommendedTlsSettings = true;
         recommendedOptimisation = true;
@@ -187,7 +200,11 @@ in {
     (lib.mkIf ssh.enable {
       assertions = [
         {
-          assertion = config.services.openssh.enable;
+          assertion = lib.elem ssh.sshPort loopbackPorts;
+          message = "sanctum.nginx.sshOverTls.sshPort must reach services.openssh on 127.0.0.1";
+        }
+        {
+          assertion = sshd.enable;
           message = "sanctum.nginx.sshOverTls needs services.openssh";
         }
         {

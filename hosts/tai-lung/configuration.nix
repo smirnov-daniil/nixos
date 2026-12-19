@@ -350,13 +350,15 @@
           TELEGRAM_LOGIN_SUBJECT_SECRET = "skinem/login-subject-secret";
           PROVERKACHEKA_TOKEN = "skinem/proverkacheka-token";
         };
-        environment = {
+        environment = let
+          relay = "https://skinem-telegram-relay.danogun.workers.dev";
+        in {
           SKINEM_TELEGRAM_GROUPS = "1";
-          TELEGRAM_API_BASE = "https://skinem-telegram-relay.danogun.workers.dev";
-          WEBHOOK_URL = "https://skinem-telegram-relay.danogun.workers.dev/tg/webhook";
-          TELEGRAM_LOGIN_API_BASE = "https://skinem-telegram-relay.danogun.workers.dev";
+          TELEGRAM_API_BASE = relay;
+          WEBHOOK_URL = "${relay}/tg/webhook";
+          TELEGRAM_LOGIN_API_BASE = relay;
           TELEGRAM_LOGIN_CLIENT_ID = "7528531098";
-          TELEGRAM_LOGIN_REDIRECT_URI = "https://split.ssmirnovd.online/";
+          TELEGRAM_LOGIN_REDIRECT_URI = "${config.sanctum.services.skinem.url}/";
         };
       };
     };

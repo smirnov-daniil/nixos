@@ -34,7 +34,7 @@ import ../_service.nix "cockpit" ({
     inherit (cfg) port;
     openFirewall = false;
     showBanner = false;
-    allowed-origins = ["https://${cfg.domain}"];
+    allowed-origins = [sanctum.services.cockpit.url];
     settings.WebService = {
       # TLS terminates in nginx; Cockpit sees plain HTTP on loopback.
       AllowUnencrypted = true;

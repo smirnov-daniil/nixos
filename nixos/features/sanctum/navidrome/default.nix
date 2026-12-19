@@ -12,7 +12,6 @@ import ../_service.nix "navidrome" ({
   library = "${sanctum.media.mediaDir}/music";
 in {
   registry = {
-    domain = lib.mkDefault "navidrome.${sanctum.domain}";
     port = server.settings.Port;
   };
 

@@ -19,6 +19,8 @@
         self.nixosModules.sanctum-media
         self.nixosModules.sanctum-navidrome
         self.nixosModules.sanctum-feishin
+        self.nixosModules.sanctum-vaultwarden
+        self.nixosModules.sanctum-microbin
         self.nixosModules.sanctum-croc
         {
           boot.isContainer = true;
@@ -46,6 +48,54 @@
         }
       ];
     };
+    variant = module: (fixture.extendModules {modules = [module];}).config;
+    alternate = multiplex:
+      variant {
+        services.openssh.ports = [2222];
+        sanctum = {
+          nginx = {
+            httpPort = 8088;
+            httpsPort = 9443;
+            sshOverTls.enable = lib.mkForce multiplex;
+          };
+          vaultwarden.enable = true;
+          microbin.enable = true;
+          services.microbin.domain = "paste.example.org";
+        };
+      };
+    direct = alternate false;
+    shared = alternate true;
+    nginxConfig = host: host.environment.etc."nginx/nginx.conf".source;
+    noMusic = variant {sanctum.navidrome.enable = lib.mkForce false;};
+    wrongSsh = variant {
+      services.openssh.listenAddresses = [
+        {
+          addr = "192.0.2.1";
+          port = 2022;
+        }
+      ];
+    };
+    valid = host: lib.all (item: item.assertion) host.assertions;
+    checkAlternate = host: let
+      inherit (host.services) nginx;
+      terminalHost = nginx.virtualHosts."terminal.example.org";
+      redirect = nginx.virtualHosts."http://terminal.example.org";
+      links = lib.mergeAttrsList (lib.concatMap (group: group.Admin or []) host.services.homepage-dashboard.services);
+    in
+      assert valid host;
+      assert lib.all (port: lib.elem port host.networking.firewall.allowedTCPPorts) [8088 9443];
+      assert lib.intersectLists [80 443] host.networking.firewall.allowedTCPPorts == [];
+      assert nginx.defaultHTTPListenPort == 8088 && nginx.defaultSSLListenPort == 9443;
+      assert terminalHost.onlySSL && terminalHost.useACMEHost == redirect.serverName && redirect.enableACME;
+      assert redirect.locations."/".return == "301 https://terminal.example.org:9443$request_uri";
+      assert lib.hasInfix "proxy_set_header Host terminal.example.org:9443;" terminalHost.locations."/".extraConfig;
+      assert host.services.feishin.settings.SERVER_URL == "https://listen.example.org:9443";
+      assert host.services.vaultwarden.config.DOMAIN == "https://vault.example.org:9443";
+      assert host.services.microbin.settings.MICROBIN_PUBLIC_PATH == "https://paste.example.org:9443/";
+      assert host.services.homepage-dashboard.allowedHosts == "home.example.org:9443";
+      assert lib.elem "https://cockpit.example.org:9443" host.services.cockpit.allowed-origins;
+      assert links.Terminal.href == "https://terminal.example.org:9443";
+      assert links.Terminal.siteMonitor == links.Terminal.href; true;
     standalone =
       (lib.nixosSystem {
         inherit system;
@@ -69,7 +119,13 @@
     admin = dashboard "Admin";
     media = dashboard "Media";
     invariants = assert import ./_sanctum-registry.nix lib;
-    assert builtins.all (item: item.assertion) config.assertions;
+    assert valid config && checkAlternate direct && checkAlternate shared;
+    assert !valid wrongSsh;
+    assert !(noMusic.services.feishin.settings ? SERVER_URL);
+    assert shared.sanctum.nginx.sshOverTls.sshPort == 2222;
+    assert lib.hasInfix "proxy_pass 127.0.0.1:2222;" shared.services.nginx.streamConfig;
+    assert lib.hasInfix "listen 0.0.0.0:9443;" shared.services.nginx.streamConfig;
+    assert direct.services.nginx.streamConfig == "";
     assert config.sanctum.reservedDomains == ["example.org" "remote.example.org"];
     assert ttyd.enable && ttyd.writeable && ttyd.checkOrigin;
     assert ttyd.interface == "127.0.0.1" && !(builtins.elem ttyd.port allowedTCPPorts);
@@ -101,6 +157,19 @@
     assert !config.services.sonarr.enable && !(config.sanctum.services ? sonarr);
     assert !(virtualHosts ? "sonarr.example.org") && media == {}; true;
   in {
-    checks.sanctum-invariants = assert invariants; pkgs.runCommand "sanctum-invariants" {} "touch $out";
+    checks.sanctum-invariants = assert invariants;
+      pkgs.runCommand "sanctum-invariants" {
+        inherit (pkgs) ripgrep;
+        direct = nginxConfig direct;
+        shared = nginxConfig shared;
+      } ''
+        for conf in "$direct" "$shared"; do
+          "$ripgrep/bin/rg" -qF 'listen 0.0.0.0:8088' "$conf"
+          "$ripgrep/bin/rg" -qF 'return 301 https://terminal.example.org:9443$request_uri;' "$conf"
+        done
+        "$ripgrep/bin/rg" -qF 'listen 0.0.0.0:9443 ssl' "$direct"
+        "$ripgrep/bin/rg" -qF 'listen 127.0.0.1:8443 ssl' "$shared"
+        touch "$out"
+      '';
   };
 }

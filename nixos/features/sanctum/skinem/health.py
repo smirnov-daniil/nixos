@@ -40,11 +40,10 @@ def collect(config):
     })
     if config["databaseSocket"]:
         checks["database_socket"] = socket_ok(config["databaseSocket"], socket.AF_UNIX)
-    domain = config["domain"]
     checks["frontend_https"] = command_ok([
         config["curl"], "--silent", "--fail", "--max-time", "5",
-        "--noproxy", "*", "--resolve", f"{domain}:443:127.0.0.1",
-        f"https://{domain}/",
+        "--noproxy", "*", "--resolve", f"{config['domain']}:{config['httpsPort']}:127.0.0.1",
+        config["url"] + "/",
     ])
     return checks
 

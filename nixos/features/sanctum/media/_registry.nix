@@ -27,7 +27,6 @@ in {
     app
     // {
       enable = true;
-      domain = "${name}.${sanctum.domain}";
       homepage = {
         enable = true;
         category = "Media";

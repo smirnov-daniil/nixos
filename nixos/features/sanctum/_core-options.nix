@@ -4,6 +4,11 @@
   ...
 }:
 with lib; let
+  http = import ./_http.nix {
+    inherit lib;
+    inherit (config) sanctum;
+  };
+  baseDomain = config.sanctum.domain;
   enabled = filterAttrs (_: service: service.enable) config.sanctum.services;
   domains = config.sanctum.reservedDomains ++ map (service: service.domain) (attrValues enabled);
   byDomain = groupBy (domain: toLower (removeSuffix "." domain)) domains;
@@ -41,12 +46,23 @@ in {
     };
 
     services = mkOption {
-      type = types.attrsOf (types.submodule ({name, ...}: {
+      type = types.attrsOf (types.submodule ({
+        name,
+        config,
+        ...
+      }: {
         options = {
           enable = mkEnableOption "Enable ${name} service";
           domain = mkOption {
             type = types.str;
+            default = "${name}.${baseDomain}";
             description = "Domain for ${name}";
+          };
+          url = mkOption {
+            type = types.str;
+            readOnly = true;
+            default = http.url config.domain;
+            description = "Public HTTPS URL including the configured port.";
           };
           port = mkOption {
             type = types.nullOr types.port;
@@ -67,7 +83,7 @@ in {
             type = types.listOf types.str;
             default = [];
             example = ["100.64.0.0/10"];
-            description = "Client networks admitted to the generic proxy; empty means public. Real client IPs are used even behind the SSH-over-TLS dispatcher.";
+            description = "Client networks admitted to the service; empty means public. Real client IPs are used even behind the SSH-over-TLS dispatcher.";
           };
           homepage = {
             enable = mkEnableOption "Enable homepage for service";

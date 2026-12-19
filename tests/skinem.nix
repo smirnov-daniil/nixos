@@ -53,6 +53,11 @@
       imports = [bot];
       sanctum.skinem.environment.TELEGRAM_MODE = "polling";
     };
+    private = evaluate {
+      sanctum.nginx.httpsPort = 9443;
+      sanctum.services.skinem.allowedNetworks = ["192.0.2.0/24"];
+    };
+    privateEnv = private.systemd.services.skinem-server.environment;
     samePorts = evaluate {sanctum.skinem.healthPort = 9080;};
     customDatabasePort = evaluate {services.postgresql.settings.port = 5544;};
     failures = config: map (item: item.message) (builtins.filter (item: !item.assertion) config.assertions);
@@ -78,7 +83,10 @@
     assert builtins.length credentials.systemd.services.skinem-server.serviceConfig.LoadCredential == 2;
     assert !(credentials.systemd.services.skinem-server.environment ? TELEGRAM_BOT_TOKEN);
     assert builtins.elem "skinem-server.service" credentials.sops.secrets."skinem/bot".restartUnits;
-    assert failures polling == [];
+    assert failures polling == [] && failures private == [];
+    assert privateEnv.WEBAPP_URL == "https://split.example.org:9443/";
+    assert privateEnv.WEBHOOK_URL == "https://split.example.org:9443/tg/webhook";
+    assert lib.hasInfix "allow 192.0.2.0/24;\ndeny all;" private.services.nginx.virtualHosts."split.example.org".extraConfig;
     assert failures samePorts == ["skinem: backend, gateway, webhook and health ports must differ."];
     assert failures (evaluate bot) == ["skinem: webhook mode requires WEBHOOK_SECRET when the bot is enabled."]; true;
   in {

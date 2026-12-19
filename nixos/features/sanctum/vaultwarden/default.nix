@@ -5,9 +5,7 @@ import ../_service.nix "vaultwarden" ({
   lib,
   sanctum,
   ...
-}: let
-  domain = "vault.${sanctum.domain}";
-in {
+}: {
   imports = [inputs.sops-nix.nixosModules.default];
   description = "Vaultwarden password manager";
   options = {
@@ -24,7 +22,7 @@ in {
   };
 
   registry = {
-    inherit domain;
+    domain = lib.mkDefault "vault.${sanctum.domain}";
     inherit (cfg) port;
     description = "Password Manager";
     homepage = {
@@ -41,7 +39,7 @@ in {
       enable = true;
       dbBackend = "sqlite";
       config = {
-        DOMAIN = "https://${domain}";
+        DOMAIN = sanctum.services.vaultwarden.url;
         ROCKET_PORT = cfg.port;
         SIGNUPS_ALLOWED = false;
         ROCKET_ADDRESS = "127.0.0.1";

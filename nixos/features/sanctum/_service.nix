@@ -25,15 +25,13 @@ name: define: {
       config = lib.mkIf cfg.enable (lib.mkMerge (
         [config]
         ++ lib.optional (registry != null) {
-          sanctum.services.${name} =
-            {
-              enable = true;
-              domain = "${name}.${sanctum.domain}";
-            }
-            // registry;
+          sanctum.services.${name} = {enable = true;} // registry;
         }
       ));
     };
   in
-    mkModule (define {inherit cfg config inputs lib name pkgs sanctum self;});
+    mkModule (define {
+      inherit cfg config inputs lib name pkgs sanctum self;
+      http = import ./_http.nix {inherit lib sanctum;};
+    });
 }
