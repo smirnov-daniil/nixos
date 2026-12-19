@@ -30,6 +30,8 @@
       mountPoint = "/backup";
     };
     sanctum.media.resumeStorage = "SQLite";
+    sanctum.jellystat.enable = true;
+    services.postgresql.settings.port = 15432;
     sanctum.media.trackfs = {
       enable = true;
       folder = "Images";
@@ -188,7 +190,11 @@ in
   assert lib.hasInfix "/var/lib/tai-yandex-music" managed.services.restic.backups.tai-media.dynamicFilesFrom;
   assert !lib.hasInfix "ledger.json" managed.services.restic.backups.tai-media.dynamicFilesFrom;
   assert !lib.hasInfix "tai-yandex-music" local.services.restic.backups.tai-media.dynamicFilesFrom;
-  assert !lib.elem "postgresql.service" managed.systemd.services.restic-backups-tai-media.requires;
+  assert !lib.elem "postgresql.target" managed.systemd.services.restic-backups-tai-media.requires;
+  assert lib.elem "postgresql.target" local.systemd.services.restic-backups-tai-media.requires;
+  assert lib.elem "postgresql-setup.service" local.systemd.targets.postgresql.requires;
+  assert local.systemd.services.jellystat.environment.POSTGRES_PORT == "15432";
+  assert lib.hasInfix "-h /run/postgresql -p 15432 -Fc jellystat" local.services.restic.backups.tai-media.backupPrepareCommand;
   assert managed.systemd.services.restic-backups-tai-media.unitConfig.AssertPathIsMountPoint == "/mnt/backup";
   assert !(lib.elem "/var/lib/test-media/trackfs" managed.services.restic.backups.tai-media.paths);
   assert managed.systemd.services.tai-media-report.environment.TELEGRAM_ENABLED == "0";

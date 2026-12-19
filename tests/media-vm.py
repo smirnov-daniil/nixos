@@ -13,6 +13,9 @@ def wait_for_stack():
         machine.wait_for_open_port(port, timeout=timedelta(seconds=60))
         machine.succeed(f"test $(stat -c %a:%U {state}/{service}) = 700:{service}")
     machine.fail("journalctl -qb -u lidarr.service --no-pager --grep=MetadataProfileInUseException")
+    machine.wait_for_unit("jellystat.service", timeout=timedelta(seconds=60))
+    machine.wait_for_open_port(layout["jellystat"], timeout=timedelta(seconds=60))
+    machine.succeed(f"runuser -u jellystat -- psql -p {layout['postgres']} -tAc 'SELECT current_user' | grep -Fxq jellystat")
 
 
 def verify_music():
@@ -108,7 +111,7 @@ with subtest("Start Tai Lung on its own application data without legacy mounts")
     machine.fail(f"systemctl start {setup}")
     machine.succeed(
         f"mv {state}/saved-webui {state}/.qbittorrent-webui && systemctl reset-failed && systemctl start "
-        + " ".join(services),
+        + " ".join([*services, "jellystat"]),
         timeout=timedelta(seconds=300),
     )
     wait_for_stack()

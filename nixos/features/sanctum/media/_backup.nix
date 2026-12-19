@@ -14,7 +14,23 @@
   layout = import ./_layout.nix {inherit config lib;};
   inherit (layout) state serviceState;
   jellystat = sanctum.jellystat.enable or false;
-  dependencies = lib.optional jellystat "postgresql.service";
+  dependencies = lib.optional jellystat "postgresql.target";
+  dumpJellystat = let
+    env = config.systemd.services.jellystat.environment;
+  in
+    lib.escapeShellArgs [
+      "${pkgs.util-linux}/bin/runuser"
+      "-u"
+      env.POSTGRES_USER
+      "--"
+      "${config.services.postgresql.finalPackage}/bin/pg_dump"
+      "-h"
+      env.POSTGRES_IP
+      "-p"
+      env.POSTGRES_PORT
+      "-Fc"
+      env.POSTGRES_DB
+    ];
   required = layout.databases // dbs;
   kuma = config.services.uptime-kuma;
   dbs =
@@ -110,7 +126,7 @@ in {
         umask 077
         ${pkgs.coreutils}/bin/mkdir -p ${target}
         ${snapshot}
-        ${lib.optionalString jellystat "${pkgs.util-linux}/bin/runuser -u jellystat -- ${config.services.postgresql.package}/bin/pg_dump -p ${toString config.services.postgresql.settings.port} -Fc jellystat > ${dumps}/jellystat.dump"}
+        ${lib.optionalString jellystat "${dumpJellystat} > ${dumps}/jellystat.dump"}
       '';
       backupCleanupCommand = "${snapshot} --cleanup";
     };

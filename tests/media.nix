@@ -42,7 +42,12 @@
         };
         fixture = pkgs.writeText "media-fixture.json" (builtins.toJSON accounts);
       in {
-        imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
+        imports = [self.nixosModules.sanctum-media self.nixosModules.sanctum-jellystat ./_media-fixture.nix];
+        services.postgresql.settings.port = 15432;
+        sanctum.jellystat = {
+          enable = true;
+          port = 13003;
+        };
         nixpkgs.config.allowUnfree = true;
         sanctum.media = {
           mediaDir = "/srv/fixture-media";
@@ -63,6 +68,8 @@
           inherit mediaDir stateDir jellyfinAdmin;
           inherit (config.sanctum.media) subvolume;
           inherit (layout) setup torrent;
+          jellystat = config.sanctum.jellystat.port;
+          postgres = config.services.postgresql.settings.port;
           xmlCredentials = layout.xmlCredentials layout.arr;
           ports = lib.genAttrs layout.daemons (name: config.sanctum.services.${layout.alias name}.port);
         };
