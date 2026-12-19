@@ -54,10 +54,7 @@
       ./_preferences.nix
       (import ./_trackfs.nix {inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;})
       ./_media.nix
-      (import ./_rex.nix {
-        inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) rex;
-        user = config.preferences.user.name;
-      })
+      self.nixosModules.rex-session
     ];
 
     assertions =
@@ -83,6 +80,10 @@
     preferences = {
       hostname = "tai-lung";
       user.name = "server";
+    };
+    features.rex-session = {
+      enable = true;
+      user = config.preferences.user.name;
     };
     features.deploy-rs.server = {
       enable = true;

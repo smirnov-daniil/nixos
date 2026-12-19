@@ -47,6 +47,7 @@
           nix
           pipewire
           rex
+          rex-session
           solaar
           vm
           wsl
@@ -95,6 +96,14 @@
         rex = {
           imports = [self.nixosModules.rex];
           services.rex.enable = true;
+        };
+        rex-session = {
+          imports = [self.nixosModules.rex-session];
+          features.rex-session = {
+            enable = true;
+            user = "operator";
+          };
+          users.users.operator.isNormalUser = true;
         };
         sanctum-media = {
           imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
