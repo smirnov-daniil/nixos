@@ -14,11 +14,6 @@ import ../_service.nix "vaultwarden" ({
       default = 8222;
       description = "Порт Vaultwarden";
     };
-    enableAdmin = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = "Включить админ панель";
-    };
   };
 
   registry = {

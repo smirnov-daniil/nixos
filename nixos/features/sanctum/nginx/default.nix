@@ -10,7 +10,9 @@ import ../_service.nix "nginx" ({
   inherit (lib) mkEnableOption mkOption types;
   ssh = cfg.sshOverTls;
   loopbackPorts = sanctum.tcpPorts.openssh;
-  proxied = lib.filterAttrs (_: service: service.enable && service.reverseProxy) sanctum.services;
+  proxied = lib.filterAttrs (_: service:
+    service.enable && service.reverseProxy && !lib.elem service.domain sanctum.reservedDomains)
+  sanctum.services;
   makeServiceVirtualHost = _: service:
     http.secure service.domain {
       extraConfig = http.access service.allowedNetworks;

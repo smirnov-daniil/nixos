@@ -55,6 +55,11 @@
     };
     private = evaluate {
       sanctum.nginx.httpsPort = 9443;
+      sanctum.skinem = {
+        grpcPort = 25051;
+        gatewayPort = 18080;
+        webhookPort = 18081;
+      };
       sanctum.services.skinem.allowedNetworks = ["192.0.2.0/24"];
     };
     privateEnv = private.systemd.services.skinem-server.environment;
@@ -84,6 +89,9 @@
     assert !(credentials.systemd.services.skinem-server.environment ? TELEGRAM_BOT_TOKEN);
     assert builtins.elem "skinem-server.service" credentials.sops.secrets."skinem/bot".restartUnits;
     assert failures polling == [] && failures private == [];
+    assert private.services.skinem.port == 25051;
+    assert (routes private)."/skinem.v1.SplitService/".proxyPass == "http://127.0.0.1:18080";
+    assert privateEnv.WEBHOOK_PORT == "18081";
     assert privateEnv.WEBAPP_URL == "https://split.example.org:9443/";
     assert privateEnv.WEBHOOK_URL == "https://split.example.org:9443/tg/webhook";
     assert lib.hasInfix "allow 192.0.2.0/24;\ndeny all;" private.services.nginx.virtualHosts."split.example.org".extraConfig;
@@ -91,6 +99,16 @@
     assert failures (evaluate bot) == ["skinem: webhook mode requires WEBHOOK_SECRET when the bot is enabled."]; true;
   in {
     checks = {
+      skinem-gateway =
+        pkgs.runCommand "skinem-gateway" {
+          nativeBuildInputs = [pkgs.jq];
+          configFile = lib.last (lib.splitString " " private.systemd.services.skinem-gateway.serviceConfig.ExecStart);
+        } ''
+          jq -e '.static_resources | .listeners[0].address.socket_address.port_value == 18080 and
+            ([.clusters[] | {key: .name, value: .load_assignment.endpoints[].lb_endpoints[].endpoint.address.socket_address.port_value}] |
+              from_entries == {skinem_bot: 18081, skinem_grpc: 25051})' "$configFile"
+          touch "$out"
+        '';
       skinem-probes =
         pkgs.runCommand "skinem-probes" {
           nativeBuildInputs = [pkgs.python3];

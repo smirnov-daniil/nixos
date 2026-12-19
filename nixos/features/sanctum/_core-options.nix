@@ -31,12 +31,6 @@ in {
       description = "Base domain";
     };
 
-    ip = mkOption {
-      type = types.str;
-      default = "0.0.0.0";
-      description = "IP address";
-    };
-
     terminalUser = mkOption {
       type = types.str;
       default = "server";

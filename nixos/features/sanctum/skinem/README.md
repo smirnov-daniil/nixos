@@ -12,9 +12,11 @@ Inside a host's NixOS configuration:
 sanctum.skinem.enable = true;
 ```
 
-The default URL is `https://split.${config.sanctum.domain}/`. Point DNS at the host
-and make ports 80 and 443 reachable for ACME. The leaf enables Sanctum nginx;
-Homepage itself is opt-in through `sanctum.homepage.enable`.
+Use `config.sanctum.services.skinem.url` for the public origin, including the port.
+Point DNS at the host. For HTTP-01, route external port 80 to the nginx HTTP
+listener. The leaf enables Sanctum nginx. Enable `sanctum.homepage` separately
+for the dashboard. The build checks the named endpoints in the upstream Envoy
+configuration and validates the resulting file with the same Envoy binary.
 
 The frontend is independent of Telegram. Backend, gateway, webhook and health
 ports default to 50051, 9080, 9081 and 9083. Internal listeners stay on loopback;

@@ -63,10 +63,27 @@ import ../_service.nix "skinem" ({
       --file ${manifest} --profile production \
       -- ${config.services.skinem.package}/bin/skinem-server
   '';
-  gatewayConfig = pkgs.writeText "skinem-gateway.yaml" (builtins.replaceStrings
-    ["port_value: 8080" "port_value: 50051" "port_value: 8081"]
-    ["port_value: ${toString cfg.gatewayPort}" "port_value: ${toString cfg.grpcPort}" "port_value: ${toString cfg.webhookPort}"]
-    (builtins.readFile "${upstream}/deploy/envoy.yaml"));
+  gatewayConfig =
+    pkgs.runCommand "skinem-gateway.json" {
+      nativeBuildInputs = [pkgs.remarshal pkgs.jq];
+      ports = builtins.toJSON {
+        grpc_web = cfg.gatewayPort;
+        skinem_grpc = cfg.grpcPort;
+        skinem_bot = cfg.webhookPort;
+      };
+    } ''
+      yaml2json ${upstream}/deploy/envoy.yaml | jq -e --argjson ports "$ports" '
+        def port($name):
+          if .address == "127.0.0.1" and .port_value and $ports[$name]
+          then .port_value = $ports[$name] else error("unexpected Envoy socket") end;
+        .static_resources |= (
+          if ([.listeners[].name, .clusters[].name] | sort) != ($ports | keys)
+          then error("unexpected Envoy endpoints") else . end
+          | .listeners[] |= (.name as $name | .address.socket_address |= port($name))
+          | .clusters[] |= (.name as $name | .load_assignment.endpoints[].lb_endpoints[].endpoint.address.socket_address |= port($name))
+        )' > "$out"
+      ${pkgs.envoy-bin}/bin/envoy --mode validate -c "$out"
+    '';
   probeConfig = pkgs.writeText "skinem-probes.json" (builtins.toJSON {
     port = cfg.healthPort;
     inherit (service) domain url;
@@ -223,6 +240,7 @@ in {
       };
       skinem = {
         enable = true;
+        package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server;
         port = cfg.grpcPort;
         webapp.enable = false;
         envoy.enable = false;

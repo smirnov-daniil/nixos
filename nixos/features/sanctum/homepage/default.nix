@@ -23,6 +23,20 @@ import ../_service.nix "homepage" ({
       }
       // lib.optionalAttrs (homepage.widget != null) {inherit (homepage) widget;};
   };
+  metric = name: value: {
+    ${name}.widget = {
+      type = "glances";
+      url = "http://localhost:${toString config.services.glances.port}";
+      metric = value;
+      chart = false;
+      version = 4;
+    };
+  };
+  metrics =
+    [(metric "Info" "info")]
+    ++ lib.optional (cfg.temperatureSensor != null) (metric "CPU Temp" "sensor:${cfg.temperatureSensor}")
+    ++ [(metric "Processes" "process")]
+    ++ lib.optional (cfg.networkInterface != null) (metric "Network" "network:${cfg.networkInterface}");
   groups = lib.mapAttrsToList (category: services: {${category} = map link services;}) byCategory;
 in {
   description = "Homepage dashboard";
@@ -37,6 +51,15 @@ in {
       type = lib.types.str;
       default = "Sanctum Dashboard";
       description = "Dashboard title";
+    };
+
+    temperatureSensor = lib.mkOption {
+      type = lib.types.nullOr lib.types.nonEmptyStr;
+      default = null;
+    };
+    networkInterface = lib.mkOption {
+      type = lib.types.nullOr lib.types.nonEmptyStr;
+      default = null;
     };
 
     misc = lib.mkOption {
@@ -107,99 +130,30 @@ in {
       '';
 
       settings = {
-        layout = [
-          {
-            Glances = {
-              header = false;
-              style = "row";
-              columns = 4;
-            };
-          }
-          {
-            Services = {
+        inherit (cfg) title;
+        layout =
+          [
+            {
+              Glances = {
+                header = false;
+                style = "row";
+                columns = builtins.length metrics;
+              };
+            }
+          ]
+          ++ lib.mapAttrsToList (category: _: {
+            ${category} = {
               header = true;
               style = "column";
             };
-          }
-          {
-            Media = {
-              header = true;
-              style = "column";
-            };
-          }
-          {
-            Downloads = {
-              header = true;
-              style = "column";
-            };
-          }
-          {
-            Monitoring = {
-              header = true;
-              style = "column";
-            };
-          }
-        ];
+          })
+          byCategory;
         headerStyle = "clean";
         statusStyle = "dot";
         hideVersion = "true";
       };
 
-      services =
-        groups
-        ++ [{Misc = cfg.misc;}]
-        ++ [
-          {
-            Glances = let
-              port = toString config.services.glances.port;
-            in [
-              {
-                Info = {
-                  widget = {
-                    type = "glances";
-                    url = "http://localhost:${port}";
-                    metric = "info";
-                    chart = false;
-                    version = 4;
-                  };
-                };
-              }
-              {
-                "CPU Temp" = {
-                  widget = {
-                    type = "glances";
-                    url = "http://localhost:${port}";
-                    metric = "sensor:Package id 0";
-                    chart = false;
-                    version = 4;
-                  };
-                };
-              }
-              {
-                Processes = {
-                  widget = {
-                    type = "glances";
-                    url = "http://localhost:${port}";
-                    metric = "process";
-                    chart = false;
-                    version = 4;
-                  };
-                };
-              }
-              {
-                Network = {
-                  widget = {
-                    type = "glances";
-                    url = "http://localhost:${port}";
-                    metric = "network:enp3s0";
-                    chart = false;
-                    version = 4;
-                  };
-                };
-              }
-            ];
-          }
-        ];
+      services = groups ++ lib.optional (cfg.misc != []) {Misc = cfg.misc;} ++ [{Glances = metrics;}];
     };
   };
 })

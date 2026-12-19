@@ -1,4 +1,5 @@
 import ../_service.nix "feishin" ({
+  config,
   lib,
   sanctum,
   ...
@@ -8,24 +9,27 @@ import ../_service.nix "feishin" ({
     port = lib.mkDefault 4534;
   };
 
-  config.services.feishin = {
-    enable = true;
-    domain = "music.localhost";
-    settings =
-      {ANALYTICS_DISABLED = "true";}
-      // lib.optionalAttrs (sanctum.services.navidrome.enable or false) {
-        SERVER_NAME = lib.mkDefault sanctum.displayName;
-        SERVER_URL = lib.mkDefault sanctum.services.navidrome.url;
-        SERVER_TYPE = lib.mkDefault "navidrome";
-      };
-    nginx = {
+  config = {
+    sanctum.reservedDomains = [config.services.feishin.domain];
+    services.feishin = {
       enable = true;
-      virtualHost.listen = [
-        {
-          addr = "127.0.0.1";
-          inherit (sanctum.services.feishin) port;
-        }
-      ];
+      domain = lib.mkDefault "feishin.localhost";
+      settings =
+        {ANALYTICS_DISABLED = "true";}
+        // lib.optionalAttrs (sanctum.services.navidrome.enable or false) {
+          SERVER_NAME = lib.mkDefault sanctum.displayName;
+          SERVER_URL = lib.mkDefault sanctum.services.navidrome.url;
+          SERVER_TYPE = lib.mkDefault "navidrome";
+        };
+      nginx = {
+        enable = true;
+        virtualHost.listen = [
+          {
+            addr = "127.0.0.1";
+            inherit (sanctum.services.feishin) port;
+          }
+        ];
+      };
     };
   };
 })

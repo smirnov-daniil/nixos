@@ -5,24 +5,22 @@ import ../_service.nix "microbin" ({
   lib,
   pkgs,
   sanctum,
+  self,
   ...
 }: let
-  nordHighlight = builtins.toFile "nord.css" (builtins.readFile ./nord.css);
-  nordUi = builtins.toFile "nord_ui.css" (builtins.readFile ./nord_ui.css);
-  highlightJsNix = pkgs.fetchurl {
-    url = "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/languages/nix.min.js";
-    hash = "sha256-j4dmtrr8qUODoICuOsgnj1ojTAmxbKe00mE5sfElC/I=";
-  };
-  highlightJs = pkgs.fetchurl {
-    url = "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js";
-    hash = "sha256-xKOZ3W9Ii8l6NUbjR2dHs+cUyZxXuUcxVMb7jSWbk4E=";
-  };
+  service = sanctum.services.microbin;
 in {
   imports = [inputs.sops-nix.nixosModules.default];
   options.port = lib.mkOption {
     type = lib.types.port;
     default = 8069;
     description = "microbin port";
+  };
+
+  options.maxUploadMiB = lib.mkOption {
+    type = lib.types.ints.positive;
+    default = 9;
+    description = "Maximum upload in MiB. The proxy reserves one more MiB for the multipart request.";
   };
 
   registry = {
@@ -36,32 +34,20 @@ in {
   };
 
   config = {
-    nixpkgs.overlays = [
-      (_final: prev: {
-        microbin = prev.microbin.overrideAttrs (
-          _finalAttrs: _previousAttrs: {
-            postPatch = ''
-              cp ${nordHighlight} templates/assets/highlight/highlight.min.css
-              cp ${highlightJs} templates/assets/highlight/highlight.min.js
-              cp ${highlightJsNix} templates/assets/highlight/nix.min.js
-              echo "" >> templates/assets/water.css
-              cat ${nordUi} >> templates/assets/water.css
-              sed -i "s#<option value=\"auto\">#<option value=\"auto\" selected>#" templates/index.html
-              sed -i "s#highlight.min.js\"></script>#highlight.min.js\"></script><script type=\"text/javascript\" src=\"{{ args.public_path_as_str() }}/static/highlight/nix.min.js\"></script>#" templates/upload.html
-            '';
-          }
-        );
-      })
-    ];
+    services.nginx.virtualHosts = lib.mkIf ((sanctum.nginx.enable or false) && service.reverseProxy) {
+      ${service.domain}.locations."/".extraConfig = "client_max_body_size ${toString (cfg.maxUploadMiB + 1)}m;";
+    };
 
     sops.secrets.microbin = {};
 
     services.microbin = {
       enable = true;
+      package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.microbin-nord;
       settings = {
         MICROBIN_WIDE = true;
-        MICROBIN_MAX_FILE_SIZE_UNENCRYPTED_MB = 2048;
-        MICROBIN_PUBLIC_PATH = "${sanctum.services.microbin.url}/";
+        MICROBIN_MAX_FILE_SIZE_UNENCRYPTED_MB = cfg.maxUploadMiB;
+        MICROBIN_MAX_FILE_SIZE_ENCRYPTED_MB = lib.min 256 cfg.maxUploadMiB;
+        MICROBIN_PUBLIC_PATH = "${service.url}/";
         MICROBIN_BIND = "127.0.0.1";
         MICROBIN_PORT = cfg.port;
         MICROBIN_HIDE_LOGO = true;

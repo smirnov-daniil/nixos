@@ -60,6 +60,9 @@
           };
           vaultwarden.enable = true;
           microbin.enable = true;
+          microbin.maxUploadMiB = 32;
+          homepage.title = "Fixture";
+          homepage.networkInterface = "eth42";
           services.microbin.domain = "paste.example.org";
         };
       };
@@ -92,6 +95,10 @@
       assert host.services.feishin.settings.SERVER_URL == "https://listen.example.org:9443";
       assert host.services.vaultwarden.config.DOMAIN == "https://vault.example.org:9443";
       assert host.services.microbin.settings.MICROBIN_PUBLIC_PATH == "https://paste.example.org:9443/";
+      assert host.services.microbin.settings.MICROBIN_MAX_FILE_SIZE_UNENCRYPTED_MB == 32;
+      assert lib.hasInfix "client_max_body_size 33m;" nginx.virtualHosts."paste.example.org".locations."/".extraConfig;
+      assert host.services.homepage-dashboard.settings.title == "Fixture";
+      assert (lib.mergeAttrsList (lib.concatMap (group: group.Glances or []) host.services.homepage-dashboard.services)).Network.widget.metric == "network:eth42";
       assert host.services.homepage-dashboard.allowedHosts == "home.example.org:9443";
       assert lib.elem "https://cockpit.example.org:9443" host.services.cockpit.allowed-origins;
       assert links.Terminal.href == "https://terminal.example.org:9443";
@@ -131,7 +138,10 @@
     assert lib.hasInfix "proxy_pass 127.0.0.1:2222;" shared.services.nginx.streamConfig;
     assert lib.hasInfix "listen 0.0.0.0:9443;" shared.services.nginx.streamConfig;
     assert direct.services.nginx.streamConfig == "";
-    assert config.sanctum.reservedDomains == ["example.org" "remote.example.org"];
+    assert lib.sort builtins.lessThan config.sanctum.reservedDomains == ["example.org" "feishin.localhost" "remote.example.org"];
+    assert config.services.homepage-dashboard.settings.title == config.sanctum.homepage.title;
+    assert !(dashboard "Glances" ? Network);
+    assert !valid (variant {sanctum.services.feishin.domain = "feishin.localhost";});
     assert ttyd.enable && ttyd.writeable && ttyd.checkOrigin;
     assert ttyd.interface == "127.0.0.1" && !(builtins.elem ttyd.port allowedTCPPorts);
     assert config.systemd.services.ttyd.serviceConfig.User == "operator";
@@ -148,7 +158,7 @@
     assert virtualHosts."listen.example.org".locations."/".proxyPass == "http://127.0.0.1:14533";
     assert virtualHosts."music.example.org".locations."/".proxyPass == "http://127.0.0.1:14534";
     assert config.services.feishin.settings.SERVER_URL == "https://listen.example.org";
-    assert (lib.head virtualHosts."music.localhost".listen).port == 14534;
+    assert (lib.head virtualHosts."feishin.localhost".listen).port == 14534;
     assert !lib.elem "trackfs.service" config.systemd.services.navidrome.requires;
     assert !(standalone.services.nginx.virtualHosts ? "navidrome.localhost");
     assert !(standalone.systemd.services ? navidrome-public);

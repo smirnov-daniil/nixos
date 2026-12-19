@@ -9,6 +9,7 @@
     pkgs,
     ...
   }: let
+    lan = "enp3s0";
     persistentServicePaths = {
       bazarr = [config.services.bazarr.dataDir];
       jellyfin = [
@@ -155,7 +156,7 @@
         checkReversePath = "loose";
       };
       interfaces = {
-        enp3s0.useDHCP = true;
+        ${lan}.useDHCP = true;
         wlan0.useDHCP = false;
       };
     };
@@ -189,19 +190,6 @@
         interval = "Sun *-*-01..07 04:00:00";
       };
       flaresolverr.enable = true;
-      skinem.package = inputs.skinem.packages.${pkgs.stdenv.hostPlatform.system}.skinem-server.overrideAttrs (old: {
-        postPatch =
-          (old.postPatch or "")
-          + ''
-            cat > server/src/tuple-get.cpp <<'EOF'
-            #include <tuple>
-            #include <boost/system/error_code.hpp>
-            using ErrorCode = boost::system::error_code;
-            template ErrorCode& std::get<0, ErrorCode>(std::tuple<ErrorCode>&) noexcept;
-            EOF
-            echo 'target_sources(skinem-server PRIVATE src/tuple-get.cpp)' >> server/CMakeLists.txt
-          '';
-      });
       openvpn.servers.somevpn = {
         config = "config /root/nixos/openvpn/be.ovpn";
         autoStart = false;
@@ -322,7 +310,6 @@
         encryptedLogin = "${config.sanctum.media.stateDir}/.updaterr-qbit.cred";
       };
       domain = "ssmirnovd.online";
-      ip = "178.66.51.192";
       nginx = {
         enable = true;
         acmeEmail = "ssmirnovd@bk.ru";
@@ -338,6 +325,8 @@
       homepage = {
         enable = true;
         title = "My Sanctum Dashboard";
+        networkInterface = lan;
+        temperatureSensor = "Package id 0";
       };
       microbin.enable = true;
       skinem = {
