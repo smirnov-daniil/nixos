@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 import logging
 import os
@@ -8,20 +9,36 @@ import sys
 import tempfile
 import time
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from pathlib import Path
 
 import mutagen
 from yandex_music import Client
 
 
-def login(target, creds, device):
+def account(client, state):
+    if not client.account_uid:
+        raise ValueError("account")
+    identity = hashlib.sha256(str(client.account_uid).encode()).digest()
+    try:
+        fd = os.open(state / "account", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return identity
+    with os.fdopen(fd, "rb") as marker:
+        if marker.read(len(identity) + 1) != identity:
+            raise SystemExit("Yandex Music account differs from the last successful export")
+    return identity
+
+
+def login(target, creds, device, state):
     def show(code):
         print(f"Открой {code.verification_url} и введи код {code.user_code}", flush=True)
 
     client = Client()
     token = client.device_auth(on_code=show, device_name=device)
     client.init()
-    if not client.account_uid or not token.access_token:
+    account(client, state)
+    if not token.access_token:
         raise ValueError("account")
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         encrypted = Path(tmp) / target.name
@@ -123,7 +140,20 @@ def table(path, header, rows):
         writer.writerows(map(safe, row) for row in rows)
 
 
+def replace(src, dest, rollback):
+    if dest.is_symlink():
+        raise RuntimeError("unexpected symlink")
+    if dest.exists():
+        previous = src.with_suffix(".previous")
+        os.link(dest, previous)
+        rollback.callback(previous.replace, dest)
+    else:
+        rollback.callback(dest.unlink, missing_ok=True)
+    src.replace(dest)
+
+
 def export(client, index, state, playlists):
+    identity = account(client, state)
     rows = list(rows_for(client, index))
     paths = [row[-1] for row in rows if row[-1]]
     missing = [row for row in rows if not row[-1]]
@@ -131,35 +161,34 @@ def export(client, index, state, playlists):
     counts = dict(total=len(rows), **Counter(r[-2] for r in rows))
     header = ["id", "liked_at", "artist", "title", "album", "seconds", "status", "path"]
     playlist = playlists / "Яндекс Музыка — Мне нравится.m3u"
-    with tempfile.TemporaryDirectory(dir=state) as tmp:
+    if not paths and playlist.exists():
+        raise RuntimeError("no matches for existing playlist")
+    with tempfile.TemporaryDirectory(dir=state) as tmp, ExitStack() as staging, ExitStack() as rollback:
         folder = Path(tmp)
         table(folder / "likes.csv", header, rows)
         table(folder / "missing.csv", header, missing)
         table(folder / "albums.csv", ["artist", "album", "missing"],
               ([*key, count] for key, count in albums.most_common()))
         (folder / "status.json").write_text(json.dumps(counts) + "\n")
-        if paths or playlist.exists():
-            if playlist.is_symlink():
-                raise RuntimeError("playlist symlink")
-            with tempfile.TemporaryDirectory(dir=playlists) as staging:
-                new = Path(staging) / playlist.name
-                new.write_text("#EXTM3U\n" + "".join(f"../{p}\n" for p in paths))
-                new.chmod(0o640)
-                new.replace(playlist)
-        for name in ["likes.csv", "missing.csv", "albums.csv", "status.json"]:
-            (folder / name).replace(state / name)
+        (folder / "account").write_bytes(identity)
+        if paths:
+            new = Path(staging.enter_context(tempfile.TemporaryDirectory(dir=playlists))) / playlist.name
+            new.write_text("#EXTM3U\n" + "".join(f"../{p}\n" for p in paths))
+            new.chmod(0o640)
+            replace(new, playlist, rollback)
+        for name in ["account", "missing.csv", "albums.csv", "status.json", "likes.csv"]:
+            replace(folder / name, state / name, rollback)
+        rollback.pop_all()
     print(json.dumps(counts))
 
 
 def main():
     logging.disable(logging.CRITICAL)
     if sys.argv[1] == "login":
-        login(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
+        login(Path(sys.argv[2]), sys.argv[3], sys.argv[4], Path(sys.argv[5]))
     elif sys.argv[1] == "sync":
         token = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "yandex-music").read_text().strip()
         client = Client(token).init()
-        if not client.account_uid:
-            raise ValueError("account")
         export(client, library(Path(sys.argv[3])), Path(os.environ["STATE_DIRECTORY"]), Path(sys.argv[2]))
 
 

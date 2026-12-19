@@ -39,7 +39,7 @@ in {
         umask 077
         ulimit -c 0
         test -t 0 && test -t 1 || exit 1
-        ${command} login ${credential} ${pkgs.systemd}/bin/systemd-creds ${lib.escapeShellArg config.sanctum.displayName}
+        ${command} login ${credential} ${pkgs.systemd}/bin/systemd-creds ${lib.escapeShellArg config.sanctum.displayName} ${layout.serviceState.tai-yandex-music}
         exec ${pkgs.systemd}/bin/systemctl start tai-yandex-music.service
       '')
     ];

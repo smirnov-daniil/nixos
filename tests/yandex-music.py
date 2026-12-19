@@ -4,6 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace as Record
+from unittest.mock import patch
 
 from yandex_music import TrackShort
 
@@ -14,6 +15,7 @@ assert sync["match"](index, ["Ёлка"], "Трек", "", 190) == ("missing", ""
 
 
 class Client:
+    account_uid = 124
     likes = [TrackShort(id=i, album_id=42, timestamp="2026-01-01") for i in [3, 2, 1]]
 
     def users_likes_tracks(self):
@@ -39,6 +41,48 @@ with tempfile.TemporaryDirectory() as tmp:
     assert [r["status"] for r in rows] == ["matched", "unavailable", "missing"]
     assert rows[-1]["title"] == "'=test"
     before = (state / "likes.csv").read_bytes()
+    files = [playlist, state / "likes.csv", state / "missing.csv", state / "albums.csv", state / "status.json", state / "account"]
+    snapshot = [file.read_bytes() for file in files]
+    client.account_uid = 456
+    try:
+        sync["export"](client, index, state, playlists)
+    except SystemExit as error:
+        assert "account differs" in str(error)
+    else:
+        raise AssertionError
+    client.device_auth = lambda **kwargs: Record(access_token="test-only")
+    client.init = lambda: None
+    with patch.dict(sync["login"].__globals__, Client=lambda: client), patch("subprocess.run") as encrypt:
+        try:
+            sync["login"](state / "unused", "unused", "fixture", state)
+        except SystemExit as error:
+            assert "account differs" in str(error)
+        else:
+            raise AssertionError
+        encrypt.assert_not_called()
+    client.account_uid = 124
+    try:
+        sync["export"](client, {}, state, playlists)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError
+    assert [file.read_bytes() for file in files] == snapshot
+    original = Path.replace
+
+    def interrupt(src, dst):
+        if src.name == "likes.csv":
+            raise OSError("test interrupted export")
+        return original(src, dst)
+
+    with patch.object(Path, "replace", interrupt):
+        try:
+            sync["export"](client, {("елка", "трек"): [("альбом", 180, "В.flac")]}, state, playlists)
+        except OSError:
+            pass
+        else:
+            raise AssertionError
+    assert [file.read_bytes() for file in files] == snapshot
     client.likes = []
     try:
         sync["export"](client, index, state, playlists)
