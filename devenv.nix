@@ -52,6 +52,7 @@ in {
     "flake:workflow-test" = task ''
       python3 -B -m unittest discover -s tests/tools -p 'test_*.py' -v
       nix eval --offline --impure --expr 'assert import ./tests/_sanctum-registry.nix (import ${pkgs.path}/lib); true'
+      nix eval --offline --impure --expr 'import ./tests/_layout-check.nix ./.'
       shellcheck tools/flake-dev.sh
       actionlint
     '';

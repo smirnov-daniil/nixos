@@ -10,7 +10,7 @@ let
   };
 
   # Never follow symlinks or traverse tool state when discovering modules.
-  nixFiles = root: let
+  sourceFiles = descend: root: let
     entries = builtins.readDir root;
     visit = name: let
       path = root + "/${name}";
@@ -19,14 +19,19 @@ let
       if ignored name || hidden name
       then []
       else if type == "directory"
-      then nixFiles path
-      else if type == "regular" && builtins.match ".*\\.nix" name != null
+      then
+        if descend path
+        then sourceFiles descend path
+        else []
+      else if type == "regular"
       then [path]
       else [];
   in
     builtins.concatMap visit (builtins.attrNames entries);
+  runtimeRoots = ["hosts" "nixos" "packages"];
+  nixFiles = root: builtins.filter (path: builtins.match ".*\\.nix" (builtins.baseNameOf path) != null) (sourceFiles (_: true) root);
 in {
-  inherit nixFiles;
+  inherit nixFiles sourceFiles runtimeRoots;
 
   hostNames = root: let
     hosts = root + "/hosts";
@@ -45,7 +50,7 @@ in {
 
   moduleFiles = root: let
     entries = builtins.readDir root;
-    roots = ["tests" "hosts" "nixos" "packages"];
+    roots = ["tests"] ++ runtimeRoots;
     files = builtins.concatMap (name:
       if entries.${name} or null == "directory"
       then nixFiles (root + "/${name}")

@@ -13,7 +13,7 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 - `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules only in `tests/`, `hosts/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and require explicit imports.
-- Hosts are `aku`, `gru`, `lich`, and `tai-lung`.
+- Host profiles follow `hosts/<name>/default.nix`. Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
 - A host exports separate `<host>-configuration` and `<host>-hardware` modules, composes them in `hosts/<host>/default.nix`, and retains `nixosModules.<host>` as an aggregate.
 - Shared NixOS modules live in `nixos/base/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.

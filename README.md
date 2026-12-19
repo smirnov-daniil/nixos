@@ -213,6 +213,20 @@ Repository layout:
 
 See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lung deployment instructions.
 
+### Change rules
+
+1. Give each setting one owner. Prefer the upstream NixOS option. Derive consumers from the evaluated value. For example, change the Sonarr port once and verify the listener, proxy and API client. A test may pin a deliberate host policy, but must also exercise an alternative value when testing propagation.
+2. Keep host selection and machine facts in hosts/. Put reusable behavior in a feature and package the executable separately. Check a leaf alone, enabled, and disabled in an aggregate. Check that disabling it removes its dependencies, proxy, timer and credentials where applicable. Reject unsupported combinations with an assertion naming the conflicting options.
+3. Start with Nix options, upstream modules, generated configuration and systemd dependencies. Before introducing a runtime script, patch or inline command, explain which upstream interface is missing and how the extension can be removed. Keep policy in Nix. Put application behavior in a versioned package with a focused test. Moving a script into a Nix string does not change this requirement.
+4. Assign one writer to each stateful resource. Keep setup for fresh installations separate from existing user data. Keep one-time migrations out of normal startup. For unavoidable writes, check compatibility before changing state, preserve unrelated values and verify a second run and a failed run. Document how to recover and which data must be backed up outside the host.
+5. Require an explicit host decision for public access, increased privileges or automatic changes to user files. Keep secrets out of the store, process arguments and logs. Test with synthetic values and verify which services reload on rotation.
+6. Reproduce the reported failure before fixing it. Add a check at the boundary that failed. For example, drive Kakoune through rex-tui and verify the selected buffer. A successful package build alone cannot verify interactive behavior.
+7. Keep checks and fixtures in tests/. Remove obsolete inputs, commands, docs and tests along with a retired integration. Check the resulting environment for both removed and retained commands. Keep personal files outside the change.
+
+In the change description, identify the setting owner and the behavior you verified. Include the recovery procedure for changes to persistent state. For temporary workarounds, record the upstream limitation and the condition for removal.
+
+The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` without private inputs. It checks conventional test names under hosts, modules and packages. Host files outside secrets directories must be Nix or Markdown. The check skips hidden files and symlinks like module discovery. Review inline scripts and state changes manually.
+
 ### Package map
 
 - [packages/environment.nix](packages/environment.nix) bundles CLI tools in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
