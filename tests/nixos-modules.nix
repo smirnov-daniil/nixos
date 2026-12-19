@@ -118,10 +118,44 @@
             }
           ];
         };
-        vm-admin = {
+        vm-admin = {config, ...}: let
+          inherit (config.virtualisation.incus) preseed;
+          inherit (config.networking.firewall) interfaces;
+          inherit (builtins.head preseed.profiles) devices;
+          pool = builtins.head preseed.storage_pools;
+        in {
           imports = [self.nixosModules.vm];
-          features.vm.adminUser = "operator";
+          features.vm = {
+            adminUser = "operator";
+            bridgeName = "vmtest0";
+            storagePool = "images";
+          };
           users.users.operator.isNormalUser = true;
+          assertions = [
+            {
+              assertion =
+                devices.eth0.network
+                == "vmtest0"
+                && (builtins.head preseed.networks).name == devices.eth0.network
+                && lib.elem 67 interfaces.${devices.eth0.network}.allowedUDPPorts
+                && !(interfaces ? incusbr0)
+                && devices.root.pool == "images"
+                && pool.name == devices.root.pool
+                && lib.hasSuffix "/${pool.name}" pool.config.source;
+              message = "Incus must use the configured bridge and storage pool in the profile, network and firewall.";
+            }
+          ];
+        };
+        vm-disabled = {config, ...}: {
+          imports = [self.nixosModules.vm];
+          virtualisation.incus.enable = false;
+          features.vm.adminUser = "operator";
+          assertions = [
+            {
+              assertion = !(config.users.users ? operator) && !(config.networking.firewall.interfaces ? incusbr0);
+              message = "Disabling Incus should also disable its firewall and user changes.";
+            }
+          ];
         };
         deploy-rs-server = {
           imports = [self.nixosModules.deploy-rs-server];

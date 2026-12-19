@@ -5,29 +5,48 @@
     ...
   }: let
     cfg = config.features.vm;
+    inherit (config.virtualisation.incus) enable;
+    bridgePorts = [53 67];
   in {
-    options.features.vm.adminUser = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
+    options.features.vm = {
+      adminUser = lib.mkOption {
+        type = lib.types.nullOr lib.types.nonEmptyStr;
+        default = null;
+      };
+      bridgeName = lib.mkOption {
+        type = lib.types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}";
+        default = "incusbr0";
+      };
+      storagePool = lib.mkOption {
+        type = lib.types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_.-]*";
+        default = "default";
+      };
     };
 
     config = {
-      users.users = lib.mkIf (cfg.adminUser != null) {
+      assertions = [
+        {
+          assertion = !enable || cfg.adminUser == null || (config.users.users.${cfg.adminUser}.isNormalUser or false);
+          message = "features.vm.adminUser must refer to an existing user account.";
+        }
+      ];
+
+      users.users = lib.mkIf (enable && cfg.adminUser != null) {
         ${cfg.adminUser}.extraGroups = ["incus-admin"];
       };
 
-      networking.nftables.enable = true;
+      networking.nftables.enable = lib.mkIf enable (lib.mkDefault true);
 
       virtualisation.incus = {
-        enable = true;
-        preseed = {
+        enable = lib.mkDefault true;
+        preseed = lib.mkIf enable {
           networks = [
             {
               config = {
                 "ipv4.address" = "10.0.100.1/24";
                 "ipv4.nat" = "true";
               };
-              name = "incusbr0";
+              name = cfg.bridgeName;
               type = "bridge";
             }
           ];
@@ -36,12 +55,12 @@
               devices = {
                 eth0 = {
                   name = "eth0";
-                  network = "incusbr0";
+                  network = cfg.bridgeName;
                   type = "nic";
                 };
                 root = {
                   path = "/";
-                  pool = "default";
+                  pool = cfg.storagePool;
                   size = "35GiB";
                   type = "disk";
                 };
@@ -52,22 +71,20 @@
           storage_pools = [
             {
               config = {
-                source = "/var/lib/incus/storage-pools/default";
+                source = "/var/lib/incus/storage-pools/${cfg.storagePool}";
               };
               driver = "dir";
-              name = "default";
+              name = cfg.storagePool;
             }
           ];
         };
       };
-      networking.firewall.interfaces.incusbr0.allowedTCPPorts = [
-        53
-        67
-      ];
-      networking.firewall.interfaces.incusbr0.allowedUDPPorts = [
-        53
-        67
-      ];
+      networking.firewall.interfaces = lib.mkIf enable {
+        ${cfg.bridgeName} = {
+          allowedTCPPorts = bridgePorts;
+          allowedUDPPorts = bridgePorts;
+        };
+      };
       # OR, the entire interface can be trusted.
       # networking.firewall.trustedInterfaces = [ "incusbr0" ];
     };
