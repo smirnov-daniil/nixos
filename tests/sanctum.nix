@@ -27,7 +27,10 @@
           system.stateVersion = "25.11";
           users.users.operator.isNormalUser = true;
           services.openssh.enable = true;
-          services.navidrome.settings.Port = 14533;
+          services.navidrome.settings = {
+            Port = 14533;
+            DataFolder = "/var/lib/test-music";
+          };
           sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
           sops.age.keyFile = "/tmp/test-age-key";
           sanctum = {
@@ -172,6 +175,24 @@
     assert !config.services.sonarr.enable && !(config.sanctum.services ? sonarr);
     assert !(virtualHosts ? "sonarr.example.org") && media == {}; true;
   in {
+    checks.navidrome-public = assert lib.hasInfix "sleep 10" config.systemd.services.navidrome-public.script;
+      pkgs.runCommand "navidrome-public" {nativeBuildInputs = [pkgs.sqlite];} ''
+        export RUNTIME_DIRECTORY="$PWD"
+        sqlite3 navidrome.db 'CREATE TABLE user (is_admin INTEGER)'
+        step=0
+        advance_account_fixture() {
+          case "$step" in
+            0) test ! -f ready && sqlite3 navidrome.db 'INSERT INTO user VALUES (1)' || exit 1 ;;
+            1) test -f ready && sqlite3 navidrome.db 'DELETE FROM user' || exit 1 ;;
+            2) test ! -f ready && sqlite3 navidrome.db 'INSERT INTO user VALUES (1)' || exit 1 ;;
+            3) test -f ready && mv navidrome.db saved.db || exit 1 ;;
+            4) test ! -f ready && touch "$out" && exit 0 || exit 1 ;;
+            *) exit 1 ;;
+          esac
+          step=$((step+1))
+        }
+        ${lib.replaceStrings ["/var/lib/test-music/navidrome.db" "sleep 10"] ["navidrome.db" "advance_account_fixture"] config.systemd.services.navidrome-public.script}
+      '';
     checks.sanctum-invariants = assert invariants;
       pkgs.runCommand "sanctum-invariants" {
         inherit (pkgs) ripgrep;

@@ -193,7 +193,7 @@ Run `tai-kuma-monitors --setup` in a private terminal on first use and `tai-kuma
 
 ### Music streaming
 
-[`sanctum-navidrome`](features/sanctum/navidrome/default.nix) and [`sanctum-feishin`](features/sanctum/feishin/default.nix) are separate services in `sanctum`. Enable each with `sanctum.navidrome.enable` and `sanctum.feishin.enable`. With Sanctum nginx enabled, the public names default to `navidrome.<domain>` and `music.<domain>`. Restrict access with each service's `allowedNetworks`. The public Navidrome proxy returns 503 until the local database contains an administrator.
+[`sanctum-navidrome`](features/sanctum/navidrome/default.nix) and [`sanctum-feishin`](features/sanctum/feishin/default.nix) are separate services in `sanctum`. Enable each with `sanctum.navidrome.enable` and `sanctum.feishin.enable`. With Sanctum nginx enabled, the public names default to `navidrome.<domain>` and `music.<domain>`. Restrict access with each service's `allowedNetworks`. The public Navidrome proxy returns 503 until the local database contains an administrator. The guard checks every ten seconds and closes access again if the administrator disappears or the database cannot be read.
 
 With `sanctum.media` enabled, Navidrome sees the music library read-only. Enabling TrackFS also makes Navidrome wait for its mount. A standalone Navidrome uses the native `services.navidrome.settings.MusicFolder` option. Feishin follows the registered Navidrome domain. Set `services.feishin.settings.SERVER_URL` to point at another server.
 

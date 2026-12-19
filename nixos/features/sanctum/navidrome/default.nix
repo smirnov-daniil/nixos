@@ -11,12 +11,23 @@ import ../_service.nix "navidrome" ({
   trackfs = integrated && sanctum.media.trackfs.enable;
   layout = import ../media/_layout.nix {inherit config lib;};
   library = layout.roots.lidarr;
+  readyDir = "navidrome-public";
 in {
   registry = {
     port = server.settings.Port;
   };
 
   config = {
+    assertions = [
+      {
+        assertion = !integrated || !(server.settings ? MusicFolder);
+        message = "sanctum.navidrome: the media stack supplies MusicFolder. Use sanctum.media.mediaDir or disable the stack before setting a standalone library.";
+      }
+      {
+        assertion = !published || ((server.settings.BaseUrl or "") == "" && (server.settings.BaseURL or "") == "");
+        message = "sanctum.navidrome: Sanctum publishes Navidrome at the root of its own domain.";
+      }
+    ];
     services.navidrome = {
       enable = true;
       group = lib.mkIf integrated "media";
@@ -30,7 +41,7 @@ in {
     services.nginx.virtualHosts = lib.mkIf published {
       ${sanctum.services.navidrome.domain}.locations."/".extraConfig = ''
         access_log off;
-        if (!-f /run/navidrome-public/ready) { return 503; }
+        if (!-f /run/${readyDir}/ready) { return 503; }
         proxy_buffering off;
       '';
     };
@@ -55,17 +66,23 @@ in {
       serviceConfig = {
         User = server.user;
         Group = server.group;
-        RuntimeDirectory = "navidrome-public";
+        RuntimeDirectory = readyDir;
         ProtectSystem = "strict";
         PrivateNetwork = true;
         Type = "simple";
-        RemainAfterExit = true;
+        Restart = "on-failure";
+        RestartSec = 10;
       };
       script = ''
-        until [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly ${lib.escapeShellArg layout.navidromeDatabase} 'SELECT EXISTS(SELECT 1 FROM user WHERE is_admin = 1)')" = 1 ]; do
+        set -eu
+        while true; do
+          if [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly ${lib.escapeShellArg layout.navidromeDatabase} 'SELECT EXISTS(SELECT 1 FROM user WHERE is_admin = 1)')" = 1 ]; then
+            test -f "$RUNTIME_DIRECTORY/ready" || touch "$RUNTIME_DIRECTORY/ready"
+          else
+            rm -f "$RUNTIME_DIRECTORY/ready"
+          fi
           sleep 10
         done
-        touch /run/navidrome-public/ready
       '';
     };
   };
