@@ -23,7 +23,12 @@ for path in sources:
     db.commit()
     db.execute("INSERT INTO fixture VALUES ('pending')")
     connections.append(db)
-subprocess.run([sys.executable, snapshot, root, "output"], check=True)
+Path("sqlite.json").write_text(json.dumps({
+    "required": {path.split("/")[0]: str(root / path) for path in sources},
+    "optional": {"absent": str(root / "absent.db"), "other": str(root / sources[0])},
+}))
+subprocess.run([sys.executable, snapshot, "sqlite.json", "output"], check=True)
+assert Path("output/other.db").exists() and not Path("output/absent.db").exists()
 for path in sources:
     db = sqlite3.connect("output/" + path.split("/")[0] + ".db")
     assert db.execute("SELECT value FROM fixture").fetchall() == [(path,)]

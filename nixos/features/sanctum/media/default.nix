@@ -69,6 +69,7 @@
       ./_registry.nix
       ./_storage.nix
       ./_configure.nix
+      ./_backup.nix
       ./_beets.nix
       ./_report.nix
       (import ./_trackfs.nix {inherit self;})

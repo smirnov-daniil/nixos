@@ -19,7 +19,7 @@
         touch "$out"
       '';
     checks.tai-lung-media-extras = pkgs.runCommand "tai-lung-media-extras" {} ''
-      ${pkgs.python3}/bin/python3 -I -B ${./media-extras.py} ${../hosts/tai-lung/media/snapshot.py} ${../nixos/features/sanctum/media/report.py} ${../hosts/tai-lung/media/arr-client.py} ${pkgs.lib.getExe pkgs.restic}
+      ${pkgs.python3}/bin/python3 -I -B ${./media-extras.py} ${../nixos/features/sanctum/media/snapshot.py} ${../nixos/features/sanctum/media/report.py} ${../hosts/tai-lung/media/arr-client.py} ${pkgs.lib.getExe pkgs.restic}
       touch "$out"
     '';
   };

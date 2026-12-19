@@ -29,6 +29,10 @@
       mediaDir = "/mnt/media";
       stateDir = "/var/lib/test-media";
       report.enable = true;
+      backup = {
+        enable = true;
+        mountPoint = "/mnt/backup";
+      };
     };
     sanctum.updaterr.enable = true;
     nixflix = {
@@ -83,6 +87,10 @@ in
   assert managed.sanctum.updaterr.mediaDir == "/mnt/media" && managed.sanctum.updaterr.radarr.dataDir == "/var/lib/test-media/radarr";
   assert !(managed.systemd.services ? trackfs);
   assert !(managed.systemd.services ? tai-beets);
+  assert managed.services.restic.backups.tai-media.repository == "/mnt/backup/tai-media";
+  assert !lib.elem "postgresql.service" managed.systemd.services.restic-backups-tai-media.requires;
+  assert managed.systemd.services.restic-backups-tai-media.unitConfig.AssertPathIsMountPoint == "/mnt/backup";
+  assert !(lib.elem "/var/lib/test-media/trackfs" managed.services.restic.backups.tai-media.paths);
   assert managed.systemd.services.tai-media-report.environment.TELEGRAM_ENABLED == "0";
   assert managed.systemd.services.tai-media-report.serviceConfig.LoadCredentialEncrypted == [];
   assert !lib.hasInfix ".enabled" managed.systemd.units."tai-media-report.service".text;

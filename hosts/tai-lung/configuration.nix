@@ -45,7 +45,6 @@
       ./_yandex-music.nix
       ./_music-fetch.nix
       ./_media-arr.nix
-      ./_media-backup.nix
       ./_preferences.nix
       ./_media.nix
       self.nixosModules.rex-session
@@ -237,15 +236,13 @@
     };
 
     systemd = {
+      tmpfiles.rules = ["d ${config.sanctum.media.backup.mountPoint} 0750 root root -"];
       sleep.settings.Sleep = {
         AllowSuspend = "no";
         AllowHibernation = "no";
         AllowHybridSleep = "no";
         AllowSuspendThenHibernate = "no";
       };
-      tmpfiles.rules = [
-        "d /srv/backups   0750 root root  -"
-      ];
     };
 
     time.timeZone = "Europe/Moscow";
@@ -264,6 +261,10 @@
       jellystat.enable = true;
       scrutiny.enable = true;
       uptime-kuma.enable = true;
+      media.backup = {
+        enable = true;
+        mountPoint = "/srv/backups";
+      };
       media.beets.enable = true;
       media.report.enable = true;
       navidrome.enable = true;

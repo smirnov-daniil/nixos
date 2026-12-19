@@ -159,6 +159,12 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### Media backup
+
+Enable `sanctum.media.backup` and set `sanctum.media.backup.mountPoint` to a separate mounted directory. Restic writes to its `tai-media` subdirectory. [The module](features/sanctum/media/_backup.nix) lists the required SQLite databases and adds enabled components. The timer defaults to 03:15 plus up to ten minutes.
+
+Tai Lung stores these backups on the same disk as the library. They cover selected settings and database snapshots. Keep independent copies of the media, the Restic password, host recovery material and credentials, including `.qbittorrent-webui`. A local backup alone cannot recover from disk loss.
+
 ### Local monitoring
 
 `sanctum.jellystat`, `sanctum.scrutiny` and `sanctum.uptime-kuma` each have an independent `enable` switch. They listen on loopback. Jellystat uses local PostgreSQL. Scrutiny uses a local InfluxDB instance. Their encrypted credentials stay under `/var/lib/tai-media-keys`. Set `sanctum.displayName` to choose a common label for Feishin, monitors and reports.
