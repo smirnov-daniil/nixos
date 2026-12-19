@@ -10,8 +10,10 @@ Inside a host's NixOS configuration:
 
 ```nix
 sanctum.skinem.enable = true;
+sanctum.skinem.allowedNetworks = [];
 ```
 
+The empty list publishes the application. Omit it for loopback access only.
 Use `config.sanctum.services.skinem.url` for the public origin, including the port.
 Point DNS at the host. For HTTP-01, route external port 80 to the nginx HTTP
 listener. The leaf enables Sanctum nginx. Enable `sanctum.homepage` separately
@@ -115,20 +117,19 @@ access. Private GitHub visibility does not make the Nix store private: local
 users may read fetched sources and outputs. Use a private binary cache if needed.
 
 ```sh
-nix build path:.#checks.x86_64-linux.skinem-probes --no-link
-nix build path:.#checks.x86_64-linux.skinem-invariants --no-link
-nix build path:.#checks.x86_64-linux.skinem-credentials --no-link
-nix flake check path:. --no-build --show-trace
-nix build path:.#nixosConfigurations.tai-lung.config.system.build.toplevel
+devenv shell flake-test skinem-probes
+devenv shell flake-test skinem-invariants
+devenv shell flake-test skinem-credentials
+devenv test
+devenv shell flake-host tai-lung
 ```
 
 Activate using the existing host deployment workflow only after configuring DNS,
-the required encrypted secrets, and backups. The integration is initially disabled
-on every host.
+the required encrypted secrets, and backups. Tai Lung explicitly enables skinem.
 
 ## Удалённый доступ
 
 Хост включает Tailscale (`services.tailscale`), интерфейс `tailscale0` доверен брандмауэром.
 Это исходящее подключение: проброска портов на роутере и белый внешний адрес не нужны, поэтому
 доступ не зависит от фильтрации входящего SSH у провайдера. Первый вход выполняется на самой
-машине командой `sudo tailscale up`, дальше `deploy` и `ssh` ходят по адресу из tailnet.
+машине командой `sudo tailscale up`, для подключения по tailnet укажи адрес Tai Lung и порт SSH 22. По умолчанию deploy-rs использует публичное имя и порт 443.
