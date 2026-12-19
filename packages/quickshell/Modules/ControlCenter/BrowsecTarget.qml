@@ -144,7 +144,7 @@ Item {
         anchors.topMargin: header.height + 8
         placeholder: root.runningList ? "Filter processes by name or PID…" : "Find installed apps…"
         emptyText: root.runningList && request.busy ? "Loading processes…"
-            : (root.runningList && root.processError) || "No matches"
+            : root.runningList ? root.processError || "No matches" : "No match. For shared launchers, choose PID."
         rows: root.runningList ? root.processes : root.applications
         onPicked: row => {
             if (root.kind === "pid") {

@@ -123,6 +123,19 @@
           features.display-mirror.enable = true;
         };
       };
+    gui = evaluate self.nixosModules.browsec;
+    guiEnabled = evaluate {
+      imports = [self.nixosModules.browsec];
+      users.users.operator.isNormalUser = true;
+      programs.browsec.users = ["operator"];
+    };
+    helper = guiEnabled.config.security.wrappers.browsec-browbox;
+    browsecAccess = assert !(gui.config.security.wrappers ? browsec-browbox);
+    assert helper.group == "browsec-browbox" && helper.permissions == "u=rx,g=x,o=";
+    assert guiEnabled.config.users.groups.browsec-browbox.members == ["operator"];
+      builtins.seq guiEnabled.config.system.build.toplevel.drvPath (
+        pkgs.runCommand "nixos-enabled-browsec" {} "touch $out"
+      );
     hostsForSystem = lib.filterAttrs (_: host: host.pkgs.stdenv.hostPlatform.system == system) self.nixosConfigurations;
   in {
     checks =
@@ -142,6 +155,9 @@
       })
       enabledLeaves
       // lib.mapAttrs hostEvaluationCheck hostsForSystem
-      // {nixos-inventory = inventory;};
+      // {
+        nixos-inventory = inventory;
+        nixos-enabled-browsec = browsecAccess;
+      };
   };
 }

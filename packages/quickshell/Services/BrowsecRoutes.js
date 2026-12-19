@@ -1,7 +1,9 @@
 function applications(entries) {
-    const rows = [];
+    const rows = new Map();
+    const shared = new Set(["env", "flatpak", "snap", "gtk-launch", "xdg-open", "nix", "nix-shell", "nixglhost",
+        "sh", "bash", "zsh", "fish", "dash", "java", "node", "electron", "wine", "wine64", "systemd-run", "bwrap"]);
     for (const entry of entries) {
-        if (entry.noDisplay || !entry.name || !entry.command.length)
+        if (entry.noDisplay || !entry.name || !entry.command?.length)
             continue;
         const args = [...entry.command];
         let name = args.shift().split("/").pop();
@@ -10,10 +12,14 @@ function applications(entries) {
                 args.shift();
             name = (args.shift() || "").split("/").pop();
         }
-        if (name && !name.startsWith("-"))
-            rows.push({text: entry.name, detail: name, value: name});
+        if (!name || name.startsWith("-") || shared.has(name) || /^(python|pythonw|electron)[0-9.]*$/i.test(name))
+            continue;
+        if (rows.has(name) && rows.get(name)?.text !== entry.name)
+            rows.set(name, null);
+        else
+            rows.set(name, {text: entry.name, detail: name, value: name});
     }
-    return rows.sort((a, b) => a.text.localeCompare(b.text));
+    return [...rows.values()].filter(Boolean).sort((a, b) => a.text.localeCompare(b.text));
 }
 
 function processes(entries) {

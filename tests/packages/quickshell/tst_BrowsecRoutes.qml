@@ -16,6 +16,21 @@ TestCase {
         ]);
     }
 
+    function test_ambiguous_commands() {
+        compare(Routes.applications([
+            {name: "Game", command: ["/bin/flatpak", "run", "game"]},
+            {name: "Reader", command: ["env", "A=1", "/bin/flatpak", "run", "reader"]},
+            {name: "Script", command: ["/usr/bin/python3.12", "/app.py"]},
+            {name: "Generic", command: ["sh", "-c", "run"]},
+            {name: "One", command: ["/opt/one/bin/player"]},
+            {name: "Two", command: ["/opt/two/bin/player"]},
+            {name: "Three", command: ["/bin/player"]},
+            {name: "Malformed"},
+            {name: "Editor", command: ["editor"]},
+            {name: "Editor", command: ["editor", "%f"]}
+        ]), [{text: "Editor", detail: "editor", value: "editor"}]);
+    }
+
     function test_routing() {
         const data = {enabled: true, state: "blocked", mode: "all", default: "best", rules: [], countries: []};
         verify(Routes.validRouting(data));
