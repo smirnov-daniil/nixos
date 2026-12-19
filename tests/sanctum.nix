@@ -111,6 +111,12 @@
       assert host.services.vaultwarden.config.DOMAIN == "https://vault.example.org:9443";
       assert host.services.microbin.settings.MICROBIN_PUBLIC_PATH == "https://paste.example.org:9443/";
       assert host.services.microbin.settings.MICROBIN_MAX_FILE_SIZE_UNENCRYPTED_MB == 32;
+      assert lib.all (name: let
+        secret = host.sops.secrets.${name};
+      in
+        secret.restartUnits
+        == ["${name}.service"]
+        && lib.elem secret.path host.systemd.services.${name}.serviceConfig.EnvironmentFile) ["microbin" "vaultwarden"];
       assert lib.hasInfix "client_max_body_size 33m;" nginx.virtualHosts."paste.example.org".locations."/".extraConfig;
       assert host.services.homepage-dashboard.settings.title == "Fixture";
       assert (lib.mergeAttrsList (lib.concatMap (group: group.Glances or []) host.services.homepage-dashboard.services)).Network.widget.metric == "network:eth42";

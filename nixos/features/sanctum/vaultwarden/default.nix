@@ -21,7 +21,10 @@ import ../_service.nix "vaultwarden" ({
   };
 
   config = {
-    sops.secrets.vaultwarden.owner = "vaultwarden";
+    sops.secrets.vaultwarden = {
+      owner = "vaultwarden";
+      restartUnits = ["vaultwarden.service"];
+    };
 
     services.vaultwarden = {
       enable = true;

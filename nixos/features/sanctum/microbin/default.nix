@@ -33,7 +33,7 @@ in {
       ${service.domain}.locations."/".extraConfig = "client_max_body_size ${toString (cfg.maxUploadMiB + 1)}m;";
     };
 
-    sops.secrets.microbin = {};
+    sops.secrets.microbin.restartUnits = ["microbin.service"];
 
     services.microbin = {
       enable = true;
