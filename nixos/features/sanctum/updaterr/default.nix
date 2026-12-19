@@ -49,7 +49,8 @@ in {
         then layout.ports.qbittorrent
         else 8888;
     };
-    autoDownload = lib.mkEnableOption "automatic downloads for missing Russian audio";
+    autoDownload = lib.mkEnableOption "automatic downloads of eligible Russian audio";
+    addGoblinTrack = lib.mkEnableOption "an additional Goblin voice track when Russian audio is already present";
     minSeeders = lib.mkOption {
       type = lib.types.ints.positive;
       default = 3;
@@ -88,13 +89,13 @@ in {
       if integrated
       then layout.torrent
       else "${cfg.mediaDir}/downloads/torrent";
-    stage = "${downloads}/updaterr";
+    stage = "${downloads}/${policy.qbitCategory}";
     libraries =
       if integrated
       then map (name: layout.roots.${name}) apps
       else ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
     policy = import ../../../../packages/updaterr/_settings.nix {
-      inherit (cfg) autoDownload minSeeders maxMovieGiB maxEpisodeGiB;
+      inherit (cfg) autoDownload addGoblinTrack minSeeders maxMovieGiB maxEpisodeGiB;
     };
     package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;
   in {
@@ -105,8 +106,8 @@ in {
           || (cfg.mediaDir
             == sanctum.media.mediaDir
             && cfg.qbitPort == layout.ports.qbittorrent
-            && lib.all (app: cfg.${app}.port == layout.ports.${app} && cfg.${app}.dataDir == layout.state.${app}) apps);
-        message = "sanctum.updaterr: use the same directories and ports as the enabled media stack.";
+            && lib.all (app: cfg.${app}.port == layout.ports.${app} && cfg.${app}.dataDir == layout.state.${app} && config.nixflix.${app}.config.apiVersion == "v3") apps);
+        message = "sanctum.updaterr: use the same directories and ports as the enabled media stack and the supported v3 APIs.";
       }
     ];
     users.groups.media = {};

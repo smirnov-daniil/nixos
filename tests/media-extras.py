@@ -66,8 +66,11 @@ assert checks["disk_issues"](data) == []
 drive["device"]["device_status"] = 1
 assert checks["disk_issues"](data) == ["SMART sda"]
 items = [{"label": str(i), "current": {"tier": i, "preferredAudio": i == 3}} for i in range(4)]
-jobs = [{"id": "a", "state": "done", "need": "ru"}, {"id": "b", "state": "failed", "need": "ru"}]
-assert summarize(items, jobs) == {"missingRussian": ["0", "1"], "goblin": ["3"], "added": ["a"]}
+jobs = [{"id": "a", "state": "done", "need": "ru", "warning": "partial", "results": [
+            {"ok": True, "added": {"lang": "ru"}, "fileId": 10},
+            {"ok": False}, {"ok": True, "skipped": True}]},
+        {"id": "b", "state": "failed", "need": "ru"}, {"id": "c", "state": "done", "need": "ru"}]
+assert summarize(items, jobs) == {"missingRussian": ["0", "1"], "goblin": ["3"], "added": ["a/10"], "partial": ["a"]}
 
 for app in ("lidarr", "radarr", "sonarr"):
     Path(app + ".xml").write_text("<Config><ApiKey>fixture</ApiKey></Config>")

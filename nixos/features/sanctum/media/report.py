@@ -22,11 +22,17 @@ def summarize(items, jobs):
             missing.append(item["label"])
         if current.get("preferredAudio"):
             preferred.append(item["label"])
-    added = []
+    added, partial = [], []
     for job in jobs:
-        if job.get("state") == "done" and job.get("need") == "ru":
-            added.append(job["id"])
-    return {"missingRussian": sorted(missing), "goblin": sorted(preferred), "added": sorted(added)}
+        if job.get("state") != "done" or job.get("need") != "ru":
+            continue
+        for row in job.get("results") or []:
+            if row.get("ok") and not row.get("skipped") and (row.get("added") or {}).get("lang") == "ru":
+                added.append(f"{job['id']}/{row['fileId']}")
+        if job.get("warning"):
+            partial.append(job["id"])
+    return {"missingRussian": sorted(missing), "goblin": sorted(preferred),
+            "added": sorted(set(added)), "partial": sorted(partial)}
 
 
 def disk_issues(data):
@@ -114,10 +120,13 @@ def main():
             issues.append("Свободное место " + path)
     state["issues"] = sorted(issues)
     new = len(set(state["added"]) - set(previous.get("added", []))) if previous else 0
-    if state["issues"] != previous.get("issues", []) or new:
+    partial = len(set(state["partial"]) - set(previous.get("partial", []))) if previous else 0
+    if state["issues"] != previous.get("issues", []) or new or partial:
         message = cfg["displayName"] + ". " + (", ".join(state["issues"]) or "Проверки прошли")
         if new:
-            message += f". Новых заданий с русским звуком выполнено {new}"
+            message += f". Добавлено русских дорожек {new}"
+        if partial:
+            message += f". Заданий с пропусками {partial}"
         print(message)
         if os.environ.get("TELEGRAM_ENABLED") == "1":
             send(message)

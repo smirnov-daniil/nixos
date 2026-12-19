@@ -30,14 +30,22 @@ function goblin(title) {
   return /(?:^|[^\p{L}\p{N}])(?:гоблин[а]?|голбин[а]?|пучков[а]?|goblin|golbin|puchkov)(?![\p{L}\p{N}])/iu.test(title || '');
 }
 
+function credited(title) {
+  const credits = (title || '').match(/\[[^\]]+\]|\([^)]+\)|\{[^}]+\}|(?:avo|перевод|озвучка)[. :_-]+[\p{L}. ]{3,32}/giu);
+  return Boolean(credits?.some(goblin));
+}
+
 function voiceOrder(a, b) {
-  return Number(goblin(b.title)) - Number(goblin(a.title));
+  return Number(credited(b.title)) - Number(credited(a.title));
 }
 
 function voiceTrack(audio, need) {
   const available = audio.filter(a => a.lang === need);
-  if (need === 'ru') available.sort(voiceOrder);
+  if (need === 'ru') {
+    const named = available.filter(a => goblin(a.title));
+    if (named.length) return named.find(a => a.from === 'tag') || named[0];
+  }
   return available.find(a => a.from === 'tag') || available[0];
 }
 
-Object.assign(module.exports, { goblin, voiceOrder, voiceTrack });
+Object.assign(module.exports, { goblin, credited, voiceOrder, voiceTrack });

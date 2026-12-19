@@ -2,39 +2,68 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./audio');
 
-const { goblin } = require('./policy');
+const { goblin, credited } = require('./policy');
+const { execFileSync } = require('node:child_process');
+const audioFiles = new Map();
+const embedded = new Map();
 
 function preferred(candidate) {
-  if (candidate?.set) return !!candidate.parts?.length && candidate.parts.every(p => goblin(p.title));
-  return goblin(candidate?.title);
+  if (candidate?.set) return !!candidate.parts?.length && candidate.parts.every(p => credited(p.title));
+  return credited(candidate?.title);
+}
+
+function needed(settings, current, candidate) {
+  if (!current) return false;
+  if (current.tier < 2) return true;
+  return settings.addGoblinTrack === true && !current.preferredAudio && (!candidate || preferred(candidate));
 }
 
 function destination(video, named) {
   return path.join(path.dirname(video), path.parse(video).name + (named ? '.Goblin.ru.mka' : '.ru.mka'));
 }
 
+function playable(file) {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false, bigint: true });
+  if (!stat?.isFile() || !stat.size) return false;
+  const stamp = [stat.dev, stat.ino, stat.ctimeNs].join(':');
+  if (audioFiles.has(stamp)) return audioFiles.get(stamp);
+  let ok = false;
+  try {
+    const raw = execFileSync('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-of', 'json',
+      '-show_entries', 'stream=codec_type,sample_rate,channels:stream_tags=language', '-i', file],
+      { timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const streams = JSON.parse(raw).streams;
+    ok = streams.some(s => s.codec_type === 'audio' && s.channels > 0 && Number(s.sample_rate) > 0
+      && /^(ru|rus|und)$/i.test(s.tags?.language || 'und'))
+      && !streams.some(s => s.codec_type === 'video');
+  } catch {}
+  if (audioFiles.size >= 4096) audioFiles.delete(audioFiles.keys().next().value);
+  audioFiles.set(stamp, ok);
+  return ok;
+}
+
 function present(video, named = false) {
   if (!video) return false;
+  if (embedded.has(video) && fs.existsSync(video) && embedded.get(video) === original(video)) return true;
   const dir = path.dirname(video);
-  const prefix = path.parse(video).name.toLowerCase() + '.';
+  const prefix = path.parse(video).name + '.';
   if (!fs.existsSync(dir)) return false;
   return fs.readdirSync(dir).some(name => {
-    const lower = name.toLowerCase();
-    if (!lower.startsWith(prefix) || !/\.(mka|aac|ac3|eac3|dts|flac|mp3|m4a|ogg|opus|wav)$/.test(lower)) return false;
-    if (!/(^|[. _-])(ru|rus|russian|рус)([. _-]|$)/.test(lower.slice(prefix.length))) return false;
-    if (named && !goblin(lower.slice(prefix.length))) return false;
-    const stat = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false });
-    return Boolean(stat?.isFile() && stat.size);
+    if (!name.startsWith(prefix)) return false;
+    const suffix = name.slice(prefix.length);
+    const match = /^(?:(goblin|гоблин|пучков|puchkov|3df_voice)\.)?(ru|rus|russian|рус)\.(mka|aac|ac3|eac3|dts|flac|mp3|m4a|ogg|opus|wav)$/iu.exec(suffix);
+    return Boolean(match && (!named || goblin(match[1])) && playable(path.join(dir, name)));
   });
 }
 
 async function preflight(targets, candidate, staging) {
   const missing = new Set();
   for (const target of targets) {
-    original(target.path);
+    const identity = original(target.path);
     const named = preferred(candidate);
     if (present(target.path, named)) continue;
     const probe = await A.probe(target.path);
+    if (probe.audio.some(a => a.lang === 'ru' && goblin(a.title))) embedded.set(target.path, identity);
     if (!probe.video || !probe.audio.length || probe.audio.some(a => a.lang === 'ru' && (!named || goblin(a.title)))) continue;
     fs.accessSync(path.dirname(target.path), fs.constants.W_OK);
     missing.add(target);
@@ -100,4 +129,4 @@ async function extract({ t, tp, donorPath, track, ref, sync, out, name, need, vi
   };
 }
 
-module.exports = { preferred, present, original, extract, preflight };
+module.exports = { preferred, needed, present, original, extract, preflight };

@@ -264,6 +264,7 @@
       updaterr = {
         enable = true;
         autoDownload = true;
+        addGoblinTrack = true;
         minSeeders = 3;
         maxMovieGiB = 20;
         maxEpisodeGiB = 5;

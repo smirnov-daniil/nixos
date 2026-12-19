@@ -21,12 +21,13 @@ movie = {
 release = {
     "guid": "sample", "title": "Sample.1080p.RUS.ENG", "quality": quality,
     "protocol": "torrent", "indexerId": 1, "indexer": "Test", "seeders": 30,
-    "size": 2**30, "magnetUrl": "magnet:?xt=urn:btih:" + "0" * 40,
+    "size": 2**24, "magnetUrl": "magnet:?xt=urn:btih:" + "0" * 40,
 }
 
 
-preferred = dict(release, guid="puchkov", title="Sample.1080p.RUS.ENG.[Гоблин]", seeders=7, size=2**31)
+preferred = dict(release, guid="puchkov", title="Sample.1080p.RUS.ENG.[Гоблин]", seeders=7, size=2**25)
 second = "second" in sys.argv
+manual = "manual" in sys.argv
 if second:
     movie["movieFile"]["mediaInfo"]["audioLanguages"] = "rus / eng"
 
@@ -80,6 +81,11 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{peer.server_port}"
     root = Path(tmp)
+    if manual:
+        (root / "state.json").write_text(json.dumps({
+            "items": {"radarr:7": {"watch": {"auto": True}}},
+            "settings": {"autoGrab": "any"},
+        }))
     shutil.copyfile("donor.mkv" if second else "original.mkv", root / "sample.mkv")
     movie["movieFile"]["path"] = str(root / "sample.mkv")
     (root / "updaterr-qbit").write_text(json.dumps({"username": "test", "password": "test"}))
@@ -93,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
             assert proc.poll() is None
             try:
                 proposals = api("proposals")
-                if proposals and writes:
+                if proposals and (manual or writes):
                     break
             except URLError:
                 pass
@@ -102,7 +108,8 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
             raise AssertionError(api("log"))
         settings = api("settings")["settings"]
         assert settings["mergeOnly"]
-        assert settings["language"] == "ru" and settings["autoGrab"] == "any"
+        assert settings["language"] == "ru" and settings["autoGrab"] == ("off" if manual else "any")
+        assert settings["addGoblinTrack"]
         assert settings["autoMinSeeders"] == settings["minSeeders"] == 4
         assert settings["mergeMaxDonorGB"] == 18 and settings["maxEpisodeSizeGB"] == 6
         api("settings", "PUT", 403)
@@ -113,6 +120,9 @@ with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(("127.0.0.1", 0),
         assert candidate["title"] == preferred["title"]
         if second:
             assert len(proposals[0]["candidates"]) == 1
+        if manual:
+            assert writes == []
+            api(f"proposals/{proposals[0]['id']}/grab/{candidate['cid']}", "POST")
         assert writes == ["/api/v2/torrents/add"]
     finally:
         proc.terminate()

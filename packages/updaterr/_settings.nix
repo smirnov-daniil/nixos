@@ -1,5 +1,6 @@
 {
   autoDownload,
+  addGoblinTrack,
   minSeeders,
   maxMovieGiB,
   maxEpisodeGiB,
@@ -15,7 +16,7 @@
     if autoDownload
     then "any"
     else "off";
-  inherit minSeeders;
+  inherit minSeeders addGoblinTrack;
   autoMinSeeders = minSeeders;
   mergeMaxDonorGB = maxMovieGiB;
   maxEpisodeSizeGB = maxEpisodeGiB;
