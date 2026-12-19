@@ -29,14 +29,14 @@ assert plan["song"] == [[single]]
 assert not m["plan"](rows, set(), {("елка", "альбом")})["album"]
 jobs = []
 for r in rows[:5]:
-    assert m["reserve"](jobs, "album", [r], gib, 120 * gib)
-assert not m["reserve"](jobs, "album", [rows[6]], gib, 120 * gib)
-assert not m["reserve"](jobs, "song", [rows[1]], gib, 120 * gib)
-assert not m["reserve"](jobs, "song", [single], gib, 111 * gib)
-assert m["reserve"](jobs, "song", [single], gib, 112 * gib)
+    assert m["reserve"](jobs, "album", [r], gib, 120 * gib, "fixture")
+assert not m["reserve"](jobs, "album", [rows[6]], gib, 120 * gib, "fixture")
+assert not m["reserve"](jobs, "song", [rows[1]], gib, 120 * gib, "fixture")
+assert not m["reserve"](jobs, "song", [single], gib, 111 * gib, "fixture")
+assert m["reserve"](jobs, "song", [single], gib, 112 * gib, "fixture")
 for i in range(19):
-    assert m["reserve"](jobs, "song", [dict(single, title=f"single {i}")], 1000, 130 * gib)
-assert not m["reserve"](jobs, "song", [rows[-1]], 1000, 130 * gib)
+    assert m["reserve"](jobs, "song", [dict(single, title=f"single {i}")], 1000, 130 * gib, "fixture")
+assert not m["reserve"](jobs, "song", [rows[-1]], 1000, 130 * gib, "fixture")
 item = dict(filename="Other - Песня 0.flac", length=180, size=24000000)
 response = [dict(hasFreeUploadSlot=True, username="peer", files=[item])]
 assert m["choose"]([single], response)[2] == item
@@ -100,6 +100,12 @@ m["daemon"](*sys.argv[2:])"""
                         check_local_torrent(folder)
                     else:
                         assert "isLoggedIn" in m["sl"]("server").json()
+                        try:
+                            m["sl"]("transfers/downloads/batches", json={"id": "invalid", "files": []})
+                        except requests.HTTPError as error:
+                            assert error.response.status_code == 400
+                        else:
+                            raise AssertionError("invalid batch accepted")
                     break
                 except requests.ConnectionError:
                     time.sleep(0.25)
@@ -139,6 +145,64 @@ def cached(path, **kw):
 
 with patch.dict(m["soul"].__globals__, sl=cached):
     assert m["soul"]([single])[0] == item["size"]
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    likes = root / "likes.csv"
+    track = dict(single, id="42")
+    with likes.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=track)
+        writer.writeheader()
+        writer.writerow(track)
+    submitted = []
+    observed = []
+
+    def queue(path, **kw):
+        if path == "server":
+            return SimpleNamespace(json=lambda: {"isLoggedIn": True})
+        if path == "transfers/downloads/batches":
+            payload = kw["json"]
+            assert payload["files"] == [{"filename": item["filename"], "size": item["size"]}]
+            assert payload["username"] == "peer"
+            submitted.append(payload["id"])
+            if len(submitted) == 1:
+                return SimpleNamespace(status_code=200, json=lambda: {"failures": [{"filename": item["filename"]}]})
+            raise m["requests"].Timeout
+        if path.startswith("transfers/"):
+            assert path == "transfers/downloads/batches/" + submitted[-1]
+            return SimpleNamespace(json=lambda: {"id": submitted[-1], "transfers": observed})
+        return cached(path, **kw)
+
+    def state():
+        return json.loads((root / "ledger.json").read_text())
+
+    def status():
+        return json.loads((root / "status.json").read_text())
+
+    with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=root, SONGS=root,
+                    inventory=lambda: (set(), set()), indexers=lambda: [], sl=queue,
+                    request=lambda *args, **kw: SimpleNamespace(json=lambda: [], cookies=True),
+                    secret=lambda label: "fixture"), patch("shutil.disk_usage", return_value=SimpleNamespace(free=300 * gib)):
+        m["worker"]()
+        assert status()["song"] == 0 and state()["tried"] == {"song:42": "rejected"}
+        (root / "ledger.json").unlink()
+        m["worker"]()
+        assert status()["unconfirmed"] == 1 and state()["tried"] == {"song:42": "reserved"}
+        assert "peer" not in json.dumps(state())
+        m["worker"]()
+        assert status()["unconfirmed"] == 1
+        observed.append({"id": "accepted"})
+        m["worker"]()
+        assert status()["unconfirmed"] == 0 and state()["tried"] == {"song:42": "submitted"}
+        assert state()["jobs"][0]["reference"] == submitted[-1] and len(submitted) == 2
+
+    waiting = {"tried": {}, "jobs": []}
+    assert m["reserve"](waiting["jobs"], "album", [track], gib, 120 * gib, "f" * 40)
+    m["reconcile"](waiting, [{"hash": "e" * 40}])
+    assert waiting["jobs"][0]["status"] == "reserved"
+    m["reconcile"](waiting, [{"hash": "f" * 40}])
+    assert waiting["jobs"][0]["status"] == "submitted" and waiting["tried"] == {"album:42": "submitted"}
+
 
 def indexer_api(url, **kw):
     if url.endswith("/indexer"):

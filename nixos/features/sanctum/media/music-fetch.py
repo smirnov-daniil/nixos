@@ -15,7 +15,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path, PureWindowsPath
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 import fastbencode
 import mutagen
@@ -230,8 +230,23 @@ def soul(group):
     if not result:
         return None
     _, user, item = result
-    endpoint = "transfers/downloads/" + quote(user, safe="")
-    return item["size"], lambda: sl(endpoint, json=[item])
+    batch = str(uuid.uuid4())
+
+    def add():
+        try:
+            response = sl("transfers/downloads/batches", json={
+                "id": batch, "username": user, "files": [{"filename": item["filename"], "size": item["size"]}],
+            })
+        except requests.HTTPError as error:
+            if error.response.status_code in {400, 403, 404, 429}:
+                raise Rejected from error
+            raise
+        if response.status_code == 200 and response.json().get("failures"):
+            raise Rejected
+        if response.status_code != 201:
+            raise RuntimeError("queue")
+
+    return item["size"], batch, add
 
 
 def metadata(raw, group):
@@ -262,6 +277,10 @@ def indexers():
     enabled = [(order[norm(i["name"])], int(i["id"])) for i in configured
                if i.get("enable") and norm(i["name"]) in order]
     return [i for _, i in sorted(enabled)]
+
+
+class Rejected(Exception):
+    pass
 
 
 class Unavailable(Exception):
@@ -325,7 +344,7 @@ def torrent(group, sources, stats):
                                    files={"torrents": ("album.torrent", raw)})
                 if digest not in response.json()["added_torrent_ids"]:
                     raise RuntimeError("queue")
-            return size, add
+            return size, digest, add
     if not reached:
         raise Unavailable
     return None
@@ -335,12 +354,12 @@ def budget(jobs, size, free):
     return free >= RESERVE + 2 * (size + sum(j["bytes"] for j in jobs))
 
 
-def reserve(jobs, kind, group, size, free):
+def reserve(jobs, kind, group, size, free, reference):
     if not budget(jobs, size, free) or sum(j["kind"] == kind for j in jobs) >= LIMIT[kind]:
         return False
     if any(key(row, "title") == key(old, "title") for job in jobs for old in job["rows"] for row in group):
         return False
-    jobs.append({"kind": kind, "rows": group, "bytes": size, "status": "reserved"})
+    jobs.append({"kind": kind, "rows": group, "bytes": size, "status": "reserved", "reference": reference})
     return True
 
 
@@ -433,10 +452,31 @@ def import_ready(jobs, existing, completed):
     return files
 
 
+def reconcile(state, torrents):
+    hashes = {t["hash"] for t in torrents}
+    for job in state["jobs"]:
+        if job.get("status") != "reserved" or not job.get("reference"):
+            continue
+        reference = job["reference"]
+        if job["kind"] == "album":
+            if reference not in hashes:
+                continue
+        else:
+            try:
+                batch = sl(f"transfers/downloads/batches/{uuid.UUID(reference)}").json()
+                if batch.get("id") != reference or not batch.get("transfers"):
+                    continue
+            except (requests.RequestException, ValueError):
+                continue
+        job["status"] = "submitted"
+        state["tried"][job["kind"] + ":" + job["rows"][0]["id"]] = "submitted"
+
+
 def report(state):
     write(STATE / "ledger.json", json.dumps(state, ensure_ascii=False))
     status = {k: sum(j["kind"] == k for j in state["jobs"]) for k in LIMIT}
     status.update(state["stats"])
+    status["unconfirmed"] = sum(j.get("status") == "reserved" for j in state["jobs"])
     write(STATE / "status.json", json.dumps(status))
 
 
@@ -450,14 +490,17 @@ def worker():
     stats = state["stats"] = {}
     existing, folders = inventory()
     completed = []
+    torrents = []
     try:
         login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
                         headers={"Referer": QB_ORIGIN})
         if not login.cookies:
             raise RuntimeError("login")
-        completed = completed_albums(request(QB + "torrents/info").json(), stats)
+        torrents = request(QB + "torrents/info").json()
+        completed = completed_albums(torrents, stats)
     except Exception as error:
         stats["album_error"] = type(error).__name__
+    reconcile(state, torrents)
     stats["files"] = import_ready(jobs, existing, completed)
     stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
     try:
@@ -523,18 +566,28 @@ def worker():
                 if not result:
                     state["tried"][token] = "no_match"
                     continue
-                size, enqueue = result
-                if reserve(jobs, kind, group, size, shutil.disk_usage(MEDIA).free):
-                    report(state)
+                size, reference, enqueue = result
+                if not reserve(jobs, kind, group, size, shutil.disk_usage(MEDIA).free, reference):
+                    del state["tried"][token]
+                    continue
+                state["tried"][token] = "reserved"
+                report(state)
+                try:
                     enqueue()
-                    jobs[-1]["status"] = "submitted"
-                    state["tried"][token] = "submitted"
+                except Rejected:
+                    jobs.pop()
+                    state["tried"][token] = "rejected"
+                    stats[kind + "_last_error"] = "rejected"
+                    break
+                jobs[-1]["status"] = "submitted"
+                state["tried"][token] = "submitted"
             except Unavailable:
                 del state["tried"][token]
                 stats["album_error"] = "unavailable"
                 break
             except Exception as error:
-                state["tried"][token] = type(error).__name__
+                if state["tried"][token] != "reserved":
+                    state["tried"][token] = type(error).__name__
                 stats[kind + "_last_error"] = type(error).__name__
                 if isinstance(error, requests.RequestException):
                     break
