@@ -58,6 +58,11 @@
     };
     users.users.operator.isNormalUser = true;
     sanctum.updaterr.enable = true;
+    fileSystems."/mnt/media" = {
+      fsType = "btrfs";
+      device = "/dev/fixture";
+      options = ["subvol=/collection/a"];
+    };
     nixflix = {
       jellyfin.network.internalHttpPort = 18096;
       seerr.port = 15055;
@@ -71,6 +76,12 @@
     sanctum.updaterr.enable = true;
     sanctum.updaterr.sonarr.port = 11111;
     sanctum.media.stateDir = "/srv/media/private";
+    fileSystems."/srv/media" = {
+      fsType = "btrfs";
+      device = "/dev/example";
+      options = ["subvol=wrong"];
+    };
+    sanctum.media.subvolume = "expected";
     sanctum.media.preferences.applications = ["jellyfin"];
     nixflix.jellyfin.plugins."Intro Skipper".package = null;
     sanctum.media.trackfs = {
@@ -113,6 +124,7 @@
 in
   assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [local managed];
   assert rejected "separate the media";
+  assert rejected "subvol=expected";
   assert rejected "requires application-owned state";
   assert rejected "stay inside the music library";
   assert rejected "must be unique and separate";
@@ -121,6 +133,7 @@ in
   assert rejected "nixflix.radarr.config.hostConfig.port";
   assert rejected "use the same directories and ports";
   assert rejected "no packaged Intro Skipper";
+  assert managed.sanctum.media.subvolume == "collection/a";
   assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
   assert managed.sanctum.media.preferences.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
@@ -182,6 +195,7 @@ in
   assert lib.all (n: managed.users.users.${n}.uid == ids.${n}) (builtins.attrNames ids);
   assert managed.users.groups.media.gid == 987;
   assert lib.all guarded (daemons ++ ["nixflix-setup-dirs"]);
+  assert lib.elem "-/srv/lidarr" local.systemd.services.bazarr.serviceConfig.InaccessiblePaths;
   assert lib.all disabled ["jellyfin-api-key" "jellyfin-libraries" "seerr-setup" "sonarr-rootfolders" "prowlarr-indexers" "lidarr-qualityprofiles"];
   assert !lib.hasInfix "ExecStartPre=" (localUnit "jellyfin").text;
   assert local.services.qbittorrent.configFile == null && local.services.qbittorrent.serverConfig == {};

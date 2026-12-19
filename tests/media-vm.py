@@ -80,7 +80,7 @@ with subtest("Reject nested subvolumes, absent disks and wrong subvolumes"):
     machine.succeed(f"btrfs subvolume create /mnt/data/wrong && mount -t btrfs -o subvol=wrong /dev/vdb {media}")
     machine.fail(f"systemctl start {setup}")
     machine.succeed(
-        f"test ! -e {media}/downloads && umount {media} && mount -t btrfs -o subvol=media /dev/vdb {media} && systemctl reset-failed"
+        f"test ! -e {media}/downloads && umount {media} && mount -t btrfs -o subvol={layout['subvolume']} /dev/vdb {media} && systemctl reset-failed"
     )
     verify_music()
 
@@ -131,7 +131,7 @@ with subtest("Import within each service mount namespace and preserve the queue"
     machine.succeed("python /etc/media-api.py plugins")
     for name in services:
         ns = f"pid=$(systemctl show -p MainPID --value {name}); nsenter -t $pid -m --"
-        machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T /mnt/data/media/music | grep -qw ro")
+        machine.succeed(f"{ns} findmnt -rn -o VFS-OPTIONS -T /mnt/data/{layout['subvolume']}/music | grep -qw ro")
         for path in ("/srv/lidarr", "/srv/qbittorrent", f"{media}/torrent"):
             machine.succeed(f"{ns} runuser -u {name} -- test ! -x {path}")
 

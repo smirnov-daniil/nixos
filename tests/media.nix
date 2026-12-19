@@ -46,6 +46,7 @@
         nixpkgs.config.allowUnfree = true;
         sanctum.media = {
           mediaDir = "/srv/fixture-media";
+          subvolume = "fixture-store";
           stateDir = "/var/lib/fixture-media";
         };
         nixflix = {
@@ -60,6 +61,7 @@
         services.bazarr.settings.general.port = 16767;
         environment.etc."fixture-layout.json".text = builtins.toJSON {
           inherit mediaDir stateDir jellyfinAdmin;
+          inherit (config.sanctum.media) subvolume;
           inherit (layout) setup torrent;
           xmlCredentials = layout.xmlCredentials layout.arr;
           ports = lib.genAttrs layout.daemons (name: config.sanctum.services.${layout.alias name}.port);
@@ -116,8 +118,8 @@
             script = ''
               set -eu
               mkdir -p ${mediaDir}
-              if ! test -d /mnt/data/media; then btrfs subvolume create /mnt/data/media; fi
-              mount -t btrfs -o subvol=media /dev/vdb ${mediaDir}
+              if ! test -d /mnt/data/${config.sanctum.media.subvolume}; then btrfs subvolume create /mnt/data/${config.sanctum.media.subvolume}; fi
+              mount -t btrfs -o subvol=${config.sanctum.media.subvolume} /dev/vdb ${mediaDir}
             '';
           };
           nixflix-setup-dirs = {

@@ -1,21 +1,23 @@
-{config, ...}: {
+{
+  config,
+  lib,
+  ...
+}: let
+  volumes = import ./_volumes.nix {inherit lib;};
+in {
   sanctum.media = {
     enable = true;
     configureApplications = false;
     requiredPaths = ["${config.sanctum.media.stateDir}/.enabled"];
-    inaccessiblePaths = [
-      "/srv/sonarr"
-      "/srv/radarr"
-      "/srv/lidarr"
-      "/srv/prowlarr"
-      "/srv/bazarr"
-      "/srv/jellyfin"
-      "/srv/qbittorrent"
-      "/var/lib/private/jellyseerr"
-      "/var/lib/private/prowlarr"
-      "${config.sanctum.media.mediaDir}/torrent"
-    ];
-    jellyfinAlias = "/srv/jellyfin";
+    inaccessiblePaths =
+      (builtins.attrValues (removeAttrs volumes ["backups" "media"]))
+      ++ [
+        "/srv/lidarr"
+        "/var/lib/private/jellyseerr"
+        "/var/lib/private/prowlarr"
+        "${config.sanctum.media.mediaDir}/torrent"
+      ];
+    jellyfinAlias = volumes.jellyfin;
     uids = {
       sonarr = 274;
       radarr = 275;

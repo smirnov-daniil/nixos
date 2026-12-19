@@ -11,21 +11,14 @@
       inherit partitions;
     };
   };
-  names = ["backups" "bazarr" "jellyfin" "media" "prowlarr" "qbittorrent" "radarr" "sonarr"];
-  subvolumes = lib.genAttrs names (name: {
-    mountpoint = "/srv/${name}";
-    mountOptions = ["compress=zstd" "noatime"];
-  });
+  volumes = import ./_volumes.nix {inherit lib;};
+  subvolumes =
+    lib.mapAttrs (_: mountpoint: {
+      inherit mountpoint;
+      mountOptions = ["compress=zstd" "noatime"];
+    })
+    volumes;
 in {
-  config.fileSystems =
-    {
-      "/".options = lib.mkForce ["x-initrd.mount"];
-    }
-    // lib.mapAttrs' (name: volume:
-      lib.nameValuePair volume.mountpoint {
-        options = lib.mkForce (["subvol=${name}"] ++ volume.mountOptions);
-      })
-    subvolumes;
   config.disko.rootMountPoint = "/mnt/disko-tai-lung";
   config.disko.devices.disk = {
     system = existingDisk "/dev/disk/by-id/wwn-0x5001b448b8949574" {

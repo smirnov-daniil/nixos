@@ -8,6 +8,11 @@
   cfg = config.sanctum.media;
   inherit (cfg) mediaDir stateDir;
   inherit (cfg) configureApplications;
+  volume = config.fileSystems.${mediaDir} or null;
+  subvolumes =
+    if volume == null
+    then []
+    else map (option: lib.removePrefix "/" (lib.removePrefix "subvol=" option)) (lib.filter (lib.hasPrefix "subvol=") volume.options);
   layout = import ./_layout.nix {inherit config lib;};
   inherit (layout) roots categories downloads torrent paths state;
   libraries = builtins.attrValues roots;
@@ -43,8 +48,20 @@
     ++ (map (path: "d ${path} 2770 root media -") shared)
   ));
 in {
+  options.sanctum.media.subvolume = lib.mkOption {
+    type = lib.types.strMatching "[A-Za-z0-9_@-]+(/[A-Za-z0-9_@-]+)*";
+    default =
+      if subvolumes == []
+      then "media"
+      else builtins.head subvolumes;
+    description = "Expected Btrfs subvolume relative to its top level. Defaults to the configured mount or media for external mounts.";
+  };
   config = mkIf cfg.enable {
     assertions = [
+      {
+        assertion = volume == null || (volume.fsType == "btrfs" && subvolumes == [cfg.subvolume]);
+        message = "sanctum.media: ${mediaDir} must mount one Btrfs subvolume with subvol=${cfg.subvolume}.";
+      }
       {
         assertion = !lib.hasPrefix "${mediaDir}/" "${stateDir}/" && !lib.hasPrefix "${stateDir}/" "${mediaDir}/";
         message = "sanctum.media: separate the media and private state trees.";
@@ -110,7 +127,7 @@ in {
           path = [pkgs.util-linux pkgs.btrfs-progs pkgs.coreutils];
           script = mkForce ''
             set -eu
-            test "$(findmnt -rn -o FSTYPE,FSROOT -M ${mediaDir})" = "btrfs /media"
+            test "$(findmnt -rn -o FSTYPE,FSROOT -M ${mediaDir})" = "btrfs /${cfg.subvolume}"
             rootid=$(btrfs inspect-internal rootid ${mediaDir})
             for path in ${lib.escapeShellArgs (libraries ++ shared)}; do
               test "$(realpath -m "$path")" = "$path"

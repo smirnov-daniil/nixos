@@ -10,6 +10,7 @@
     ...
   }: let
     lan = "enp3s0";
+    volumes = import ./_volumes.nix {inherit lib;};
   in {
     imports = [
       inputs.nix-minecraft.nixosModules.minecraft-servers
@@ -202,13 +203,14 @@
     sanctum = {
       displayName = "Tai Lung";
       terminalUser = config.preferences.user.name;
+      media.mediaDir = volumes.media;
       media.jellyfinAdmin = config.preferences.user.name;
       jellystat.enable = true;
       scrutiny.enable = true;
       uptime-kuma.enable = true;
       media.backup = {
         enable = true;
-        mountPoint = "/srv/backups";
+        mountPoint = volumes.backups;
       };
       media.beets.enable = true;
       media.report.enable = true;

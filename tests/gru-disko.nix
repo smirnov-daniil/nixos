@@ -4,7 +4,9 @@
     pkgs,
     ...
   }: let
-    host = self.nixosConfigurations.gru.config;
+    node = self.nixosConfigurations.gru;
+    host = node.config;
+    extended = (node.extendModules {modules = [{fileSystems."/".options = ["relatime"];}];}).config.fileSystems;
     disks = host.disko.devices.disk;
     disk = disks.system;
     partitions = disk.content.partitions;
@@ -18,7 +20,8 @@
     assert partitions.esp._index == 1 && partitions.root._index == 3;
     assert lib.all (mount: !mount.autoFormat && !mount.autoResize) (lib.attrValues fs);
     assert fs."/".fsType == "ext4" && fs."/".device == "/dev/disk/by-uuid/9d94b5eb-e70c-4189-8bec-e23fe27364d2";
-    assert fs."/".options == ["x-initrd.mount"];
+    assert lib.elem "x-initrd.mount" fs."/".options;
+    assert lib.all (option: lib.elem option extended."/".options) ["x-initrd.mount" "relatime"];
     assert fs."/boot".fsType == "vfat" && fs."/boot".device == "/dev/disk/by-uuid/F14B-6470";
     assert fs."/boot".options == ["fmask=0022" "dmask=0022"];
     assert map (swap: {inherit (swap) device size;}) host.swapDevices
