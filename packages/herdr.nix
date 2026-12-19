@@ -1,8 +1,5 @@
 {inputs, ...}: {
-  perSystem = {
-    pkgs,
-    ...
-  }: let
+  perSystem = {pkgs, ...}: let
     herdrBase = pkgs.callPackage "${inputs.herdr}/nix/package.nix" {};
   in {
     packages.herdr = inputs.wrappers.lib.wrapPackage {

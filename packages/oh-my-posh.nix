@@ -56,7 +56,7 @@
             [blocks.segments.properties]
               change_id_min_len = 8
               fetch_status = true
-              ignore_working_copy = false
+              ignore_working_copy = true
               fetch_ahead_counter = true
               ahead_icon = '⇡'
 
