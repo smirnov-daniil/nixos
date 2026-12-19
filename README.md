@@ -505,7 +505,7 @@ See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lu
 
 ## Add a feature
 
-For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.nix` and add the name to `serviceNames` in [the Sanctum aggregate](nixos/features/sanctum/default.nix). That list also generates both module checks. Skip the manual `leaves` and `enabledLeaves` entries below.
+For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.nix` and add the name to `serviceNames` in [the Sanctum aggregate](nixos/features/sanctum/default.nix). That list also generates both module checks. Skip the manual `enabledLeaves` fixture below.
 
 For other features, create `nixos/features/<name>.nix` as a flake-parts module:
 
@@ -532,12 +532,12 @@ Then:
 
 1. Import only the feature's actual prerequisites. Do not import a large aggregate merely to obtain one option.
 2. Use an `enable` option when importing the module would otherwise change the system.
-3. Add the module to `leaves` in `tests/nixos-modules.nix`.
+3. [Module checks](tests/nixos-modules.nix) discover exported leaves automatically. Register only aggregate modules under `aggregates`.
 4. Add an `enabledLeaves` fixture when its enabled configuration should be evaluated too.
 5. Add it to an aggregate only when every consumer of that aggregate should receive it.
 6. Import it from the selected host's `<host>-configuration` module and enable its options there.
 
-Run `devenv shell flake-test nixos-inventory` to compare `nixosModules` exports with `leaves`, `aggregates` and the three expected module names for each host. To evaluate the new module itself, run `devenv shell flake-test nixos-module-<name>` and, if applicable, `devenv shell flake-test nixos-enabled-<name>`.
+Run `devenv shell flake-test nixos-inventory` to check the Sanctum registry, aggregate exports and three module names per host. To evaluate the new module itself, run `devenv shell flake-test nixos-module-<name>` and, if applicable, `devenv shell flake-test nixos-enabled-<name>`.
 
 ## Add a package
 

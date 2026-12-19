@@ -1,6 +1,7 @@
 {
   self,
   inputs,
+  valid,
   lib,
   pkgs,
 }: let
@@ -46,7 +47,7 @@
     inherit (cfg.preferences.user) name;
   in
     assert cfg.features.deploy-rs.server.user == name && cfg.features.rex-session.user == name && sanctum.terminalUser == name;
-    assert cfg.sops.age.keyFile == "${cfg.users.users.${name}.home}/.config/sops/age/keys.txt";
+    assert valid cfg;
     assert lib.elem services.tailscale.interfaceName trustedInterfaces == services.tailscale.enable;
     assert lib.all (port: lib.elem port allowedTCPPorts) services.openssh.ports;
     assert lib.all (service: exists service == sanctum.media.enable) ["jellyfin" "qbittorrent" "radarr" "updaterr"];
