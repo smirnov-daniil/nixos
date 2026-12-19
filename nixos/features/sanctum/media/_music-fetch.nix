@@ -64,7 +64,7 @@
         RestartSec = 30;
         ReadWritePaths = [layout.downloaderPaths.${name}];
         InaccessiblePaths = [layout.roots.lidarr layout.downloads];
-        IPAddressDeny = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" "169.254.0.0/16" "fe80::/10"];
+        IPAddressDeny = lib.unique (layout.privateNetworks ++ ["169.254.0.0/16" "fe80::/10"] ++ lib.concatMap (rule: rule.ipCidr or []) config.services.browsec-headless.tun.routing.direct);
         IPAddressAllow = cfg.allowedNetworks;
         Nice = 10;
       };

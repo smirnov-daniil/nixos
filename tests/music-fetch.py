@@ -333,7 +333,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         inventory=lambda: ({}, set()), request=offline_queue, secret=lambda label: "fixture",
                         info=lambda path: tags[path.stem], publish=capture,
                         indexers=lambda: sys.exit("unexpected search")):
-            m["worker"]()
+            assert m["worker"]() == "Unusable likes export: " + reason
         assert published == ["a"]
         assert json.loads((root / "status.json").read_text())["likes_error"] == reason
         likes.unlink(missing_ok=True)

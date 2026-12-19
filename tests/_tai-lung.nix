@@ -101,6 +101,7 @@
     assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
     assert browsec.tun.users == layout.searchers ++ layout.downloaders && browsec.tun.routing.default == "proxy";
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
+    assert lib.all (name: lib.all (cidr: lib.elem cidr units.${name}.serviceConfig.IPAddressDeny) (lib.concatMap (rule: rule.ipCidr or []) browsec.tun.routing.direct)) layout.downloaders;
     assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
     assert !(browsecUnit.unitConfig ? ConditionPathExists);
     assert browsecSecret.owner == "root" && browsecSecret.mode == "0400" && browsecSecret.restartUnits == ["browsec-headless.service"];

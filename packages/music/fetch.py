@@ -494,7 +494,7 @@ def worker():
         stats["likes_error"] = type(error).__name__
     report(state)
     if "likes_error" in stats:
-        return
+        return "Unusable likes export: " + stats["likes_error"]
     if LIMIT["album"] and "album_error" not in stats:
         try:
             sources = indexers()
@@ -582,7 +582,7 @@ def worker():
 if __name__ == "__main__":
     try:
         if sys.argv[1] == "run":
-            worker()
+            sys.exit(worker())
         else:
             daemon(*sys.argv[1:])
     except Exception as error:

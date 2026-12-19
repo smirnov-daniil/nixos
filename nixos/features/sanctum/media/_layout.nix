@@ -52,6 +52,7 @@
 in {
   inherit qbData arr videos libraries daemons roots categories downloads torrent paths state ports trackfs xml url api serviceState downloaders likes;
   inherit downloaderPaths;
+  privateNetworks = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"];
   yandexTarget = "${roots.lidarr}/Yandex";
   playlists = "${roots.lidarr}/Playlists";
   navidromeDatabase = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";
