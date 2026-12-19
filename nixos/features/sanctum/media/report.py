@@ -41,14 +41,22 @@ def disk_issues(data):
     return issues
 
 
-def import_issues(app, port):
+def import_issues(app, api):
     path = Path(os.environ["CREDENTIALS_DIRECTORY"]) / (app + ".xml")
-    version = "v1" if app == "lidarr" else "v3"
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/{version}/queue?pageSize=100",
-                                     headers={"X-Api-Key": ET.parse(path).findtext("ApiKey")})
-    rows = fetch(request)["records"]
-    failed = sum(row.get("trackedDownloadState") in ("importBlocked", "importPending") and
-                 row.get("trackedDownloadStatus") in ("warning", "error") for row in rows)
+    headers = {"X-Api-Key": ET.parse(path).findtext("ApiKey")}
+    page, seen, failed = 1, 0, 0
+    while True:
+        url = f"{api}/queue?page={page}&pageSize=100"
+        result = fetch(urllib.request.Request(url, headers=headers))
+        rows = result["records"]
+        if result["page"] != page or (not rows and seen < result["totalRecords"]):
+            raise ValueError("Invalid queue page")
+        failed += sum(row.get("trackedDownloadState") in ("importBlocked", "importPending") and
+                      row.get("trackedDownloadStatus") in ("warning", "error") for row in rows)
+        seen += len(rows)
+        if seen >= result["totalRecords"]:
+            break
+        page += 1
     return [f"{app} ошибки импорта {failed}"] if failed else []
 
 
@@ -84,9 +92,9 @@ def main():
             issues.extend(disk_issues(fetch(f"http://127.0.0.1:{cfg['scrutiny']}/api/summary")))
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             issues.append("Scrutiny API")
-    for app, port in cfg["ports"].items():
+    for app, api in cfg["api"].items():
         try:
-            issues.extend(import_issues(app, port))
+            issues.extend(import_issues(app, api))
         except (OSError, ValueError, KeyError, TypeError, ET.ParseError):
             issues.append(app + " API")
     for service in cfg["active"]:

@@ -11,6 +11,11 @@ import fastbencode
 m = runpy.run_path(sys.argv[1])
 assert m["MEDIA"] == Path("/srv/fixture")
 assert m["PROW"] == "http://127.0.0.1:19696"
+assert m["CONFIG"]["lidarrApi"] == "http://127.0.0.1:18686/api/v1"
+assert m["TARGET"] == Path("/srv/fixture/music/Yandex")
+assert m["ALBUMS"] == Path("/srv/fixture/likes/tai-albums")
+assert m["LIKES"] == Path("/var/lib/tai-yandex-music/likes.csv")
+assert m["STATE"] == Path("/var/lib/tai-music-fetch")
 gib = m["GIB"]
 rows = [dict(artist="Ёлка", album="Альбом", title=f"Песня {i}", seconds="180", status="missing")
         for i in range(7)]

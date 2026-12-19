@@ -138,7 +138,7 @@ in {
           PRIMARY_LANGUAGE = policy.language;
           SECOND_LANGUAGE = policy.secondLanguage;
           UPDATE_CHECK = "false";
-          DATA_DIR = "/var/lib/updaterr";
+          DATA_DIR = layout.serviceState.updaterr;
           STAGING_DIR = stage;
           LIBRARY_ROOTS = builtins.toJSON libraries;
           QBIT_URL = "http://127.0.0.1:${toString cfg.qbitPort}";
@@ -152,7 +152,7 @@ in {
         Group = "media";
         StateDirectory = "updaterr";
         StateDirectoryMode = "0700";
-        WorkingDirectory = "/var/lib/updaterr";
+        WorkingDirectory = layout.serviceState.updaterr;
         LoadCredential =
           if integrated
           then layout.xmlCredentials apps

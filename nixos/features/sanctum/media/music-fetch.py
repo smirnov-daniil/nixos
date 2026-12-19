@@ -22,12 +22,12 @@ import requests
 
 CONFIG = json.loads(Path(os.environ["MUSIC_FETCH_CONFIG"]).read_bytes())
 MEDIA = Path(CONFIG["mediaDir"])
-MUSIC = MEDIA / "music"
-TARGET = MUSIC / "Yandex"
-ALBUMS = MEDIA / "likes/tai-albums"
-SONGS = MEDIA / "likes/tai-soul"
-STATE = Path("/var/lib/tai-music-fetch")
-LIKES = Path("/var/lib/tai-yandex-music/likes.csv")
+MUSIC = Path(CONFIG["library"])
+TARGET = Path(CONFIG["yandexTarget"])
+ALBUMS = Path(CONFIG["downloaderPaths"]["tai-albums"])
+SONGS = Path(CONFIG["downloaderPaths"]["tai-soul"])
+STATE = Path(CONFIG["state"])
+LIKES = Path(CONFIG["likesFile"])
 GIB = 1024 ** 3
 LIMIT = CONFIG["limits"]
 RESERVE = CONFIG["reserveGiB"] * GIB
@@ -257,7 +257,7 @@ def metadata(raw, group):
 
 def indexers():
     order = {"nonameclub": 0, "nonameclubl": 1, "rutracker": 2, "rutrackerorg": 2}
-    configured = request(PROW + "/api/v1/indexer", headers=header("prowlarr")).json()
+    configured = request(CONFIG["prowlarrApi"] + "/indexer", headers=header("prowlarr")).json()
     enabled = [(order[norm(i["name"])], int(i["id"])) for i in configured
                if i.get("enable") and norm(i["name"]) in order]
     return [i for _, i in sorted(enabled)]
@@ -418,7 +418,7 @@ def import_ready(jobs, existing, completed):
             wanted[key(row, "title")] = row
     files = {"song": Counter(), "album": Counter()}
     for root in [SONGS / "done", *completed]:
-        if not root.is_dir() or root.is_symlink() or not root.resolve().is_relative_to(MEDIA / "likes"):
+        if not root.is_dir() or root.is_symlink() or root.resolve() != root:
             continue
         counts = files["song" if root == SONGS / "done" else "album"]
         for path in root.rglob("*"):
@@ -463,7 +463,7 @@ def worker():
             state["tried"] = {k: v for k, v in state["tried"].items()
                               if not k.startswith("album:") or v in ("submitted", "reserved")}
             state["sources"] = sources
-        lidarr = f"http://127.0.0.1:{CONFIG['lidarrPort']}/api/v1/"
+        lidarr = CONFIG["lidarrApi"] + "/"
         artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
         albums = request(lidarr + "album", headers=header("lidarr")).json()
         for album in albums:

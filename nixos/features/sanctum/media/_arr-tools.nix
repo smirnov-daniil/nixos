@@ -9,8 +9,7 @@
   layout = import ./_layout.nix {inherit config lib;};
   apps = layout.videos;
   all = layout.libraries;
-  inherit (layout) folder;
-  url = app: "http://127.0.0.1:${toString layout.ports.${app}}";
+  inherit (layout) folder url;
   client = names: {
     after = map (app: "${app}.service") names;
     unitConfig.ConditionPathExists = media.requiredPaths;

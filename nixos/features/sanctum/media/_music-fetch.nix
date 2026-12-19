@@ -7,13 +7,12 @@
   media = config.sanctum.media;
   cfg = media.musicFetch;
   layout = import ./_layout.nix {inherit config lib;};
-  inherit (media) mediaDir;
   settings = pkgs.writeText "music-fetch.json" (builtins.toJSON (import ./_music-settings.nix {inherit config lib;}));
   daemons = layout.downloaders;
   python = pkgs.python3.withPackages (ps: [ps.fastbencode ps.requests ps.mutagen]);
   cmd = "${python}/bin/python3 -I -B ${./music-fetch.py}";
-  base = "${mediaDir}/likes";
-  target = "${layout.roots.lidarr}/Yandex";
+  base = layout.likes;
+  target = layout.yandexTarget;
   owner = media.yandexMusic.user;
   guard = "browsec-guard.service";
   shared = {
@@ -42,11 +41,11 @@
         Group = "media";
         StateDirectory = name;
         StateDirectoryMode = "0700";
-        WorkingDirectory = "/var/lib/${name}";
+        WorkingDirectory = layout.serviceState.${name};
         ExecStart = "${cmd} ${name} ${binary}";
         Restart = "on-failure";
         RestartSec = 30;
-        ReadWritePaths = ["${base}/${name}"];
+        ReadWritePaths = [layout.downloaderPaths.${name}];
         InaccessiblePaths = [layout.roots.lidarr layout.downloads];
         IPAddressDeny = ["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7" "169.254.0.0/16" "fe80::/10"];
         IPAddressAllow = cfg.allowedNetworks;
@@ -109,12 +108,12 @@ in {
       isSystemUser = true;
       group = "media";
     });
-    systemd.tmpfiles.rules = [
-      "d ${base} 0750 root media -"
-      "d ${base}/tai-albums 2750 tai-albums media -"
-      "d ${base}/tai-soul 2750 tai-soul media -"
-      "d ${target} 2750 ${owner} media -"
-    ];
+    systemd.tmpfiles.rules =
+      [
+        "d ${base} 0750 root media -"
+        "d ${target} 2750 ${owner} media -"
+      ]
+      ++ map (name: "d ${layout.downloaderPaths.${name}} 2750 ${name} media -") daemons;
     systemd.services = {
       tai-albums = daemon "tai-albums" "${pkgs.qbittorrent-nox}/bin/qbittorrent-nox";
       tai-soul = daemon "tai-soul" "${pkgs.slskd}/bin/slskd";

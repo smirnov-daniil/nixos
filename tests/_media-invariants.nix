@@ -23,7 +23,14 @@
         module
       ];
     }).config;
-  local = evaluate ../hosts/tai-lung/_media.nix;
+  local = evaluate {
+    imports = [../hosts/tai-lung/_media.nix];
+    sanctum.media.backup = {
+      enable = true;
+      mountPoint = "/backup";
+    };
+    sanctum.media.resumeStorage = "SQLite";
+  };
   managed = evaluate {
     sanctum.media = {
       mediaDir = "/mnt/media";
@@ -133,6 +140,13 @@ in
   assert (lib.head managed.services.unpackerr.settings.sonarr).url == "http://127.0.0.1:18989";
   assert !(managed.systemd.services ? tai-beets);
   assert managed.services.restic.backups.tai-media.repository == "/mnt/backup/tai-media";
+  assert lib.elem "/var/lib/sanctum-media/.qbittorrent-webui" local.services.restic.backups.tai-media.paths;
+  assert !lib.elem "/var/lib/sanctum-media/.enabled" local.services.restic.backups.tai-media.paths;
+  assert !lib.elem "/var/lib/test-media/.qbittorrent-webui" managed.services.restic.backups.tai-media.paths;
+  assert lib.hasInfix "qBittorrent/data/torrents.db" (localUnit "nixflix-setup-dirs").text;
+  assert lib.hasInfix "/var/lib/tai-yandex-music" managed.services.restic.backups.tai-media.dynamicFilesFrom;
+  assert !lib.hasInfix "ledger.json" managed.services.restic.backups.tai-media.dynamicFilesFrom;
+  assert !lib.hasInfix "tai-yandex-music" local.services.restic.backups.tai-media.dynamicFilesFrom;
   assert !lib.elem "postgresql.service" managed.systemd.services.restic-backups-tai-media.requires;
   assert managed.systemd.services.restic-backups-tai-media.unitConfig.AssertPathIsMountPoint == "/mnt/backup";
   assert !(lib.elem "/var/lib/test-media/trackfs" managed.services.restic.backups.tai-media.paths);

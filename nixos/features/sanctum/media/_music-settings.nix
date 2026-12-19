@@ -7,9 +7,14 @@
   cfg = media.musicFetch;
 in {
   inherit (media) mediaDir;
+  inherit (layout) downloaderPaths yandexTarget;
+  library = layout.roots.lidarr;
+  likesFile = "${layout.serviceState.tai-yandex-music}/likes.csv";
+  state = layout.serviceState.tai-music-fetch;
   inherit (cfg) reserveGiB qbittorrentPort peerPort soulseekPort;
   prowlarrPort = layout.ports.prowlarr;
-  lidarrPort = layout.ports.lidarr;
+  prowlarrApi = layout.api.prowlarr;
+  lidarrApi = layout.api.lidarr;
   limits = {
     album = cfg.maxAlbums;
     song = cfg.maxTracks;

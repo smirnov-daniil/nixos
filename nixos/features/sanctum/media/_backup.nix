@@ -12,25 +12,38 @@
   target = "${cfg.mountPoint}/tai-media";
   dumps = "/var/cache/${unit}/databases";
   layout = import ./_layout.nix {inherit config lib;};
-  inherit (layout) state;
+  inherit (layout) state serviceState;
   jellystat = sanctum.jellystat.enable or false;
   dependencies = lib.optional jellystat "postgresql.service";
-  required = layout.databases;
-  optional =
+  required = layout.databases // dbs;
+  kuma = config.services.uptime-kuma;
+  dbs =
     lib.optionalAttrs config.services.navidrome.enable {
-      navidrome = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";
+      navidrome = layout.navidromeDatabase;
     }
-    // lib.optionalAttrs config.services.uptime-kuma.enable {
+    // lib.optionalAttrs (kuma.enable && kuma.settings.UPTIME_KUMA_DB_TYPE == "sqlite") {
       kuma = "/var/lib/private/uptime-kuma/kuma.db";
     }
     // lib.optionalAttrs config.services.scrutiny.enable {
       scrutiny = "/var/lib/private/scrutiny/scrutiny.db";
-    }
-    // lib.optionalAttrs media.beets.enable {
-      beets = "/var/lib/tai-beets/library.db";
     };
+  optional = lib.optionalAttrs media.beets.enable {
+    beets = layout.beetsDatabase;
+  };
   manifest = pkgs.writeText "media-sqlite.json" (builtins.toJSON {inherit required optional;});
-  databases = lib.concatStringsSep "," (builtins.attrNames (required // optional));
+  snapshot = "${pkgs.python3}/bin/python3 -I -B ${./snapshot.py} ${manifest} ${dumps}";
+  generated =
+    [
+      "${state.jellyfin}/data/plugins/configurations"
+      "${state.jellyfin}/data/root/default"
+    ]
+    ++ lib.optional media.trackfs.enable layout.trackfs.catalogs
+    ++ lib.optional (sanctum.updaterr.enable or false) serviceState.updaterr
+    ++ lib.optional media.yandexMusic.enable serviceState.tai-yandex-music
+    ++ lib.optionals media.musicFetch.enable [
+      "${serviceState.tai-music-fetch}/ledger.json"
+      "${serviceState.tai-albums}/qBittorrent/data/BT_backup"
+    ];
 in {
   imports = [../_credentials.nix];
   options.sanctum.media.backup = {
@@ -46,7 +59,20 @@ in {
   };
 
   config = lib.mkIf (media.enable && cfg.enable) {
+    warnings = lib.optional (kuma.enable && !(dbs ? kuma)) "The media backup excludes Uptime Kuma on an external database.";
     assertions = [
+      {
+        assertion = lib.all (name: let service = config.systemd.services.${name} or null; in service == null || "/var/lib/${service.serviceConfig.StateDirectory or ""}" == serviceState.${name}) (builtins.attrNames serviceState);
+        message = "sanctum.media.backup: auxiliary services must use their configured state directories.";
+      }
+      {
+        assertion = !(dbs ? kuma) || (kuma.settings.DATA_DIR == "/var/lib/uptime-kuma/" && config.systemd.services.uptime-kuma.serviceConfig.DynamicUser);
+        message = "sanctum.media.backup: Uptime Kuma must use its default private SQLite directory.";
+      }
+      {
+        assertion = !(dbs ? scrutiny) || (config.systemd.services.scrutiny.environment.SCRUTINY_WEB_DATABASE_LOCATION == "/var/lib/scrutiny/scrutiny.db" && config.systemd.services.scrutiny.serviceConfig.DynamicUser);
+        message = "sanctum.media.backup: Scrutiny must use its default private SQLite database.";
+      }
       {
         assertion = lib.all (dir: !lib.hasPrefix "${dir}/" "${target}/" && !lib.hasPrefix "${target}/" "${dir}/") [stateDir media.mediaDir];
         message = "sanctum.media.backup: keep the repository separate from application state and media.";
@@ -66,28 +92,29 @@ in {
       paths =
         [
           dumps
-          "${state.qbittorrent}/qBittorrent/data/BT_backup"
+          "${layout.qbData}/BT_backup"
           "${state.jellyfin}/config"
-          "${state.jellyfin}/data/plugins/configurations"
           layout.seerrSettings
           layout.bazarrSettings
         ]
-        ++ lib.optional media.trackfs.enable layout.trackfs.catalogs
-        ++ lib.optional (sanctum.updaterr.enable or false) "/var/lib/updaterr"
+        ++ lib.optional (!media.configureApplications) layout.webui
         ++ map layout.xml layout.arr;
+      dynamicFilesFrom = ''
+        set -eu
+        for path in ${lib.escapeShellArgs generated}; do
+          if test -e "$path"; then printf '%s\n' "$path"; fi
+        done
+      '';
       pruneOpts = ["--keep-daily 7" "--keep-weekly 4" "--keep-monthly 6"];
       checkOpts = ["--read-data-subset=2%"];
       backupPrepareCommand = ''
         set -eu
         umask 077
         ${pkgs.coreutils}/bin/mkdir -p ${target}
-        ${pkgs.python3}/bin/python3 -I -B ${./snapshot.py} ${manifest} ${dumps}
+        ${snapshot}
         ${lib.optionalString jellystat "${pkgs.util-linux}/bin/runuser -u jellystat -- ${config.services.postgresql.package}/bin/pg_dump -p ${toString config.services.postgresql.settings.port} -Fc jellystat > ${dumps}/jellystat.dump"}
       '';
-      backupCleanupCommand = ''
-        ${pkgs.coreutils}/bin/rm -f -- ${dumps}/{${databases}}.db{,-wal,-shm,-journal} ${dumps}/jellystat.dump
-        ${pkgs.coreutils}/bin/rmdir --ignore-fail-on-non-empty ${dumps}
-      '';
+      backupCleanupCommand = "${snapshot} --cleanup";
     };
     systemd.services.${unit} = {
       requires = dependencies;

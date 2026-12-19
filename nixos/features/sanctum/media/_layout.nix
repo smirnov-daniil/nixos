@@ -33,13 +33,24 @@
       qbittorrent = nixflix.torrentClients.qbittorrent.webuiPort;
       seerr = nixflix.seerr.port;
     };
+  url = name: "http://127.0.0.1:${toString ports.${name}}";
+  api = lib.genAttrs arr (name: "${url name}/api/${nixflix.${name}.config.apiVersion}");
+  serviceState = lib.genAttrs (downloaders ++ ["tai-yandex-music" "tai-music-fetch" "tai-beets" "updaterr"]) (name: "/var/lib/${name}");
+  downloaders = ["tai-albums" "tai-soul"];
+  likes = "${mediaDir}/likes";
+  qbData = "${state.qbittorrent}/qBittorrent/data";
   trackfs = {
     mount = "/run/trackfs/view";
     ready = "/run/trackfs/ready";
     catalogs = "${stateDir}/trackfs";
   };
 in {
-  inherit arr videos libraries daemons roots categories downloads torrent paths state ports trackfs xml;
+  inherit qbData arr videos libraries daemons roots categories downloads torrent paths state ports trackfs xml url api serviceState downloaders likes;
+  downloaderPaths = lib.genAttrs downloaders (name: "${likes}/${name}");
+  yandexTarget = "${roots.lidarr}/Yandex";
+  playlists = "${roots.lidarr}/Playlists";
+  navidromeDatabase = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";
+  beetsDatabase = "${serviceState.tai-beets}/library.db";
   searchers = arr ++ ["bazarr" "seerr"];
   alias = name:
     if name == "seerr"
@@ -48,6 +59,7 @@ in {
   xmlCredentials = map (name: "${name}.xml:${credential name}");
   databases =
     lib.genAttrs arr (name: "${state.${name}}/${name}.db")
+    // lib.optionalAttrs (media.resumeStorage == "SQLite") {qbittorrent = "${qbData}/torrents.db";}
     // {
       jellyfin = "${state.jellyfin}/data/data/jellyfin.db";
       bazarr = "${state.bazarr}/db/bazarr.db";
@@ -63,5 +75,4 @@ in {
     then trackfs.mount
     else roots.lidarr;
   setup = "nixflix-setup-dirs.service";
-  downloaders = ["tai-albums" "tai-soul"];
 }

@@ -105,7 +105,7 @@ in {
         serviceConfig = {
           LoadCredential = mkForce [];
           ExecStart = mkForce "${lib.getExe app.package} -nobrowser -data='${app.dataDir}'";
-          ExecStartPost = mkForce "${pkgs.curl}/bin/curl -fs --retry 90 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null http://127.0.0.1:${toString app.config.hostConfig.port}/ping";
+          ExecStartPost = mkForce "${pkgs.curl}/bin/curl -fs --retry 90 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null ${layout.url name}/ping";
         };
       })))
       (genAttrs blocked (_: {
@@ -125,18 +125,18 @@ in {
           ++ [layout.jellyfinSystem layout.seerrSettings layout.bazarrSettings layout.webui]
         );
         sonarr-config.script = mkIf configureApplications (lib.mkBefore (let
-          inherit (config.nixflix.sonarr.config) hostConfig apiVersion apiKey;
+          inherit (config.nixflix.sonarr.config) apiKey;
         in ''
           until ${pkgs.curl}/bin/curl -fs --max-time 3 --variable key@${lib.escapeShellArg apiKey._secret} \
             --expand-header 'X-Api-Key: {{key:trim}}' \
-            'http://127.0.0.1:${toString hostConfig.port}${hostConfig.urlBase}/api/${apiVersion}/config/host' \
+            ${lib.escapeShellArg "${layout.api.sonarr}/config/host"} \
             | ${pkgs.jq}/bin/jq -e '(.username // "") != ""' >/dev/null; do
             if (( SECONDS >= 90 )); then echo 'Sonarr did not initialize its first user' >&2; exit 1; fi
             sleep 1
           done
         ''));
         seerr-setup.preStart = mkIf configureApplications ''
-          ${pkgs.curl}/bin/curl -fs --retry 120 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null http://127.0.0.1:${toString config.nixflix.seerr.port}/api/v1/status
+          ${pkgs.curl}/bin/curl -fs --retry 120 --retry-connrefused --retry-delay 1 --max-time 3 -o /dev/null ${layout.url "seerr"}/api/v1/status
         '';
         bazarr = {
           after = [setup];

@@ -62,7 +62,7 @@ in {
         RemainAfterExit = true;
       };
       script = ''
-        until [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly ${lib.escapeShellArg "${server.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db"} 'SELECT EXISTS(SELECT 1 FROM user WHERE is_admin = 1)')" = 1 ]; do
+        until [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly ${lib.escapeShellArg layout.navidromeDatabase} 'SELECT EXISTS(SELECT 1 FROM user WHERE is_admin = 1)')" = 1 ]; do
           sleep 10
         done
         touch /run/navidrome-public/ready

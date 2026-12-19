@@ -11,6 +11,8 @@
   apps = layout.libraries;
   socks = config.services.browsec-headless.socks;
   watched = lib.filter (name: config.systemd.services.${name}.enable or false);
+  jobs = watched ["tai-beets" "recyclarr" "restic-backups-tai-media" "scrutiny-collector" "tai-music-fetch" "tai-yandex-music"];
+  timers = map (name: "${name}.timer") (lib.filter (name: config.systemd.timers.${name}.enable or false) jobs);
   settings = pkgs.writeText "media-report.json" (builtins.toJSON {
     inherit (media) mediaDir;
     inherit (sanctum) displayName;
@@ -26,18 +28,25 @@
       if config.services.scrutiny.enable
       then config.services.scrutiny.settings.web.listen.port
       else null;
-    ports = lib.getAttrs apps layout.ports;
-    active = watched (layout.daemons
-      ++ [
-        "browsec-tun"
-        "browsec-guard"
-        "navidrome"
-        "trackfs"
-        "jellystat"
-        "scrutiny"
-        "unpackerr"
-      ]);
-    jobs = watched ["tai-beets" "recyclarr" "restic-backups-tai-media" "scrutiny-collector"];
+    api = lib.getAttrs apps layout.api;
+    active =
+      watched (layout.daemons
+        ++ [
+          "browsec-headless"
+          "browsec-tun"
+          "browsec-guard"
+          "navidrome"
+          "flaresolverr"
+          "updaterr"
+          "uptime-kuma"
+          "trackfs"
+          "jellystat"
+          "scrutiny"
+          "unpackerr"
+        ]
+        ++ layout.downloaders)
+      ++ timers;
+    inherit jobs;
   });
 in {
   options.sanctum.media.report = {

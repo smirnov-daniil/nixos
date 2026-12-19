@@ -9,7 +9,7 @@
   inbox = "${media.mediaDir}/music-inbox";
   beetConfig = pkgs.writeText "beets.yaml" (builtins.toJSON {
     directory = layout.roots.lidarr;
-    library = "/var/lib/tai-beets/library.db";
+    library = layout.beetsDatabase;
     plugins = ["fetchart" "embedart"];
     import = {
       copy = true;
@@ -38,7 +38,7 @@ in {
     systemd.services.tai-beets = {
       unitConfig.ConditionPathExists = media.requiredPaths;
       startAt = media.beets.schedule;
-      environment.HOME = "/var/lib/tai-beets";
+      environment.HOME = layout.serviceState.tai-beets;
       unitConfig.ConditionDirectoryNotEmpty = inbox;
       serviceConfig = {
         Type = "oneshot";

@@ -13,6 +13,8 @@
           soulseekPort = 15048;
         };
       };
+      config.nixflix.prowlarr.config.apiVersion = "v1";
+      config.nixflix.lidarr.config.apiVersion = "v1";
       config.nixflix.prowlarr.config.hostConfig.port = 19696;
       config.nixflix.lidarr.config.hostConfig.port = 18686;
     };

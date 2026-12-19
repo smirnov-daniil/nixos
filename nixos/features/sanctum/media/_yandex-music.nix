@@ -15,7 +15,7 @@
     if media.trackfs.enable
     then "trackfs.service"
     else layout.setup;
-  playlists = "${layout.roots.lidarr}/Playlists";
+  inherit (layout) playlists;
   credential = "/var/lib/tai-media-keys/yandex-music";
 in {
   options.sanctum.media.yandexMusic = {
