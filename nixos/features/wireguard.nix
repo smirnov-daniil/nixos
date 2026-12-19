@@ -5,13 +5,18 @@
     ...
   }: let
     cfg = config.features.wireguard;
+    names = builtins.attrNames cfg.interfaces;
+    secrets = lib.unique (lib.mapAttrsToList (_: iface: iface.envSecret) cfg.interfaces);
+    manager = config.networking.networkmanager;
 
     # envsubst fills every profile from one EnvironmentFile shared by the whole
     # ensure-profiles service, so each interface gets its own variable prefix.
     prefixOf = name: lib.toUpper (builtins.replaceStrings ["-" "."] ["_" "_"] name);
 
+    fields = ["PRIVATE_KEY" "MTU" "ADDRESS" "DNS" "PEER_PUBLIC_KEY" "PEER_ENDPOINT" "PEER_ALLOWED_IPS" "PEER_KEEPALIVE"];
+    variables = name: lib.genAttrs fields (suffix: "${prefixOf name}_${suffix}");
     mkProfile = name: iface: let
-      var = suffix: "$" + prefixOf name + "_" + suffix;
+      var = lib.mapAttrs (_: key: "$" + key) (variables name);
     in {
       connection = {
         inherit (iface) id autoconnect;
@@ -19,17 +24,17 @@
         interface-name = name;
       };
       wireguard = {
-        private-key = var "PRIVATE_KEY";
-        mtu = var "MTU";
+        private-key = var.PRIVATE_KEY;
+        mtu = var.MTU;
       };
-      "wireguard-peer.${var "PEER_PUBLIC_KEY"}" = {
-        endpoint = var "PEER_ENDPOINT";
-        allowed-ips = var "PEER_ALLOWED_IPS";
-        persistent-keepalive = var "PEER_KEEPALIVE";
+      "wireguard-peer.${var.PEER_PUBLIC_KEY}" = {
+        endpoint = var.PEER_ENDPOINT;
+        allowed-ips = var.PEER_ALLOWED_IPS;
+        persistent-keepalive = var.PEER_KEEPALIVE;
       };
       ipv4 = {
-        address1 = var "ADDRESS";
-        dns = var "DNS";
+        address1 = var.ADDRESS;
+        dns = var.DNS;
         method = "manual";
       };
     };
@@ -49,19 +54,16 @@
       type = lib.types.attrsOf (lib.types.submodule ({name, ...}: {
         options = {
           envSecret = lib.mkOption {
-            type = lib.types.str;
+            type = lib.types.nonEmptyStr;
             description = ''
               Name of the sops secret holding this interface's EnvironmentFile.
-              It must define PREFIX_PRIVATE_KEY, PREFIX_MTU, PREFIX_ADDRESS,
-              PREFIX_DNS, PREFIX_PEER_PUBLIC_KEY, PREFIX_PEER_ENDPOINT,
-              PREFIX_PEER_ALLOWED_IPS and PREFIX_PEER_KEEPALIVE, where PREFIX is
-              the interface name uppercased (wg0 -> WG0). An undefined variable
-              substitutes to the empty string, so a typo yields a profile
-              NetworkManager rejects rather than an evaluation error.
+              Define ${lib.concatStringsSep ", " (builtins.attrValues (variables name))}.
+              The service checks that the names are defined before replacing
+              profiles. Dots and dashes map to underscores in the prefix.
             '';
           };
           id = lib.mkOption {
-            type = lib.types.str;
+            type = lib.types.addCheck lib.types.nonEmptyStr (id: !lib.any (s: lib.hasInfix s id) ["$" "\n" "\r"]);
             default = name;
             description = "Connection name NetworkManager shows for the profile.";
           };
@@ -75,18 +77,45 @@
     };
 
     config = lib.mkIf (cfg.interfaces != {}) {
+      assertions = [
+        {
+          assertion = manager.enable;
+          message = "features.wireguard.interfaces requires networking.networkmanager.enable.";
+        }
+        {
+          assertion = lib.all (name: builtins.match "[A-Za-z_][A-Za-z0-9_.-]{0,14}" name != null) names;
+          message = "WireGuard interface names must start with a letter or underscore and use at most 15 letters, digits, dots, dashes or underscores.";
+        }
+        {
+          assertion = lib.allUnique (map prefixOf names);
+          message = "WireGuard interfaces need distinct environment prefixes after uppercasing and replacing dots and dashes with underscores.";
+        }
+        {
+          assertion = lib.allUnique (lib.mapAttrsToList (_: iface: iface.id) cfg.interfaces);
+          message = "WireGuard connection names must be distinct.";
+        }
+      ];
+
+      networking.networkmanager.enable = lib.mkDefault true;
       # /run/secrets.d rotates on activation, and ensure-profiles only reads its
       # EnvironmentFile at start, so it has to be restarted with the secret.
-      sops.secrets = lib.mapAttrs' (_: iface:
-        lib.nameValuePair iface.envSecret {
-          restartUnits = ["NetworkManager-ensure-profiles.service"];
-        })
-      cfg.interfaces;
+      sops.secrets = lib.genAttrs secrets (_: {
+        restartUnits = ["NetworkManager-ensure-profiles.service"];
+      });
+
+      systemd.services.NetworkManager-ensure-profiles.preStart = lib.mkIf manager.enable (
+        lib.concatMapStrings (name:
+          lib.concatMapStrings (key: ''
+            if [[ ! -v ${key} ]]; then
+              echo "Missing WireGuard variable ${key} for ${name}" >&2
+              exit 1
+            fi
+          '') (builtins.attrValues (variables name)))
+        names
+      );
 
       networking.networkmanager.ensureProfiles = {
-        environmentFiles =
-          lib.mapAttrsToList (_: iface: config.sops.secrets.${iface.envSecret}.path)
-          cfg.interfaces;
+        environmentFiles = map (name: config.sops.secrets.${name}.path) secrets;
         profiles = lib.mapAttrs mkProfile cfg.interfaces;
       };
     };
