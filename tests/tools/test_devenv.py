@@ -187,6 +187,7 @@ class CommandTests(unittest.TestCase):
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
             "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
+            "    elif os.getenv('FLAKE_DEV_ROOT') == os.getenv('FLAKE_SKINEM_SOURCE'): print('/nix/store/fixture-override')\n"
             "    else: print('/nix/store/fixture-source')\n"
             "if sys.argv[1] == 'build' and 'NIX_TEST_BUILD_EXIT' in os.environ: sys.exit(int(os.environ['NIX_TEST_BUILD_EXIT']))\n"
             "if sys.argv[1] == 'run': sys.exit(int(os.environ.get('NIX_TEST_RUN_EXIT', '0')))\n"
@@ -297,7 +298,7 @@ class CommandTests(unittest.TestCase):
         (upstream / "flake.nix").write_text("{}")
         result = self.run_in_terminal("deploy", "tai-lung", FLAKE_SKINEM_SOURCE=str(upstream))
         self.assertEqual(result.returncode, 0, result.stderr)
-        expected = ["--override-input", "skinem", f"path:{upstream}"]
+        expected = ["--override-input", "skinem", "path:/nix/store/fixture-override"]
         preflight = self.calls()[-2]
         index = preflight.index("--override-input")
         self.assertEqual(preflight[index:index + 3], expected)
@@ -370,7 +371,7 @@ class CommandTests(unittest.TestCase):
     def test_nix_failure_is_propagated(self):
         self.assertEqual(self.run_command("eval", NIX_TEST_EXIT="42").returncode, 42)
 
-    def test_ci_uses_the_supplied_private_checkout_without_updating_the_lock(self):
+    def test_local_commands_use_a_filtered_private_checkout_without_updating_the_lock(self):
         upstream = self.root / "private source"
         upstream.mkdir()
         (upstream / "flake.nix").write_text("{}")
@@ -380,7 +381,7 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(self.run_command(*arguments, FLAKE_SKINEM_SOURCE=str(upstream)).returncode, 0)
                 call = self.calls()[-1]
                 position = call.index("--override-input")
-                self.assertEqual(call[position:position + 3], ["--override-input", "skinem", f"path:{upstream}"])
+                self.assertEqual(call[position:position + 3], ["--override-input", "skinem", "path:/nix/store/fixture-override"])
                 self.assertIn("--no-write-lock-file", call)
 
     def test_invalid_private_checkout_fails_before_calling_nix(self):

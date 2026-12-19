@@ -10,12 +10,14 @@ source_snapshot() {
 }
 
 skinem_input_flags=()
-if [[ -n ${FLAKE_SKINEM_SOURCE:-} ]]; then
+if [[ -n ${FLAKE_SKINEM_SOURCE:-} && ${1:-} != format ]]; then
   if [[ $FLAKE_SKINEM_SOURCE != /* || ! -f $FLAKE_SKINEM_SOURCE/flake.nix ]]; then
     echo 'FLAKE_SKINEM_SOURCE must be an absolute path to a skinem flake checkout.' >&2
     exit 2
   fi
-  skinem_input_flags=(--override-input skinem "path:$FLAKE_SKINEM_SOURCE")
+  private_source=$(FLAKE_DEV_ROOT="$FLAKE_SKINEM_SOURCE" source_snapshot)
+  echo 'Using a local skinem snapshot. It may differ from flake.lock.' >&2
+  skinem_input_flags=(--override-input skinem "path:$private_source")
 fi
 
 format_nix() {
