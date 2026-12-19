@@ -16,6 +16,7 @@
         inherit system;
         modules = [
           self.nixosModules.desktop-session
+          self.nixosModules.gtk
           self.nixosModules.display-mirror
           {
             boot.isContainer = true;
@@ -34,6 +35,10 @@
         terminalPackage = pkgs.foot;
         quickshellPackage = pkgs.quickshell;
         terminalExecArgs = ["--title=Menu item" "-e"];
+        icons = {
+          name = "Adwaita";
+          package = pkgs.adwaita-icon-theme;
+        };
         keyboard = {
           layout = "us,de";
           repeatRate = 33;
@@ -96,6 +101,9 @@
     assert both.desktop-session.browserPackage == pkgs.chromium;
     assert both.environment.sessionVariables.BROWSER == browser;
     assert both.environment.sessionVariables.TERMINAL == foot;
+    assert both.desktop-session.quickshellPackage.iconTheme == "Adwaita";
+    assert lib.elem pkgs.adwaita-icon-theme both.environment.systemPackages;
+    assert lib.all (version: lib.hasInfix "gtk-icon-theme-name=Adwaita" both.environment.etc."xdg/gtk-${version}.0/settings.ini".text) ["3" "4"];
     assert !alternative.programs.niri.enable && alternative.programs.umbriel.enable;
     assert !alternative.services.greetd.enable && alternative.services.displayManager.ly.enable;
     assert alternative.services.displayManager.defaultSession == "umbriel";

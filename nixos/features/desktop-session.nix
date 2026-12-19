@@ -44,7 +44,7 @@
         '';
       };
   in {
-    imports = [self.nixosModules.preferences self.nixosModules.zen-browser ./_cursor.nix];
+    imports = [self.nixosModules.preferences self.nixosModules.zen-browser self.nixosModules.appearance];
 
     options."desktop-session" = {
       inherit (keys) shortcuts;
@@ -79,6 +79,7 @@
           self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {
             package = package.quickshellBase or package;
             inherit terminalCommand;
+            iconTheme = cfg.icons.name;
           };
       };
     };

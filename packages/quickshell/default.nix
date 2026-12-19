@@ -12,6 +12,7 @@
     packages.quickshellWrapped = lib.makeOverridable ({
       terminalCommand ? [(lib.getExe self'.packages.terminal) "-e"],
       package ? pkgs.quickshell,
+      iconTheme ? self'.packages.gru-icons.iconThemeName,
     }: let
       inherit (import ../_screenshots.nix {inherit pkgs;}) screen region;
       configDir = "${./.}";
@@ -29,6 +30,7 @@
           pkgs.wl-clipboard
         ];
         env = {
+          "QS_ICON_THEME" = iconTheme;
           "QS_FLAKE_ACTIONS_FILE" = actionsFile;
           # theme.nix is the single source of truth; Common/Theme.qml loads this.
           "QS_FLAKE_THEME_FILE" = pkgs.writeText "quickshell-theme.json" (builtins.toJSON self.theme);
@@ -42,7 +44,7 @@
       # main binary, and an unwrapped `qs` (no -p, no env) is a footgun.
       pkgs.symlinkJoin {
         passthru = {
-          inherit actionsFile;
+          inherit actionsFile iconTheme;
           quickshellBase = package;
         };
         name = "quickshell-wrapped";

@@ -5,6 +5,8 @@
     ...
   }: let
     inherit (self.theme) base00 base06 base0A base0B base0D;
+    iconThemeName = "Gru-Retro";
+    fallback = "Gruvbox-Plus-Dark";
     icon = names: color: shape: detail: let
       name = builtins.head names;
     in ''
@@ -19,14 +21,14 @@
     '';
     tile = "M3 1h10v1h1v1h1v10h-1v1h-1v1H3v-1H2v-1H1V3h1V2h1z";
     disc = "M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2z";
-  in {
-    packages.gru-icons = pkgs.runCommand "gru-retro-icons" {} ''
-      dir="$out/share/icons/Gru-Retro"
+    icons = pkgs.runCommand "gru-retro-icons" {} ''
+      test -f ${pkgs.gruvbox-plus-icons}/share/icons/${fallback}/index.theme
+      dir="$out/share/icons/${iconThemeName}"
       mkdir -p "$dir/scalable/apps"
       cat > "$dir/index.theme" <<'THEME'
       [Icon Theme]
       Name=Gru Retro
-      Inherits=Gruvbox-Plus-Dark,hicolor
+      Inherits=${fallback},hicolor
       Directories=scalable/apps
 
       [scalable/apps]
@@ -48,5 +50,12 @@
       ${icon ["localsend" "org.localsend.localsend_app"] base0B tile "M3 5h6V4h1v1h1v1h1v1h-1v1H9V7H3zM13 9H7V8H5v1H4v1h1v1h1v1h1v-1h6z"}
       ${icon ["pavucontrol" "org.pulseaudio.pavucontrol" "preferences-system"] base0A tile "M4 4h1v3h1v2H5v3H4V9H3V7h1zM8 4h1v1h1v2H9v5H8V7H7V5h1zM12 4h1v5h1v2h-1v1h-1v-1h-1V9h1z"}
     '';
+  in {
+    packages.gru-icons = pkgs.buildEnv {
+      name = "gru-retro-icon-theme";
+      passthru = {inherit iconThemeName;};
+      paths = [icons pkgs.gruvbox-plus-icons];
+      pathsToLink = ["/share/icons"];
+    };
   };
 }
