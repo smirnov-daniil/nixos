@@ -36,26 +36,32 @@ injector = file("jellyfin/data/plugins/configurations/Jellyfin.Plugin.JavaScript
                 "<PluginConfiguration><CustomJavaScripts><CustomJavaScriptEntry><Name>other</Name></CustomJavaScriptEntry></CustomJavaScripts></PluginConfiguration>")
 jf = database("jellyfin/data/data/jellyfin.db", """
 CREATE TABLE Users(AudioLanguagePreference TEXT,SubtitleLanguagePreference TEXT,PlayDefaultAudioTrack INTEGER,Other TEXT);
-INSERT INTO Users VALUES(NULL,'eng',1,'keep');
+INSERT INTO Users VALUES(NULL,'eng',1,'keep'),('jpn','eng',1,'personal'),('fra',NULL,1,'missing'),(NULL,NULL,1,'new');
 """)
 lidarr = database("lidarr/lidarr.db", """
 CREATE TABLE QualityProfiles(Id INTEGER PRIMARY KEY,Name TEXT,Items TEXT,Cutoff INTEGER);
 INSERT INTO QualityProfiles VALUES
 (1,'Any','[{"id":1004,"allowed":true,"items":[{"quality":6,"allowed":true},{"quality":7,"allowed":true},{"quality":21,"allowed":true}]},{"quality":2,"allowed":true}]',1004),
-(2,'Custom','[{"quality":6,"allowed":true},{"quality":2,"allowed":true}]',2);
+(2,'Custom','[{"quality":6,"allowed":true},{"quality":2,"allowed":true}]',2),
+(3,'Lossless','[{"quality":6,"allowed":true},{"quality":2,"allowed":true},{"id":10,"allowed":true,"items":[{"quality":21,"allowed":true}]}]',10);
 """)
-radarr = database("radarr/radarr.db", "CREATE TABLE QualityProfiles(Language INTEGER); INSERT INTO QualityProfiles VALUES(1);")
+radarr = database("radarr/radarr.db", """
+CREATE TABLE QualityProfiles(Name TEXT, Language INTEGER);
+INSERT INTO QualityProfiles VALUES('Any',1),('Test profile',2),('Custom',3);
+""")
 sonarr = database("sonarr/sonarr.db", """
 CREATE TABLE CustomFormats(Id INTEGER PRIMARY KEY,Name TEXT,Specifications TEXT,IncludeCustomFormatWhenRenaming INTEGER);
-CREATE TABLE QualityProfiles(Id INTEGER PRIMARY KEY,FormatItems TEXT);
+CREATE TABLE QualityProfiles(Id INTEGER PRIMARY KEY,Name TEXT,FormatItems TEXT);
 INSERT INTO CustomFormats VALUES (3,'other','[]',1);
-INSERT INTO QualityProfiles VALUES(1,'[{"format":3,"score":15}]'),(2,'[]');
+INSERT INTO QualityProfiles VALUES(1,'Any','[{"format":3,"score":15}]'),(2,'Test profile','[]'),(3,'Custom','[]');
 """)
 prowlarr = database("prowlarr/prowlarr.db", """
 CREATE TABLE IndexerProxies(Id INTEGER,Implementation TEXT,Tags TEXT);
 CREATE TABLE Indexers(Id INTEGER,Name TEXT,Tags TEXT);
-INSERT INTO IndexerProxies VALUES(2,'FlareSolverr','[4]');
-INSERT INTO Indexers VALUES(1,'RuTracker.org','[7]'),(3,'other','[]');
+CREATE TABLE Tags(Id INTEGER);
+INSERT INTO Tags VALUES(9);
+INSERT INTO IndexerProxies VALUES(12,'FlareSolverr','[9]');
+INSERT INTO Indexers VALUES(42,'RuTracker.org','[7]'),(3,'NoNaMe ClubL','[]'),(1,'other','[]');
 """)
 bazarr = database("bazarr/db/bazarr.db", """
 CREATE TABLE table_languages_profiles(profileId INTEGER PRIMARY KEY,name TEXT,items TEXT,mustContain TEXT,mustNotContain TEXT);
@@ -75,7 +81,8 @@ for app in configs:
     apply(app)
     assert snapshot == {p: p.stat().st_mtime_ns for p in Path(app).rglob("*") if p.is_file()}, app
 
-assert jf.execute("SELECT * FROM Users").fetchall() == [("rus", "rus", 0, "keep")]
+assert jf.execute("SELECT * FROM Users ORDER BY rowid").fetchall() == [
+    ("rus", "eng", 0, "keep"), ("jpn", "eng", 1, "personal"), ("fra", "rus", 1, "missing"), ("rus", "rus", 0, "new")]
 assert ET.parse(system).findtext("UICulture") == "ru" and ET.parse(system).findtext("Other") == "keep"
 assert ET.parse(movie).findtext("EnableInternetProviders") == "true"
 assert ET.parse(music).findtext("EnableInternetProviders") == "false"
@@ -90,15 +97,17 @@ scripts = json.loads(entries[1].findtext("Script").split(" = ")[1][:-1])["script
 assert {key for key, enabled in scripts.items() if enabled} == {"headerTabs", "watchlist", "search"}
 items, cutoff = lidarr.execute("SELECT Items,Cutoff FROM QualityProfiles WHERE Id=1").fetchone()
 items = json.loads(items)
-assert cutoff == items[0]["id"] == 1004 and items[0]["items"] == [{"quality": 7, "allowed": True}]
-assert [i["quality"] for i in items[1:]] == [2, 6, 21]
+assert cutoff == items[0]["id"] == 1004 and [i["quality"] for i in items[0]["items"]] == [6, 7, 21]
+assert items[1]["quality"] == 2
+lossless = json.loads(lidarr.execute("SELECT Items FROM QualityProfiles WHERE Id=3").fetchone()[0])
+assert [i.get("quality", i.get("id")) for i in lossless] == [2, 6, 10]
 assert json.loads(lidarr.execute("SELECT Items FROM QualityProfiles WHERE Id=2").fetchone()[0])[0]["quality"] == 6
-assert radarr.execute("SELECT Language FROM QualityProfiles").fetchone() == (11,)
+assert radarr.execute("SELECT Language FROM QualityProfiles ORDER BY rowid").fetchall() == [(11,), (11,), (3,)]
 assert sonarr.execute("SELECT count(*) FROM CustomFormats").fetchone() == (2,)
 assert [json.loads(row[0]) for row in sonarr.execute("SELECT FormatItems FROM QualityProfiles ORDER BY Id")] == [
-    [{"format": 3, "score": 15}, {"format": 4, "score": 100}], [{"format": 4, "score": 100}]]
-assert json.loads(prowlarr.execute("SELECT Tags FROM IndexerProxies").fetchone()[0]) == [4, 1]
-assert [json.loads(row[0]) for row in prowlarr.execute("SELECT Tags FROM Indexers ORDER BY Id")] == [[7, 1], []]
+    [{"format": 3, "score": 15}, {"format": 4, "score": 100}], [{"format": 4, "score": 100}], []]
+assert json.loads(prowlarr.execute("SELECT Tags FROM IndexerProxies").fetchone()[0]) == [9]
+assert [json.loads(row[0]) for row in prowlarr.execute("SELECT Tags FROM Indexers ORDER BY Id")] == [[], [9], [7, 9]]
 assert bazarr.execute("SELECT enabled FROM table_settings_languages").fetchone() == (1,)
 assert bazarr.execute("SELECT profileId FROM table_movies ORDER BY profileId").fetchall() == [(1,), (2,)]
 assert bazarr.execute("SELECT profileId FROM table_shows").fetchone() == (2,)
@@ -107,6 +116,13 @@ assert general["other"] == "keep" and general["movie_default_profile"] == genera
 assert general["subfolder"] == "current" and general["single_language"] is False
 assert json.loads(seerr.read_text()) == {"main": {"locale": "ru"}, "network": {"proxy": {"enabled": False, "other": "keep"}}}
 with prowlarr:
-    prowlarr.execute("UPDATE Indexers SET Name='changed', Tags='[]' WHERE Id=1")
+    prowlarr.execute("UPDATE Indexers SET Tags='[]'")
+    prowlarr.execute("INSERT INTO Indexers VALUES(2,'RuTracker copy','[]')")
+    prowlarr.execute("UPDATE Indexers SET Name='notnoname' WHERE Id=3")
 apply("prowlarr")
-assert prowlarr.execute("SELECT Tags FROM Indexers WHERE Id=1").fetchone() == ("[]",)
+assert prowlarr.execute("SELECT count(*) FROM Indexers WHERE Tags!='[]'").fetchone() == (0,)
+with prowlarr:
+    prowlarr.execute("DELETE FROM Indexers WHERE Id=2")
+    prowlarr.execute("DELETE FROM Tags")
+apply("prowlarr")
+assert prowlarr.execute("SELECT count(*) FROM Indexers WHERE Tags!='[]'").fetchone() == (0,)

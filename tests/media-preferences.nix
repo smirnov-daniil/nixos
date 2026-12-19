@@ -2,11 +2,9 @@
   perSystem = {pkgs, ...}: let
     settings = import ../nixos/features/sanctum/media/preferences/_profile.nix {
       inherit pkgs;
-      ruTracker = {
-        indexerId = 1;
-        proxyId = 2;
-        tag = 1;
-      };
+      flareSolverrIndexers = ["rutracker" "noname"];
+      internetLibraries = ["Movies" "Shows"];
+      videoProfiles = ["Any" "Test profile"];
     };
     scripts = pkgs.writeText "media-scripts.json" (builtins.toJSON (pkgs.lib.mapAttrs (name: _: settings.script name) settings.configs));
     configs = pkgs.writeText "media-preferences.json" (builtins.toJSON settings.configs);

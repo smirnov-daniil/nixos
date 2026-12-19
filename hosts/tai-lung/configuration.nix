@@ -237,11 +237,8 @@
       };
       media.preferences = {
         applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
-        ruTracker = {
-          indexerId = 1;
-          proxyId = 2;
-          tag = 1;
-        };
+        extraVideoLibraries = ["Сериалы" "Series"];
+        flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable ["rutracker" "noname"];
       };
       navidrome.enable = true;
       feishin.enable = true;

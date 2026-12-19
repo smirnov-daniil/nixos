@@ -216,7 +216,7 @@
             apiKey = secret "seerr/api";
             jellyfin = {
               enableAllLibraries = false;
-              libraryFilter.names = ["Movies" "Shows"];
+              libraryFilter.names = lib.mkDefault layout.videoLibraries;
             };
           };
         };

@@ -86,7 +86,13 @@
           WebUI\Username=${accounts.media.qbittorrent.username}
           WebUI\Password_PBKDF2=${accounts.media.qbittorrent.pbkdf2}
         '';
-        specialisation.tai-lung.configuration.imports = [../hosts/tai-lung/_media.nix];
+        specialisation.tai-lung.configuration = {
+          imports = [../hosts/tai-lung/_media.nix];
+          sanctum.media.preferences = {
+            applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
+            flareSolverrIndexers = ["fixture"];
+          };
+        };
         systemd.services = {
           sops-install-secrets = lib.mkIf config.sanctum.media.configureApplications {
             preStart = ''

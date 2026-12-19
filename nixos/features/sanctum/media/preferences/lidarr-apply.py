@@ -20,13 +20,8 @@ def apply(db, cfg):
                     remaining.append(item)
                 elif item.get("quality") in cfg["preferred"]:
                     preferred.append(item)
-                elif children:
-                    matches = [child for child in children if child.get("quality") in cfg["preferred"] and child.get("allowed")]
-                    if len(matches) == len(children):
-                        preferred.append(item)
-                    else:
-                        preferred.extend(matches)
-                        remaining.append({**item, "items": [child for child in children if child not in matches]})
+                elif children and all(child.get("quality") in cfg["preferred"] for child in children):
+                    preferred.append(item)
                 else:
                     remaining.append(item)
             updated = remaining + preferred

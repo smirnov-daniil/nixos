@@ -1,8 +1,13 @@
 {
   pkgs,
-  ruTracker ? null,
+  flareSolverrIndexers,
+  videoProfiles,
+  internetLibraries,
 }: let
   inherit (pkgs) lib;
+  language = "ru";
+  arrLanguage = 11;
+  trackLanguage = "rus";
   python = pkgs.python3.withPackages (p: [p.ruamel-yaml]);
   netflin = pkgs.fetchurl {
     name = "Netflin.css";
@@ -24,12 +29,11 @@
         preferred = [6 21];
       };
       jellyfin = {
-        language = "ru";
+        inherit language internetLibraries;
         country = "RU";
-        audio = "rus";
-        subtitles = "rus";
+        audio = trackLanguage;
+        subtitles = trackLanguage;
         playDefaultAudioTrack = false;
-        internetLibraries = ["Movies" "Сериалы" "Shows" "Series"];
         css = netflin;
         plugins = [
           (plugin "Intro Skipper" "12.0.8.0"
@@ -57,13 +61,17 @@
       };
       sonarr = {
         format = "Prefer Russian audio";
-        language = 11;
+        language = arrLanguage;
+        profiles = videoProfiles;
         score = 100;
       };
-      radarr.language = 11;
+      radarr = {
+        language = arrLanguage;
+        profiles = videoProfiles;
+      };
       bazarr = {
         profile = "Russian";
-        language = "ru";
+        inherit language;
         general = {
           enabled_providers = ["subf2m" "yifysubtitles" "gestdown"];
           single_language = false;
@@ -74,17 +82,15 @@
         };
       };
       seerr = {
-        locale = "ru";
+        locale = language;
         proxy = false;
       };
     }
-    // lib.optionalAttrs (ruTracker != null) {
-      prowlarr =
-        ruTracker
-        // {
-          indexer = "rutracker";
-          implementation = "FlareSolverr";
-        };
+    // lib.optionalAttrs (flareSolverrIndexers != []) {
+      prowlarr = {
+        indexers = flareSolverrIndexers;
+        implementation = "FlareSolverr";
+      };
     };
   configs = lib.mapAttrs (name: value: pkgs.writeText "${name}-preferences.json" (builtins.toJSON value)) preferences;
   script = name:

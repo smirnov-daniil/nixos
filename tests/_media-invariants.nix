@@ -120,7 +120,7 @@ in
   assert rejected "nixflix.radarr.config.hostConfig.port";
   assert rejected "use the same directories and ports";
   assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
-  assert managed.sanctum.media.preferences.ruTracker == null && managed.sanctum.media.preferences.applications == [];
+  assert managed.sanctum.media.preferences.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
   assert managed.sanctum.media.resumeStorage == "Legacy";
   assert !managed.systemd.units."prowlarr-indexers.service".enable;
@@ -187,6 +187,8 @@ in
   assert lib.all matching (builtins.attrNames cats);
   assert (map (root: root.path) nixflix.lidarr.config.rootFolders) == ["/mnt/media/music"];
   assert nixflix.jellyfin.libraries.Music.paths == ["/mnt/media/music"];
+  assert nixflix.seerr.jellyfin.libraryFilter.names == ["Movies" "Shows"];
+  assert lib.elem managed.sanctum.media.recyclarr.profileName managed.sanctum.media.preferences.videoProfiles;
   assert nixflix.seerr.radarr.Radarr.activeDirectory == "/mnt/media/movies";
   assert nixflix.seerr.sonarr.Sonarr.activeDirectory == "/mnt/media/tv";
   assert nixflix.lidarr.dataDir == "/var/lib/test-media/lidarr" && managed.services.bazarr.dataDir == "/var/lib/test-media/bazarr";

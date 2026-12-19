@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -94,15 +95,17 @@ def jellyfin(cfg):
                 entry = ET.SubElement(entries, "CustomJavaScriptEntry")
             fields(entry, {"Name": name, "Script": script, "Enabled": "true", "RequiresAuthentication": "false"})
     with database("data/data/jellyfin.db") as db:
-        values = (cfg["audio"], cfg["subtitles"], cfg["playDefaultAudioTrack"])
-        db.execute("""UPDATE Users SET AudioLanguagePreference=?, SubtitleLanguagePreference=?, PlayDefaultAudioTrack=?
-                      WHERE AudioLanguagePreference IS NOT ? OR SubtitleLanguagePreference IS NOT ?
-                      OR PlayDefaultAudioTrack IS NOT ?""", values * 2)
+        db.execute("""UPDATE Users SET AudioLanguagePreference=?, PlayDefaultAudioTrack=?
+                      WHERE NULLIF(AudioLanguagePreference, '') IS NULL""",
+                   (cfg["audio"], cfg["playDefaultAudioTrack"]))
+        db.execute("""UPDATE Users SET SubtitleLanguagePreference=?
+                      WHERE NULLIF(SubtitleLanguagePreference, '') IS NULL""", (cfg["subtitles"],))
 
 
 def radarr(cfg):
     with database("radarr.db") as db:
-        db.execute("UPDATE QualityProfiles SET Language=? WHERE Language IS NOT ?", (cfg["language"],) * 2)
+        db.executemany("UPDATE QualityProfiles SET Language=? WHERE Name=? AND Language IS NOT ?",
+                       [(cfg["language"], name, cfg["language"]) for name in cfg["profiles"]])
 
 
 def sonarr(cfg):
@@ -117,7 +120,9 @@ def sonarr(cfg):
         else:
             key = db.execute("""INSERT INTO CustomFormats (Name,Specifications,IncludeCustomFormatWhenRenaming)
                                 VALUES (?,?,0)""", (cfg["format"], json.dumps(spec))).lastrowid
-        for profile, raw in db.execute("SELECT Id,FormatItems FROM QualityProfiles").fetchall():
+        for profile, name, raw in db.execute("SELECT Id,Name,FormatItems FROM QualityProfiles").fetchall():
+            if name not in cfg["profiles"]:
+                continue
             formats = json.loads(raw or "[]")
             entry = next((f for f in formats if f["format"] == key), None)
             if entry is None:
@@ -131,18 +136,22 @@ def sonarr(cfg):
 
 def prowlarr(cfg):
     with database("prowlarr.db") as db:
-        proxy = db.execute("SELECT Tags FROM IndexerProxies WHERE Id=? AND Implementation=?",
-                           (cfg["proxyId"], cfg["implementation"])).fetchone()
-        indexer = db.execute("SELECT Tags FROM Indexers WHERE Id=? AND instr(lower(Name),?)>0",
-                             (cfg["indexerId"], cfg["indexer"])).fetchone()
-        if not proxy or not indexer:
-            print("RuTracker or FlareSolverr identity changed, skipping tags", file=sys.stderr)
+        proxies = db.execute("SELECT Tags FROM IndexerProxies WHERE Implementation=?",
+                             (cfg["implementation"],)).fetchall()
+        shared = json.loads(proxies[0][0] or "[]") if len(proxies) == 1 else []
+        if len(shared) != 1 or not db.execute("SELECT 1 FROM Tags WHERE Id=?", shared).fetchone():
+            print("Expected one FlareSolverr proxy with one existing tag, skipping indexers", file=sys.stderr)
             return
-        for table, key, row in [("IndexerProxies", cfg["proxyId"], proxy), ("Indexers", cfg["indexerId"], indexer)]:
-            tags = json.loads(row[0] or "[]")
-            if cfg["tag"] not in tags:
-                tags.append(cfg["tag"])
-                db.execute(f"UPDATE {table} SET Tags=? WHERE Id=?", (json.dumps(tags), key))
+        indexers = db.execute("SELECT Id,Name,Tags FROM Indexers").fetchall()
+        for token in cfg["indexers"]:
+            matches = [(key, raw) for key, name, raw in indexers if token.casefold() in re.findall(r"[^\W_]+", name.casefold())]
+            if len(matches) != 1:
+                print(f"Expected one indexer for {token}, skipping", file=sys.stderr)
+                continue
+            key, raw = matches[0]
+            tags = json.loads(raw or "[]")
+            if shared[0] not in tags:
+                db.execute("UPDATE Indexers SET Tags=? WHERE Id=?", (json.dumps(tags + shared), key))
 
 
 def seerr(cfg):

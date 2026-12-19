@@ -51,6 +51,7 @@ in {
   playlists = "${roots.lidarr}/Playlists";
   navidromeDatabase = "${config.services.navidrome.settings.DataFolder or "/var/lib/navidrome"}/navidrome.db";
   beetsDatabase = "${serviceState.tai-beets}/library.db";
+  videoLibraries = builtins.attrNames (lib.filterAttrs (_: library: library != null && lib.elem library.collectionType ["movies" "tvshows" "mixed"]) nixflix.jellyfin.libraries);
   searchers = arr ++ ["bazarr" "seerr"];
   alias = name:
     if name == "seerr"

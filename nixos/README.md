@@ -171,9 +171,9 @@ Set `sanctum.media.recyclarr.enable` along with `profileName` and the Sonarr and
 
 ### Existing application preferences
 
-Only hosts using `configureApplications = false` can opt in to the [startup preferences](features/sanctum/media/_preferences.nix). Set `sanctum.media.preferences.applications` to an explicit list. This updates application files and SQLite databases on each service start. The Jellyfin profile installs plugins and changes audio and subtitle preferences for existing users. The Arr profiles can update existing quality profiles.
+Only hosts using `configureApplications = false` can opt in to the [startup preferences](features/sanctum/media/_preferences.nix). Set `sanctum.media.preferences.applications` to an explicit list. This updates application files and SQLite databases on each service start. The Jellyfin profile installs plugins and fills in missing audio and subtitle languages. It keeps existing language choices. Sonarr and Radarr apply the preference to `videoProfiles`, which defaults to `Any` and the configured Recyclarr profile when enabled. Seerr takes its managed video library list from Jellyfin. Use `extraVideoLibraries` for existing libraries with other names.
 
-The optional `sanctum.media.preferences.ruTracker` record identifies an existing indexer, proxy and tag. Use the local Prowlarr IDs for that host. With the default empty list and null record these updates are disabled.
+`sanctum.media.preferences.flareSolverrIndexers` lists words that identify individual Prowlarr indexers by name. An indexer inherits the tag from the existing FlareSolverr proxy. Missing or ambiguous matches produce a warning and leave the records untouched. The proxy must have exactly one valid tag. Both `applications` and `flareSolverrIndexers` default to empty lists.
 
 ### Yandex Music and optional downloads
 
@@ -201,7 +201,7 @@ With `sanctum.media` enabled, Navidrome sees the music library read-only. Enabli
 
 ### FLAC albums on Tai Lung
 
-For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. TrackFS can also read 16-bit and 24-bit APE and WavPack images with matching external CUE files. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC and FLAC 24bit entries to the preferred end of the `Any` and `Lossless` profiles. Other profiles and cutoff IDs stay unchanged.
+For a single-file release, keep `Album.flac` and `Album.cue` together in the qBittorrent `music` category or under `/srv/media/music`. TrackFS also accepts `Album.flac.cue`, embedded CUE text and native FLAC cue sheets. A native index without titles produces numbered tracks. TrackFS can also read 16-bit and 24-bit APE and WavPack images with matching external CUE files. For separate tracks, keep using Lidarr. On startup the Lidarr preferences move enabled FLAC, FLAC 24bit and FLAC-only groups to the preferred end of the `Any` and `Lossless` profiles. Mixed groups stay intact. Other profiles and cutoff IDs stay unchanged.
 
 Jellyfin sees a read-only view at its existing music path. The virtual `CUE Albums` directory includes images from `/srv/media/downloads/torrent/music`. Keep those downloads while they are part of the library, even when Lidarr reports a failed import. Run a music library scan after adding an album or wait for the scheduled scan. Changes behind FUSE can go unnoticed by the real-time monitor.
 
