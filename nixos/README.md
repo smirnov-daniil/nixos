@@ -159,6 +159,12 @@ Scheduled imports can resume immediately. External search needs a [connected Bro
 
 Check the queue and import one new download. `stat -c '%d:%i %h %n' -- "$download" "$imported"` should show the same device and inode for both files and a link count of at least two.
 
+### Existing application preferences
+
+Only hosts using `configureApplications = false` can opt in to the [startup preferences](features/sanctum/media/_preferences.nix). Set `sanctum.media.preferences.applications` to an explicit list. This updates application files and SQLite databases on each service start. The Jellyfin profile installs plugins and changes audio and subtitle preferences for existing users. The Arr profiles can update existing quality profiles.
+
+The optional `sanctum.media.preferences.ruTracker` record identifies an existing indexer, proxy and tag. Use the local Prowlarr IDs for that host. With the default empty list and null record these updates are disabled.
+
 ### Media backup
 
 Enable `sanctum.media.backup` and set `sanctum.media.backup.mountPoint` to a separate mounted directory. Restic writes to its `tai-media` subdirectory. [The module](features/sanctum/media/_backup.nix) lists the required SQLite databases and adds enabled components. The timer defaults to 03:15 plus up to ten minutes.

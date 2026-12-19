@@ -1,6 +1,13 @@
 {...}: {
   perSystem = {pkgs, ...}: let
-    settings = import ../hosts/tai-lung/media/_preferences.nix {inherit pkgs;};
+    settings = import ../nixos/features/sanctum/media/preferences/_profile.nix {
+      inherit pkgs;
+      ruTracker = {
+        indexerId = 1;
+        proxyId = 2;
+        tag = 1;
+      };
+    };
     scripts = pkgs.writeText "media-scripts.json" (builtins.toJSON (pkgs.lib.mapAttrs (name: _: settings.script name) settings.configs));
     configs = pkgs.writeText "media-preferences.json" (builtins.toJSON settings.configs);
   in {

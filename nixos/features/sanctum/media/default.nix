@@ -6,7 +6,6 @@
   flake.nixosModules.sanctum-media = {
     config,
     lib,
-    pkgs,
     ...
   }: let
     inherit (lib) mkOption types;
@@ -47,11 +46,6 @@
       apikey = secret "${name}/api";
     };
     jf = "${cfg.stateDir}/jellyfin";
-    index = "${pkgs.jellyfin-web}/share/jellyfin-web/index.html";
-    patchedIndex = pkgs.runCommand "jellyfin-index.html" {} ''
-      sed "s#</head>#<script src=\"configurationpage?name=skip-intro-button.js\"></script></head>#" ${index} > $out
-      grep -q 'skip-intro-button.js' $out
-    '';
     directory = default:
       mkOption {
         inherit default;
@@ -72,6 +66,7 @@
       ./_backup.nix
       ./_beets.nix
       ./_report.nix
+      ./_preferences.nix
       (import ./_trackfs.nix {inherit self;})
     ];
     options.sanctum.media = {
@@ -174,7 +169,6 @@
           };
         };
       };
-      systemd.services.jellyfin.serviceConfig.BindReadOnlyPaths = ["${patchedIndex}:${index}"];
       services.bazarr = {
         enable = true;
         user = "bazarr";

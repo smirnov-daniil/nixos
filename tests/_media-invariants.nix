@@ -42,7 +42,10 @@
       sonarr.config.hostConfig.port = 18989;
     };
   };
-  bad = evaluate {sanctum.media.stateDir = "/srv/media/private";};
+  bad = evaluate {
+    sanctum.media.stateDir = "/srv/media/private";
+    sanctum.media.preferences.applications = ["jellyfin"];
+  };
   rejected = message: lib.any (check: !check.assertion && lib.hasInfix message check.message) bad.assertions;
   enabled = cfg: builtins.attrNames (lib.filterAttrs (_: srv: srv.enable && srv.homepage.enable) cfg.sanctum.services);
   dashboard = lib.mergeAttrsList (lib.concatMap (group: group.Media or []) managed.services.homepage-dashboard.services);
@@ -77,6 +80,9 @@
 in
   assert builtins.all (c: builtins.all (check: check.assertion) c.assertions) [local managed];
   assert rejected "separate the media";
+  assert rejected "requires application-owned state";
+  assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
+  assert managed.sanctum.media.preferences.ruTracker == null && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
   assert managed.sanctum.media.resumeStorage == "Legacy";
   assert !managed.systemd.units."prowlarr-indexers.service".enable;

@@ -35,9 +35,8 @@ with subtest("Initialize using synthetic SOPS data and a dedicated Btrfs disk"):
     machine.start(allow_reboot=True)
     machine.wait_for_unit("sops-install-secrets.service", timeout=90)
     wait_for_stack()
-    machine.succeed(
-        "curl -fsS http://127.0.0.1:8096/web/index.html | grep -q skip-intro-button.js"
-    )
+    page = machine.succeed("curl -fsS http://127.0.0.1:8096/web/index.html")
+    assert "</head>" in page and "skip-intro-button.js" not in page
     machine.succeed("python /etc/media-api.py initialize")
     machine.succeed("test $(sysctl -n fs.protected_hardlinks) = 1")
     for service, path in [

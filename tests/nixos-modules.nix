@@ -226,6 +226,7 @@
     assert lib.all (name: lib.hasInfix "ConditionPathExists=${state}/.enabled" taiLung.systemd.units."${name}.service".text) (mediaDaemons ++ ["nixflix-setup-dirs"]);
     assert lib.all (name: !lib.hasInfix "/run/secrets/media/" taiLung.systemd.units."${name}.service".text) mediaDaemons;
     assert !taiLung.nixflix.downloadarr.enable;
+    assert lib.hasInfix "jellyfin-index.html" taiLung.systemd.units."jellyfin.service".text == lib.elem "jellyfin" taiLung.sanctum.media.preferences.applications;
     assert taiLung.services.navidrome.settings.Address == "127.0.0.1";
     assert musicHost.forceSSL && musicHost.enableACME && musicHost.locations."/".proxyPass == "http://127.0.0.1:4533";
     assert lib.hasInfix "if (!-f /run/navidrome-public/ready) { return 503; }" musicHost.locations."/".extraConfig;

@@ -45,7 +45,6 @@
       ./_yandex-music.nix
       ./_music-fetch.nix
       ./_media-arr.nix
-      ./_preferences.nix
       ./_media.nix
       self.nixosModules.rex-session
     ];
@@ -267,6 +266,14 @@
       };
       media.beets.enable = true;
       media.report.enable = true;
+      media.preferences = {
+        applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
+        ruTracker = {
+          indexerId = 1;
+          proxyId = 2;
+          tag = 1;
+        };
+      };
       navidrome.enable = true;
       feishin.enable = true;
       media.browsec = {
