@@ -78,7 +78,7 @@
     aliases = variant {
       sanctum = {
         ttyd.domain = "shell.example.org";
-        services.ttyd.port = 17681;
+        services.homepage.port = 17681;
         services.cockpit.domain = "admin.example.org";
         cockpit.port = 19090;
         cockpit.allowedNetworks = ["192.0.2.0/24"];
@@ -143,8 +143,8 @@
     invariants = assert import ./_sanctum-registry.nix lib;
     assert valid config && checkAlternate direct && checkAlternate shared;
     assert valid aliases;
-    assert aliases.sanctum.ttyd.port == aliases.services.ttyd.port && aliases.services.ttyd.port == 17681;
-    assert aliases.services.nginx.virtualHosts."shell.example.org".locations."/".proxyPass == "http://127.0.0.1:17681";
+    assert aliases.sanctum.homepage.port == aliases.services.homepage-dashboard.listenPort && aliases.sanctum.homepage.port == 17681;
+    assert aliases.services.nginx.virtualHosts."shell.example.org".locations."/".proxyPass == "http://unix:${aliases.services.ttyd.socket}:";
     assert aliases.sanctum.cockpit.domain == "admin.example.org";
     assert aliases.sanctum.services.cockpit.allowedNetworks == ["192.0.2.0/24"];
     assert lib.elem "https://admin.example.org" aliases.services.cockpit.allowed-origins;
@@ -152,7 +152,8 @@
     assert aliases.services.nginx.virtualHosts."admin.example.org".locations."/".proxyPass == "http://127.0.0.1:19090";
     assert (lib.head aliases.services.nginx.virtualHosts."feishin.localhost".listen).port == 14535;
     assert !valid wrongSsh;
-    assert !valid (variant {sanctum.ttyd.port = 14534;});
+    assert !valid (variant {sanctum.homepage.port = 14534;});
+    assert !valid (variant {sanctum.services.ttyd.port = 17681;});
     assert !valid (variant {sanctum.nginx.sshOverTls.internalPorts.https = 14534;});
     assert !valid (variant {sanctum.nginx.httpPort = 443;});
     assert !valid (variant {sanctum.croc.port = 14533;});
@@ -163,7 +164,7 @@
     assert !(noProxy.systemd.services ? navidrome-public);
     assert !valid (variant {
       sanctum.services.navidrome.reverseProxy = false;
-      sanctum.ttyd.port = 14533;
+      sanctum.homepage.port = 14533;
     });
     assert shared.sanctum.nginx.sshOverTls.sshPort == 2222;
     assert lib.hasInfix "proxy_pass 127.0.0.1:2222;" shared.services.nginx.streamConfig;
@@ -174,17 +175,21 @@
     assert !(dashboard "Glances" ? Network);
     assert !valid (variant {sanctum.services.feishin.domain = "feishin.localhost";});
     assert ttyd.enable && ttyd.writeable && ttyd.checkOrigin;
-    assert ttyd.interface == "127.0.0.1" && !(builtins.elem ttyd.port allowedTCPPorts);
+    assert ttyd.interface == null && ttyd.socket == "/run/ttyd/terminal.sock" && !(builtins.elem ttyd.port allowedTCPPorts);
     assert config.systemd.services.ttyd.serviceConfig.User == "operator";
-    assert ttyd.username == "operator" && ttyd.passwordFile == config.sops.secrets.ttyd.path;
-    assert config.systemd.services.ttyd.serviceConfig.LoadCredential == "TTYD_PASSWORD_FILE:${ttyd.passwordFile}";
+    assert config.sanctum.ttyd.username == "operator" && ttyd.username == null && ttyd.passwordFile == null;
+    assert !lib.hasInfix "--credential" config.systemd.services.ttyd.script;
+    assert config.systemd.services.ttyd-auth.serviceConfig.LoadCredential == "password:${config.sops.secrets.ttyd.path}";
+    assert config.sops.secrets.ttyd.restartUnits == ["ttyd-auth.service"];
     assert cockpit.enable && !cockpit.openFirewall && !(builtins.elem cockpit.port allowedTCPPorts);
     assert config.security.pam.services.cockpit.startSession && !web.LoginTo;
     assert builtins.elem "https://cockpit.example.org" cockpit.allowed-origins;
     assert builtins.elem (lib.last config.systemd.sockets.cockpit.listenStreams) [(toString cockpit.port) "127.0.0.1:${toString cockpit.port}"];
     assert web.ProtocolHeader == "X-Forwarded-Proto" && web.ForwardedForHeader == "X-Forwarded-For";
     assert builtins.all (host: host.forceSSL && host.enableACME && host.locations."/".proxyWebsockets) [terminal console];
-    assert terminal.locations."/".proxyPass == "http://127.0.0.1:${toString ttyd.port}";
+    assert terminal.locations."/".proxyPass == "http://unix:${ttyd.socket}:";
+    assert terminal.locations."/".basicAuthFile == "/run/ttyd-auth/htpasswd";
+    assert lib.hasInfix ''proxy_set_header Authorization "";'' terminal.locations."/".extraConfig;
     assert console.locations."/".proxyPass == "http://127.0.0.1:${toString cockpit.port}";
     assert virtualHosts."listen.example.org".locations."/".proxyPass == "http://127.0.0.1:14533";
     assert virtualHosts."music.example.org".locations."/".proxyPass == "http://127.0.0.1:14534";
