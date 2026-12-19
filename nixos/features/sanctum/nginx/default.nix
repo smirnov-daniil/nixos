@@ -9,19 +9,7 @@ import ../_service.nix "nginx" ({
 }: let
   inherit (lib) mkEnableOption mkOption types;
   ssh = cfg.sshOverTls;
-  sshd = config.services.openssh;
-  loopbackPorts =
-    if sshd.listenAddresses == []
-    then sshd.ports
-    else
-      lib.concatMap (listener:
-        if lib.elem listener.addr ["0.0.0.0" "127.0.0.1" "localhost" "*"]
-        then
-          if listener.port == null
-          then sshd.ports
-          else [listener.port]
-        else [])
-      sshd.listenAddresses;
+  loopbackPorts = sanctum.tcpPorts.openssh;
   proxied = lib.filterAttrs (_: service: service.enable && service.reverseProxy) sanctum.services;
   makeServiceVirtualHost = _: service:
     http.secure service.domain {
@@ -171,12 +159,16 @@ in {
   config = lib.mkMerge [
     {
       sanctum.reservedDomains = [sanctum.domain] ++ lib.optional ssh.enable ssh.domain;
-      assertions = [
+      sanctum.tcpPorts =
         {
-          assertion = cfg.httpPort != cfg.httpsPort;
-          message = "sanctum.nginx: HTTP and HTTPS need separate ports";
+          "nginx.http" = [cfg.httpPort];
+          "nginx.https" = [cfg.httpsPort];
         }
-      ];
+        // lib.optionalAttrs ssh.enable (lib.mapAttrs' (
+            name: port:
+              lib.nameValuePair "nginx.sshOverTls.${name}" [port]
+          )
+          ssh.internalPorts);
       networking.firewall.allowedTCPPorts = [cfg.httpPort cfg.httpsPort];
 
       services.nginx = {
@@ -204,12 +196,8 @@ in {
           message = "sanctum.nginx.sshOverTls.sshPort must reach services.openssh on 127.0.0.1";
         }
         {
-          assertion = sshd.enable;
+          assertion = config.services.openssh.enable;
           message = "sanctum.nginx.sshOverTls needs services.openssh";
-        }
-        {
-          assertion = lib.length (lib.unique (builtins.attrValues ssh.internalPorts ++ [ssh.sshPort cfg.httpPort cfg.httpsPort])) == 6;
-          message = "sanctum.nginx.sshOverTls: internal, ssh, http and https ports must differ";
         }
       ];
 

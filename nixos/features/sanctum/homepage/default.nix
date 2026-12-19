@@ -71,6 +71,7 @@ in {
   };
 
   config = {
+    sanctum.tcpPorts.glances = [config.services.glances.port];
     services.glances.enable = true;
 
     services.homepage-dashboard = {

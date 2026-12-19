@@ -87,7 +87,7 @@
     assert privateEnv.WEBAPP_URL == "https://split.example.org:9443/";
     assert privateEnv.WEBHOOK_URL == "https://split.example.org:9443/tg/webhook";
     assert lib.hasInfix "allow 192.0.2.0/24;\ndeny all;" private.services.nginx.virtualHosts."split.example.org".extraConfig;
-    assert failures samePorts == ["skinem: backend, gateway, webhook and health ports must differ."];
+    assert failures samePorts == ["sanctum: TCP port 9080 must be nonzero and unique for skinem.gateway, skinem.health."];
     assert failures (evaluate bot) == ["skinem: webhook mode requires WEBHOOK_SECRET when the bot is enabled."]; true;
   in {
     checks = {

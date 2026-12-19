@@ -175,10 +175,6 @@ in {
         message = "skinem: configure the public URL and webhook port via domain, nginx.httpsPort and webhookPort.";
       }
       {
-        assertion = lib.length (lib.unique [cfg.grpcPort cfg.gatewayPort cfg.webhookPort cfg.healthPort]) == 4;
-        message = "skinem: backend, gateway, webhook and health ports must differ.";
-      }
-      {
         assertion = lib.all (name: builtins.match "[A-Z][A-Z0-9_]*" name != null) secretNames;
         message = "skinem: credential names must be uppercase environment variable names.";
       }
@@ -192,6 +188,12 @@ in {
       }
     ];
     sanctum.nginx.enable = true;
+    sanctum.tcpPorts = {
+      "skinem.grpc" = [cfg.grpcPort];
+      "skinem.gateway" = [cfg.gatewayPort];
+      "skinem.health" = [cfg.healthPort];
+      "skinem.webhook" = lib.optional webhook cfg.webhookPort;
+    };
     sops.secrets = lib.listToAttrs (map (name:
       lib.nameValuePair cfg.secrets.${name} {
         restartUnits = ["skinem-server.service"];

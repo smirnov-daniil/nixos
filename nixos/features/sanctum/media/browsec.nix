@@ -35,6 +35,7 @@
           message = "sanctum.media.browsec requires sanctum.media.enable.";
         }
       ];
+      sanctum.tcpPorts.browsec = [socks.port];
       users.groups.${operators} = {};
       users.users = lib.genAttrs cfg.operators (_: {extraGroups = [operators];});
 

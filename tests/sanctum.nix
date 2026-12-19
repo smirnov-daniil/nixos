@@ -121,6 +121,11 @@
     invariants = assert import ./_sanctum-registry.nix lib;
     assert valid config && checkAlternate direct && checkAlternate shared;
     assert !valid wrongSsh;
+    assert !valid (variant {sanctum.ttyd.port = 14534;});
+    assert !valid (variant {sanctum.nginx.sshOverTls.internalPorts.https = 14534;});
+    assert !valid (variant {sanctum.nginx.httpPort = 443;});
+    assert !valid (variant {sanctum.croc.port = 14533;});
+    assert !valid (variant {sanctum.nginx.sshOverTls.sshPort = 2222;});
     assert !(noMusic.services.feishin.settings ? SERVER_URL);
     assert shared.sanctum.nginx.sshOverTls.sshPort == 2222;
     assert lib.hasInfix "proxy_pass 127.0.0.1:2222;" shared.services.nginx.streamConfig;

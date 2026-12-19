@@ -94,6 +94,11 @@ in {
         message = "sanctum.media.musicFetch requires separate downloader accounts.";
       }
     ];
+    sanctum.tcpPorts = {
+      "musicFetch.qbittorrent" = [cfg.qbittorrentPort];
+      "musicFetch.peer" = [cfg.peerPort];
+      "musicFetch.soulseek" = [cfg.soulseekPort];
+    };
     sanctum.generatedCredentials.music-fetch = daemons ++ ["tai-music-fetch"];
     users.users = lib.genAttrs daemons (name: {
       uid =

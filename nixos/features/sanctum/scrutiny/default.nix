@@ -9,6 +9,10 @@ import ../_service.nix "scrutiny" ({
 in {
   imports = [../_credentials.nix];
   config = {
+    sanctum.tcpPorts = {
+      scrutiny = [scrutiny.settings.web.listen.port];
+      influxdb2 = [scrutiny.settings.web.influxdb.port];
+    };
     sanctum.generatedCredentials.scrutiny = ["scrutiny"];
     services.scrutiny = {
       enable = true;

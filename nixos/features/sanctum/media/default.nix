@@ -106,6 +106,10 @@
       };
     };
     config = lib.mkIf cfg.enable {
+      sanctum.tcpPorts = {
+        flaresolverr = lib.optional config.services.flaresolverr.enable config.services.flaresolverr.port;
+        "qbittorrent.peer" = lib.optional (config.services.qbittorrent.torrentingPort != null) config.services.qbittorrent.torrentingPort;
+      };
       assertions = [
         {
           assertion = lib.all (name: !config.services.${name}.enable) ["jellyfin" "seerr" "sonarr" "radarr" "lidarr" "prowlarr"];

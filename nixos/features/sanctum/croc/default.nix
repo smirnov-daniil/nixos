@@ -8,7 +8,7 @@ import ../_service.nix "croc" ({
   imports = [inputs.sops-nix.nixosModules.default];
   description = "Croc file transfer";
   options.port = lib.mkOption {
-    type = lib.types.port;
+    type = lib.types.ints.between 1 65534;
     default = 9009;
     description = "First croc relay port; the next port carries transfers. Both must be reachable from clients.";
   };
@@ -22,6 +22,7 @@ import ../_service.nix "croc" ({
     # file; croc would then silently use the path itself as the password.
     systemd.services.croc.serviceConfig.LoadCredential = ["pass:${config.sops.secrets.croc.path}"];
 
+    sanctum.tcpPorts.croc = config.services.croc.ports;
     services.croc = {
       enable = true;
       ports = [cfg.port (cfg.port + 1)];

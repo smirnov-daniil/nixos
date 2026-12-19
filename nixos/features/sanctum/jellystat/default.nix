@@ -12,6 +12,7 @@ import ../_service.nix "jellystat" ({
     default = 3003;
   };
   config = {
+    sanctum.tcpPorts.jellystat = [cfg.port];
     sanctum.generatedCredentials.jwt = ["jellystat"];
     services.postgresql = {
       enable = true;

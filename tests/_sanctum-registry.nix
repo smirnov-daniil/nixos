@@ -36,7 +36,7 @@ in
   assert failures {web = web // {port = 0;};} == missingPort;
   assert failures {
     inherit web;
-    other = web;
+    other = web // {port = 8090;};
   }
   == duplicate web.domain;
   assert failures {
@@ -44,5 +44,10 @@ in
     other = custom // {domain = "WEB.example.org.";};
   }
   == duplicate web.domain;
+  assert failures {
+    inherit web;
+    other = web // {domain = "other.example.org";};
+  }
+  == ["sanctum: TCP port 8080 must be nonzero and unique for other, web."];
   assert failures {web = web // {domain = "example.org";};} == duplicate "example.org";
   assert failures {remote = custom // {domain = "remote.example.org";};} == duplicate "remote.example.org"; true

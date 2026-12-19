@@ -10,6 +10,7 @@ import ../_service.nix "uptime-kuma" ({
   client = "${config.services.uptime-kuma.package}/lib/node_modules/uptime-kuma/node_modules/socket.io-client";
 in {
   config = {
+    sanctum.tcpPorts.uptime-kuma = [(lib.toInt monitors.port)];
     services.uptime-kuma = {
       enable = true;
       settings.HOST = "127.0.0.1";

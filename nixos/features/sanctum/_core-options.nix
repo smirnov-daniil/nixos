@@ -10,6 +10,11 @@ with lib; let
   };
   baseDomain = config.sanctum.domain;
   enabled = filterAttrs (_: service: service.enable) config.sanctum.services;
+  local =
+    mapAttrsToList (name: service: nameValuePair name service.port)
+    (filterAttrs (_: service: service.reverseProxy && service.port != null && service.port > 0) enabled);
+  other = concatLists (mapAttrsToList (name: ports: map (nameValuePair name) ports) config.sanctum.tcpPorts);
+  byPort = groupBy (listener: toString listener.value) (local ++ other);
   domains = config.sanctum.reservedDomains ++ map (service: service.domain) (attrValues enabled);
   byDomain = groupBy (domain: toLower (removeSuffix "." domain)) domains;
 in {
@@ -36,6 +41,13 @@ in {
       type = types.str;
       default = "server";
       description = "Account used by interactive admin services such as the browser terminal.";
+    };
+
+    tcpPorts = mkOption {
+      internal = true;
+      type = types.attrsOf (types.listOf types.port);
+      default = {};
+      description = "TCP listeners sharing loopback or wildcard addresses with registered services.";
     };
 
     reservedDomains = mkOption {
@@ -137,5 +149,10 @@ in {
       assertion = length owners == 1;
       message = "sanctum: domain '${domain}' is claimed more than once.";
     })
-    byDomain;
+    byDomain
+    ++ mapAttrsToList (port: owners: {
+      assertion = port != "0" && length owners == 1;
+      message = "sanctum: TCP port ${port} must be nonzero and unique for ${concatMapStringsSep ", " (owner: owner.name) owners}.";
+    })
+    byPort;
 }
