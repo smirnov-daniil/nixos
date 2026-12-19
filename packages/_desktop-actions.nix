@@ -3,8 +3,9 @@
   pkgs,
   terminal,
   quickshell,
+  browserPackage,
+  webApps,
   windowsCommand ? null,
-  ...
 }: let
   inherit (pkgs) lib;
   qs = lib.getExe quickshell;
@@ -12,94 +13,69 @@
   # fails when wireplumber's bin isn't in systemPackages.
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   playerctl = lib.getExe pkgs.playerctl;
-  browser = "${self.packages.${pkgs.stdenv.hostPlatform.system}.zen-browser-plain}/bin/zen";
-  ipc = target: "${qs} ipc call ${target} toggle";
-  actions = {
-    terminal = lib.escapeShellArg terminal;
-    launcher = ipc "launcher";
-    history = ipc "history";
-    clipboard = ipc "clipboard";
-    windows =
-      if windowsCommand == null
-      then ipc "windows"
-      else windowsCommand;
-    session = ipc "session";
-    control = ipc "controlcenter";
-    microphone = "${wpctl} set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
-    louder = "${wpctl} set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 5%+";
-    quieter = "${wpctl} set-volume -l 1.4 @DEFAULT_AUDIO_SINK@ 5%-";
-    mute = "${wpctl} set-mute @DEFAULT_AUDIO_SINK@ toggle";
-    play = "${playerctl} play-pause";
-    next = "${playerctl} next";
-    previous = "${playerctl} previous";
-    brighter = "${lib.getExe pkgs.brightnessctl} set 5%+";
-    dimmer = "${lib.getExe pkgs.brightnessctl} set 5%-";
-    screen = "${lib.getExe pkgs.grim} -l 0 - | ${pkgs.wl-clipboard}/bin/wl-copy";
-    annotate = "${pkgs.wl-clipboard}/bin/wl-paste | ${lib.getExe pkgs.swappy} -f -";
-    region = ''
-      area=$(${lib.getExe pkgs.slurp} -w 0) || exit 0
-      ${lib.getExe pkgs.grim} -g "$area" - | ${pkgs.wl-clipboard}/bin/wl-copy
-    '';
-    inherit browser;
-    telegram = lib.getExe pkgs.telegram-desktop;
-    discord = "${browser} https://discord.com/app";
-    music = "${browser} https://music.youtube.com";
-    audio = lib.getExe pkgs.pavucontrol;
-  };
-  scripts = lib.mapAttrs (name: body:
-    pkgs.writeShellScript "desktop-${name}" ''
-      set -eo pipefail
-      ${body}
-    '')
-  actions;
+  browser = lib.getExe browserPackage;
+  ipc = target: [qs "ipc" "call" target "toggle"];
+  commands =
+    (import ./_screenshots.nix {inherit pkgs;})
+    // {
+      terminal = [terminal];
+      launcher = ipc "launcher";
+      history = ipc "history";
+      clipboard = ipc "clipboard";
+      windows =
+        if windowsCommand == null
+        then ipc "windows"
+        else windowsCommand;
+      session = ipc "session";
+      control = ipc "controlcenter";
+      microphone = [wpctl "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"];
+      louder = [wpctl "set-volume" "-l" "1.4" "@DEFAULT_AUDIO_SINK@" "5%+"];
+      quieter = [wpctl "set-volume" "-l" "1.4" "@DEFAULT_AUDIO_SINK@" "5%-"];
+      mute = [wpctl "set-mute" "@DEFAULT_AUDIO_SINK@" "toggle"];
+      play = [playerctl "play-pause"];
+      next = [playerctl "next"];
+      previous = [playerctl "previous"];
+      brighter = [(lib.getExe pkgs.brightnessctl) "set" "5%+"];
+      dimmer = [(lib.getExe pkgs.brightnessctl) "set" "5%-"];
+      telegram = [(lib.getExe pkgs.telegram-desktop)];
+      audio = [(lib.getExe pkgs.pavucontrol)];
+      menu = [
+        (toString (pkgs.writeShellScript "desktop-menu" ''
+          ${qs} ipc call shortcuts toggle ${lib.escapeShellArg (builtins.toJSON {inherit menu;})} || exec ${fallback}
+        ''))
+      ];
+    }
+    // lib.optionalAttrs (browserPackage != null) {browser = [browser];};
   item = key: ru: desc: name: {
     inherit key ru desc;
-    cmd = toString scripts.${name};
+    argv = commands.${name};
   };
-  menu = [
-    (item "c" "с" "Control center" "control")
-    (item "n" "т" "Notifications" "history")
-    (item "v" "м" "Clipboard" "clipboard")
-    (item "w" "ц" "Windows" "windows")
-    (item "f" "а" "Zen" "browser")
-    (item "t" "е" "Telegram" "telegram")
-    (item "d" "в" "Discord" "discord")
-    (item "m" "ь" "YouTube Music" "music")
-    (item "s" "ы" "Audio" "audio")
-  ];
-  fallback = self.mkWhichKeyExe pkgs (map (entry: removeAttrs entry ["ru"]) menu);
-  commands =
-    scripts
-    // {
-      menu = pkgs.writeShellScript "desktop-menu" ''
-        ${qs} ipc call shortcuts toggle ${lib.escapeShellArg (builtins.toJSON {inherit menu;})} || exec ${fallback}
-      '';
-    };
-  shortcuts = {
-    "Mod+Return" = "terminal";
-    "Mod+D" = "menu";
-    "Mod+S" = "launcher";
-    "Mod+N" = "history";
-    "Mod+V" = "clipboard";
-    "Mod+Tab" = "windows";
-    "Mod+Escape" = "session";
-    "Mod+Ctrl+V" = "microphone";
-    "Mod+Ctrl+S" = "screen";
-    "Mod+Shift+E" = "annotate";
-    "Mod+Shift+S" = "region";
-    XF86AudioRaiseVolume = "louder";
-    XF86AudioLowerVolume = "quieter";
-    XF86AudioMute = "mute";
-    XF86AudioMicMute = "microphone";
-    XF86AudioPlay = "play";
-    XF86AudioPause = "play";
-    XF86AudioNext = "next";
-    XF86AudioPrev = "previous";
-    XF86MonBrightnessUp = "brighter";
-    XF86MonBrightnessDown = "dimmer";
-  };
+  browserName = lib.getName browserPackage;
+  entries =
+    [
+      (item "c" "с" "Control center" "control")
+      (item "n" "т" "Notifications" "history")
+      (item "v" "м" "Clipboard" "clipboard")
+      (item "w" "ц" "Windows" "windows")
+    ]
+    ++ lib.optional (browserPackage != null)
+    (item "f" "а" (lib.toUpper (lib.substring 0 1 browserName) + lib.substring 1 (-1) browserName) "browser")
+    ++ [(item "t" "е" "Telegram" "telegram")]
+    ++ lib.optionals (browserPackage != null) (map (app: {
+        inherit (app) key ru desc;
+        argv = [browser app.url];
+      })
+      webApps)
+    ++ [(item "s" "ы" "Audio" "audio")];
+  keys = lib.concatMap (entry: lib.unique [entry.key entry.ru]) entries;
+  menu = assert lib.assertMsg (lib.allUnique keys) "desktop-session.webApps contains a duplicate or reserved menu key"; entries;
+  fallback = self.mkWhichKeyExe pkgs (map (entry: {
+      inherit (entry) key desc;
+      cmd = lib.escapeShellArgs entry.argv;
+    })
+    menu);
 in {
-  bindings = lib.mapAttrs (_: name: toString commands.${name}) shortcuts;
+  inherit commands menu;
   clipboardWatcher = pkgs.writeShellApplication {
     name = "clipboard-watcher";
     runtimeInputs = [pkgs.cliphist pkgs.wl-clipboard];

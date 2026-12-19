@@ -46,7 +46,7 @@
         ...
       '';
     };
-    features.display-mirror.enable = true;
+    features.display-mirror.enable = lib.mkDefault (lib.elem "niri" config.desktop-session.compositors);
     features.deploy-rs.initiator.enable = true;
     sops = {
       secrets."browsec/credentials" = {

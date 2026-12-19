@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.Common
+import qs.Services
 import qs.Widgets
 
 // App launcher over DesktopEntries: type to filter, Enter to launch.
@@ -50,7 +51,7 @@ PopupPanel {
         // window gets focus.
         Qt.callLater(() => {
             if (entry.runInTerminal)
-                Quickshell.execDetached(["ghostty", "-e"].concat(entry.command));
+                Quickshell.execDetached(SystemActions.actions.terminalCommand.concat(entry.command));
             else
                 Quickshell.execDetached(entry.command);
         });

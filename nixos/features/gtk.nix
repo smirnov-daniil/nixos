@@ -1,6 +1,7 @@
 {self, ...}: {
   flake.nixosModules.gtk = {
     pkgs,
+    config,
     lib,
     ...
   }: let
@@ -13,8 +14,7 @@
     };
 
     icon-theme-package = pkgs.gruvbox-plus-icons;
-    cursor-theme-package = pkgs.vanilla-dmz;
-    cursor-theme-name = "DMZ-Black";
+    cursor-theme-name = config.desktop-session.cursor.name;
     icon-theme-name = "Gru-Retro";
 
     gtksettings = ''
@@ -22,8 +22,10 @@
       gtk-icon-theme-name = ${icon-theme-name}
       gtk-theme-name = ${theme-name}
       gtk-cursor-theme-name = ${cursor-theme-name}
+      gtk-cursor-theme-size = ${toString config.desktop-session.cursor.size}
     '';
   in {
+    imports = [./_cursor.nix];
     environment = {
       etc = {
         "xdg/gtk-3.0/settings.ini".text = gtksettings;
@@ -48,6 +50,7 @@
                     gtk-theme = theme-name;
                     icon-theme = icon-theme-name;
                     cursor-theme = cursor-theme-name;
+                    cursor-size = lib.gvariant.mkInt32 config.desktop-session.cursor.size;
                     color-scheme = "prefer-dark";
                   };
                 };
@@ -62,7 +65,6 @@
       theme-package
       icon-theme-package
       self.packages.${pkgs.stdenv.hostPlatform.system}.gru-icons
-      cursor-theme-package
 
       pkgs.gtk3
       pkgs.gtk4

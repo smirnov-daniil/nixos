@@ -1,0 +1,72 @@
+{
+  lib,
+  pkgs,
+}: let
+  inherit (lib) mkOption types;
+  positive = default:
+    mkOption {
+      type = types.ints.positive;
+      inherit default;
+    };
+  string = default:
+    mkOption {
+      type = types.nonEmptyStr;
+      inherit default;
+    };
+in {
+  keyboard = mkOption {
+    type = types.submodule {
+      options = {
+        layout = string "us,ru";
+        options = mkOption {
+          type = types.str;
+          default = "caps:escape";
+        };
+        repeatRate = positive 40;
+        repeatDelay = positive 250;
+      };
+    };
+    default = {};
+  };
+  cursor = mkOption {
+    type = types.submodule {
+      options = {
+        package = mkOption {
+          type = types.package;
+          default = pkgs.vanilla-dmz;
+        };
+        name = string "DMZ-Black";
+        size = positive 24;
+      };
+    };
+    default = {};
+  };
+  terminalExecArgs = mkOption {
+    type = types.listOf types.str;
+    default = ["-e"];
+  };
+  webApps = mkOption {
+    type = types.listOf (types.submodule {
+      options = {
+        key = mkOption {type = types.strMatching "[a-z0-9]";};
+        ru = mkOption {type = types.nonEmptyStr;};
+        desc = mkOption {type = types.nonEmptyStr;};
+        url = mkOption {type = types.strMatching "https?://[^[:space:]]+";};
+      };
+    });
+    default = [
+      {
+        key = "d";
+        ru = "в";
+        desc = "Discord";
+        url = "https://discord.com/app";
+      }
+      {
+        key = "m";
+        ru = "ь";
+        desc = "YouTube Music";
+        url = "https://music.youtube.com";
+      }
+    ];
+  };
+}

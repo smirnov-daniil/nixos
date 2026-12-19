@@ -4,7 +4,6 @@
       self.nixosModules.desktop-session
       self.nixosModules.gtk
       self.nixosModules.pipewire
-      self.nixosModules.zen-browser
     ];
 
     networking.networkmanager.enable = true;

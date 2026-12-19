@@ -26,7 +26,7 @@ source "%val{config}/herdr.kak"
 set-option global windowing_modules 'tmux' 'herdr' 'zellij' 'wezterm' 'kitty' 'niri' 'hyprland' 'sway' 'wayland' 'x11'
 set-option global windowing_placement vertical
 hook global ModuleLoaded wayland %{
-    set-option global termcmd 'ghostty -e sh -c'
+    set-option global termcmd %sh{ printf '%s sh -c' "${FLAKE_TERMINAL_COMMAND:-${TERMINAL:-ghostty} -e}" }
 }
 
 # ── plugins ───────────────────────────────────────────────────────────────────

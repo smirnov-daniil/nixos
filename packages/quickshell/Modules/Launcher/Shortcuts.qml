@@ -19,7 +19,7 @@ PopupPanel {
         if (!entry)
             return;
         close();
-        Qt.callLater(() => Quickshell.execDetached([entry.cmd]));
+        Qt.callLater(() => Quickshell.execDetached(entry.argv));
     }
 
     onShownChanged: {

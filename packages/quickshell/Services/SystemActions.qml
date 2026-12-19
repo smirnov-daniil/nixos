@@ -6,6 +6,13 @@ import Quickshell.Io
 Singleton {
     id: root
 
+    FileView {
+        id: actionsFile
+        path: Quickshell.env("QS_FLAKE_ACTIONS_FILE")
+        blockLoading: true
+    }
+
+    readonly property var actions: JSON.parse(actionsFile.text() || "{}")
     property bool idleInhibited: false
     property bool nightLight: false
     property int nightTemperature: 4000
@@ -18,11 +25,11 @@ Singleton {
     }
 
     function screenshotScreen() {
-        Quickshell.execDetached(["sh", "-c", "grim - | wl-copy"]);
+        Quickshell.execDetached(actions.screen);
     }
 
     function screenshotRegion() {
-        Quickshell.execDetached(["sh", "-c", "grim -g \"$(slurp -w 0)\" - | wl-copy"]);
+        Quickshell.execDetached(actions.region);
     }
 
     function toggleRecording() {

@@ -11,6 +11,10 @@
   }: let
     cfg = config."desktop-session";
     quickshellExe = lib.getExe cfg.quickshellPackage;
+    keys = import ../../packages/_desktop-keys.nix {inherit lib;};
+    shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
+    terminal = lib.getExe cfg.terminalPackage;
+    terminalCommand = [terminal] ++ cfg.terminalExecArgs;
     primary = builtins.head cfg.compositors;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
@@ -35,11 +39,13 @@
         '';
       };
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [self.nixosModules.preferences self.nixosModules.zen-browser ./_cursor.nix];
 
     options."desktop-session" = {
+      inherit (keys) shortcuts;
+      inherit (shared) keyboard webApps terminalExecArgs;
       compositors = lib.mkOption {
-        type = lib.types.nonEmptyListOf (lib.types.enum ["niri" "umbriel"]);
+        type = lib.types.addCheck (lib.types.nonEmptyListOf (lib.types.enum (builtins.attrNames startSession))) lib.allUnique;
         default = ["niri"];
         description = "Wayland sessions to install, default first.";
       };
@@ -53,7 +59,7 @@
       };
       quickshellPackage = lib.mkOption {
         type = lib.types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped;
+        default = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {inherit terminalCommand;};
       };
     };
 
@@ -63,7 +69,8 @@
       environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
         source = (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_umbriel.nix {
           inherit self pkgs lib umbriel;
-          terminal = lib.getExe cfg.terminalPackage;
+          inherit terminal;
+          inherit (cfg) browserPackage webApps keyboard shortcuts;
           quickshell = cfg.quickshellPackage;
           autostart = config.preferences.autostart ++ [(idle "umbriel")];
         });
@@ -71,11 +78,12 @@
       programs.niri.package = inputs.wrapper-modules.wrappers.niri.wrap {
         inherit pkgs;
         imports = [self.wrappersModules.niri];
-        terminal = lib.getExe cfg.terminalPackage;
+        inherit terminal;
+        inherit (cfg) browserPackage webApps keyboard shortcuts cursor terminalExecArgs;
         quickshell = cfg.quickshellPackage;
         autostart = config.preferences.autostart ++ config.preferences.niri.autostart ++ [(idle "niri")];
         renderDrmDevice = config.preferences.niri.renderDrmDevice;
-        settings.binds = config.preferences.niri.binds;
+        extraBinds = config.preferences.niri.binds;
       };
 
       security = {
@@ -88,6 +96,10 @@
         soteria.enable = true;
       };
 
+      environment.sessionVariables = {
+        TERMINAL = terminal;
+        FLAKE_TERMINAL_COMMAND = lib.escapeShellArgs terminalCommand;
+      };
       environment.systemPackages = [
         cfg.terminalPackage
         cfg.quickshellPackage

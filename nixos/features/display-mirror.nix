@@ -87,6 +87,10 @@
     options.features.display-mirror = {
       enable = lib.mkEnableOption "mirroring the internal screen to any single external output";
 
+      shortcut = lib.mkOption {
+        type = lib.types.nullOr lib.types.nonEmptyStr;
+        default = "Mod+P";
+      };
       internalOutput = lib.mkOption {
         type = lib.types.str;
         default = "eDP-1";
@@ -102,7 +106,9 @@
 
     config = lib.mkIf cfg.enable {
       preferences.niri.autostart = [kanshi];
-      preferences.niri.binds."Mod+P".spawn = lib.getExe displayMode;
+      preferences.niri.binds = lib.optionalAttrs (cfg.shortcut != null) {
+        "${cfg.shortcut}".spawn = [(lib.getExe displayMode)];
+      };
       environment.systemPackages = [
         mirror
         displayMode

@@ -1,38 +1,141 @@
-{self, ...}: {
+{
+  self,
+  inputs,
+  ...
+}: {
   perSystem = {
     pkgs,
     lib,
+    system,
     ...
   }: let
-    gru = self.nixosConfigurations.gru;
-    default = gru.config;
-    variant = compositors: loginManager:
-      (gru.extendModules {
-        modules = [{desktop-session = {inherit compositors loginManager;};}];
+    gru = self.nixosConfigurations.gru.config;
+    host = gru.desktop-session;
+    variant = options:
+      (inputs.nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          self.nixosModules.desktop-session
+          self.nixosModules.display-mirror
+          {
+            boot.isContainer = true;
+            system.stateVersion = "25.11";
+            nixpkgs.config.allowUnfree = true;
+            features.display-mirror.enable = true;
+          }
+          options
+        ];
       }).config;
-    both = variant ["niri" "umbriel"] "greetd";
-    alternative = variant ["umbriel"] "ly";
-    niri = default.programs.niri.package;
+    primary = variant {};
+    both = variant {
+      programs.zen-browser.package = pkgs.chromium;
+      desktop-session = {
+        compositors = ["niri" "umbriel"];
+        terminalPackage = pkgs.foot;
+        terminalExecArgs = ["--title=Menu item" "-e"];
+        keyboard = {
+          layout = "us,de";
+          repeatRate = 33;
+        };
+        shortcuts = {
+          menu = "Mod+I";
+          terminal = ["Mod+Return" "Mod+T"];
+          layout = "Mod+Escape";
+          session = [];
+          browser = "Mod+B";
+        };
+        webApps = [
+          {
+            key = "p";
+            ru = "з";
+            desc = "Player";
+            url = "https://player.example/";
+          }
+        ];
+      };
+    };
+    alternative = variant {
+      features.display-mirror.enable = lib.mkForce false;
+      desktop-session = {
+        compositors = ["umbriel"];
+        loginManager = "ly";
+        browserPackage = null;
+      };
+    };
+    failed = settings: !(builtins.tryEval ((variant {desktop-session = settings;}).programs.niri.package.drvPath)).success;
+    niri = primary.programs.niri.package;
+    other = both.programs.niri.package;
     sessions = both.services.displayManager.sessionData.desktops;
-    toml = alternative.environment.etc."xdg/umbriel/config.toml".source;
+    alt = alternative.environment.etc."xdg/umbriel/config.toml".source;
+    toml = both.environment.etc."xdg/umbriel/config.toml".source;
+    shell = both.desktop-session.quickshellPackage;
+    foot = lib.getExe pkgs.foot;
+    browser = lib.getExe pkgs.chromium;
   in {
-    checks.gru-desktop = assert default.programs.niri.enable && !default.programs.umbriel.enable;
-    assert default.services.greetd.enable && !default.services.displayManager.ly.enable;
+    checks.gru-desktop = assert gru.programs.niri.enable == lib.elem "niri" host.compositors;
+    assert gru.programs.umbriel.enable == lib.elem "umbriel" host.compositors;
+    assert gru.services.displayManager.defaultSession == builtins.head host.compositors;
+    assert gru.services.greetd.enable == (host.loginManager == "greetd");
+    assert gru.services.displayManager.ly.enable == (host.loginManager == "ly");
+    assert primary.programs.niri.enable && !primary.programs.umbriel.enable;
     assert lib.hasInfix "--kb-sessions 2" both.services.greetd.settings.default_session.command;
     assert both.services.displayManager.defaultSession == "niri";
+    assert both.desktop-session.browserPackage == pkgs.chromium;
+    assert both.environment.sessionVariables.BROWSER == browser;
+    assert both.environment.sessionVariables.TERMINAL == foot;
     assert !alternative.programs.niri.enable && alternative.programs.umbriel.enable;
     assert !alternative.services.greetd.enable && alternative.services.displayManager.ly.enable;
     assert alternative.services.displayManager.defaultSession == "umbriel";
+    assert !(alternative.environment.sessionVariables ? BROWSER);
+    assert failed {shortcuts.menu = "Mod+Q";};
+    assert failed {shortcuts.menu = "Ctrl+Super+v";};
+    assert failed {shortcuts.menu = "Mod+1";};
+    assert failed {shortcuts.menu = "Mod+P";};
+    assert failed {
+      shortcuts.browser = "Mod+B";
+      browserPackage = null;
+    };
+    assert failed {
+      webApps = [
+        {
+          key = "w";
+          ru = "ц";
+          desc = "Web";
+          url = "https://web.example/";
+        }
+      ];
+    };
       pkgs.runCommand "gru-desktop" {} ''
         test -f ${sessions}/share/wayland-sessions/niri.desktop
         test -f ${sessions}/share/wayland-sessions/umbriel.desktop
         export HOME="$TMPDIR"
         ${niri}/bin/niri validate
-        ${alternative.programs.umbriel.package}/bin/umbriel config validate -c ${toml}
+        ${other}/bin/niri validate
+        ${alternative.programs.umbriel.package}/bin/umbriel config validate -c ${alt}
+        ${both.programs.umbriel.package}/bin/umbriel config validate -c ${toml}
         for key in Mod+D Mod+S Mod+Return Mod+Space XF86AudioMute; do
           grep -Fq "\"$key\"" ${niri}/niri-config.kdl
+          grep -Fq "$key" ${alt}
+        done
+        for key in Mod+I Mod+T Mod+B Mod+Escape; do
+          grep -Fq "\"$key\"" ${other}/niri-config.kdl
           grep -Fq "$key" ${toml}
         done
+        for config in ${other}/niri-config.kdl ${toml}; do
+          if grep -Fq '"Mod+D"' "$config"; then exit 1; fi
+          grep -Fq '${foot}' "$config"
+          grep -Fq '${browser}' "$config"
+          grep -Fq 'us,de' "$config"
+        done
+        grep -A1 -F '"Mod+T"' ${other}/niri-config.kdl | grep -Fq '"spawn" "${foot}"'
+        grep -A1 -F '"Mod+Escape"' ${other}/niri-config.kdl | grep -Fq 'switch-layout'
+        grep -Fq 'keyboard-layout-next' ${toml}
+        ${pkgs.jq}/bin/jq -e '.terminalCommand == ["${foot}", "--title=Menu item", "-e"]' ${shell.actionsFile}
+        menu=$(grep -o '/nix/store/[a-z0-9]*-desktop-menu' ${other}/niri-config.kdl)
+        grep -Fq '${browser}' "$menu"
+        grep -Fq 'https://player.example/' "$menu"
+        disabled=$(grep -o '/nix/store/[a-z0-9]*-desktop-menu' ${alt})
+        if grep -Eq 'https?://|/bin/zen' "$disabled"; then exit 1; fi
         touch "$out"
       '';
   };
