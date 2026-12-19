@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 import xml.etree.ElementTree as ET
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path, PureWindowsPath
 from urllib.parse import quote, urlsplit
 
@@ -360,24 +360,69 @@ def publish(path, row):
     return True
 
 
+def completed_albums(torrents, stats):
+    states = Counter()
+    completed = []
+    remaining = seeds = speed = 0
+    for torrent in torrents:
+        state = torrent["state"]
+        if not re.fullmatch("[0-9a-f]{40}", torrent["hash"]):
+            states["invalid"] += 1
+            continue
+        if state in {"uploading", "pausedUP", "stoppedUP", "queuedUP", "stalledUP", "forcedUP"}:
+            if torrent["progress"] == 1 and torrent.get("amount_left") == 0:
+                states["ready"] += 1
+                completed.append(ALBUMS / torrent["hash"])
+            else:
+                states["inconsistent"] += 1
+            continue
+        bucket = {
+            "downloading": "downloading", "forcedDL": "downloading", "stalledDL": "stalled",
+            "queuedDL": "queued", "stoppedDL": "stopped", "pausedDL": "stopped",
+            "checkingUP": "checking", "checkingDL": "checking", "checkingResumeData": "checking",
+            "error": "error", "missingFiles": "error", "moving": "moving", "metaDL": "metadata",
+        }.get(state, "other")
+        states[bucket] += 1
+        remaining += max(0, torrent.get("amount_left", 0))
+        seeds += max(0, torrent.get("num_seeds", 0))
+        speed += max(0, torrent.get("dlspeed", 0))
+    stats.update(torrents=len(torrents), completed=len(completed), album_states=states,
+                 bytes_left=remaining, connected_seeds=seeds, download_bps=speed)
+    return completed
+
+
+def import_track(path, wanted, existing):
+    tags = info(path)
+    if not tags or not all(tags[:2]):
+        return "untagged"
+    row = wanted.get(tags[:2])
+    if not row:
+        return "unmatched"
+    if tags[:2] in existing:
+        return "existing"
+    if not -3 <= tags[2] - float(row["seconds"]) <= 3:
+        return "duration_mismatch"
+    if not publish(path, row):
+        return "skipped"
+    existing.add(tags[:2])
+    return "published"
+
+
 def import_ready(jobs, existing, completed):
     wanted = {}
     for job in jobs:
         for row in job["rows"]:
             wanted[key(row, "title")] = row
+    files = {"song": Counter(), "album": Counter()}
     for root in [SONGS / "done", *completed]:
         if not root.is_dir() or root.is_symlink() or not root.resolve().is_relative_to(MEDIA / "likes"):
             continue
+        counts = files["song" if root == SONGS / "done" else "album"]
         for path in root.rglob("*"):
             if path.suffix.lower() != ".flac" or path.is_symlink() or not path.is_file():
                 continue
-            tags = info(path)
-            if not tags or tags[:2] in existing:
-                continue
-            row = wanted.get(tags[:2])
-            if row and abs(tags[2] - float(row["seconds"])) <= 3:
-                if publish(path, row):
-                    existing.add(tags[:2])
+            counts[import_track(path, wanted, existing)] += 1
+    return files
 
 
 def report(state):
@@ -402,6 +447,11 @@ def worker():
     existing, folders = inventory()
     completed = []
     try:
+        login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
+                        headers={"Referer": "http://127.0.0.1:8896/"})
+        if not login.cookies:
+            raise RuntimeError("login")
+        completed = completed_albums(request(QB + "torrents/info").json(), stats)
         sources = indexers()
         stats["sources"] = len(sources)
         if not sources:
@@ -410,15 +460,6 @@ def worker():
             state["tried"] = {k: v for k, v in state["tried"].items()
                               if not k.startswith("album:") or v in ("submitted", "reserved")}
             state["sources"] = sources
-        login = request(QB + "auth/login", data={"username": "local", "password": secret("qb")},
-                        headers={"Referer": "http://127.0.0.1:8896/"})
-        if not login.cookies:
-            raise RuntimeError("login")
-        torrents = request(QB + "torrents/info").json()
-        completed = [ALBUMS / t["hash"] for t in torrents if t["progress"] == 1 and
-                     re.fullmatch("[0-9a-f]{40}", t["hash"]) and t["state"] not in ("missingFiles", "error", "checkingUP")]
-        stats["completed"] = len(completed)
-        stats["torrents"] = len(torrents)
         lidarr = "http://127.0.0.1:8686/api/v1/"
         artists = {a["id"]: a["artistName"] for a in request(lidarr + "artist", headers=header("lidarr")).json()}
         albums = request(lidarr + "album", headers=header("lidarr")).json()
@@ -433,7 +474,7 @@ def worker():
             stats["song_error"] = "offline"
     except Exception as error:
         stats["song_error"] = type(error).__name__
-    import_ready(jobs, existing, completed)
+    stats["files"] = import_ready(jobs, existing, completed)
     stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
     report(state)
     candidates = plan(rows, existing, folders)

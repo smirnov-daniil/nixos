@@ -1,5 +1,11 @@
+import csv
+import hashlib
+import json
 import runpy
 import sys
+import tempfile
+from pathlib import Path
+
 import fastbencode
 
 m = runpy.run_path(sys.argv[1])
@@ -40,8 +46,27 @@ if len(sys.argv) > 2:
     import os
     import subprocess
     import time
-    from pathlib import Path
     import requests
+
+    def check_local_torrent(folder):
+        body = b"fixture audio" * 100
+        info = {b"name": b"sample.flac", b"private": 1, b"length": len(body),
+                b"piece length": 16384, b"pieces": hashlib.sha1(body).digest()}
+        digest = hashlib.sha1(fastbencode.bencode(info)).hexdigest()
+        raw = fastbencode.bencode({b"announce": b"http://127.0.0.1:1/announce", b"info": info})
+        dest = folder / digest
+        dest.mkdir()
+        (dest / "sample.flac").write_bytes(body)
+        m["request"](m["QB"] + "torrents/add", data={"savepath": str(dest)},
+                     files={"torrents": ("fixture.torrent", raw)})
+        stats = {}
+        for _ in range(60):
+            torrents = m["request"](m["QB"] + "torrents/info").json()
+            if m["completed_albums"](torrents, stats) == [m["ALBUMS"] / digest]:
+                assert stats["album_states"] == {"ready": 1}
+                return
+            time.sleep(0.25)
+        raise AssertionError(stats)
 
     root = Path.cwd()
     os.environ.update(CREDENTIALS_DIRECTORY=str(root), SLSKD_NO_CONNECT="true")
@@ -65,6 +90,7 @@ m["daemon"](*sys.argv[2:])"""
                                                 headers={"Referer": "http://127.0.0.1:8896/"})
                         assert response.cookies
                         assert m["request"](m["QB"] + "torrents/info").json() == []
+                        check_local_torrent(folder)
                     else:
                         assert "isLoggedIn" in m["sl"]("server").json()
                     break
@@ -132,3 +158,76 @@ with patch.dict(m["torrent"].__globals__, request=indexer_api, header=lambda app
         pass
     else:
         raise AssertionError
+
+
+def offline_queue(url, **kw):
+    if url == m["QB"] + "auth/login":
+        return SimpleNamespace(cookies=True)
+    assert url == m["QB"] + "torrents/info"
+    return SimpleNamespace(json=lambda: [
+        dict(hash="a" * 40, progress=1, amount_left=0, state="stalledUP", tracker="private-marker"),
+        dict(hash="b" * 40, progress=1, amount_left=0, state="checkingResumeData"),
+        dict(hash="c" * 40, progress=0.25, amount_left=60, state="stalledDL", num_seeds=0),
+        dict(hash="d" * 40, progress=0, amount_left=70, state="queuedDL"),
+        dict(hash="e" * 40, progress=1, amount_left=1, state="downloading", num_seeds=2, dlspeed=7),
+    ])
+
+
+def unavailable():
+    raise m["Unavailable"]
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    likes = root / "likes.csv"
+    with likes.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows + [single])
+    queued = [dict(kind="album", rows=rows, bytes=123), dict(kind="song", rows=[single], bytes=456)]
+    (root / "ledger.json").write_text(json.dumps({"jobs": queued, "tried": {}}))
+    albums = root / "likes" / "albums"
+    songs = root / "likes" / "songs"
+    for digest in ("a", "b", "e"):
+        folder = albums / (digest * 40)
+        folder.mkdir(parents=True)
+        (folder / f"{digest}.flac").touch()
+    (songs / "done").mkdir(parents=True)
+    for name in ("tagless", "mismatch", "long"):
+        (songs / "done" / f"{name}.flac").touch()
+    tags = {
+        "a": ("елка", "песня0", 179), "b": ("елка", "песня1", 180), "e": ("елка", "песня2", 180),
+        "tagless": None, "mismatch": ("private-marker", "другое", 181), "long": ("other", "песня0", 220),
+    }
+    published = []
+
+    def capture(path, row):
+        published.append(path.stem)
+        return True
+
+    with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
+                    inventory=lambda: (set(), set()), indexers=unavailable, request=offline_queue,
+                    secret=lambda label: "fixture", sl=lambda endpoint: SimpleNamespace(json=lambda: {"isLoggedIn": True}),
+                    info=lambda path: tags[path.stem], publish=capture):
+        m["worker"]()
+    assert published == ["a"], published
+    status = json.loads((root / "status.json").read_text())
+    assert status["album_error"] == "Unavailable"
+    assert status["available"] == status["completed"] == 1
+    assert status["torrents"] == 5
+    assert status["album_states"] == {"ready": 1, "checking": 1, "stalled": 1, "queued": 1, "downloading": 1}
+    assert (status["bytes_left"], status["connected_seeds"], status["download_bps"]) == (131, 2, 7)
+    assert status["files"]["song"] == {"untagged": 1, "unmatched": 1, "duration_mismatch": 1}
+    assert status["files"]["album"] == {"published": 1}
+    assert "private-marker" not in json.dumps(status)
+    assert json.loads((root / "ledger.json").read_text())["jobs"] == queued
+
+stats = {}
+assert not m["completed_albums"]([
+    dict(hash="../outside", state="stalledUP", progress=1, amount_left=0),
+    dict(hash="c" * 40, state="uploading", progress=1, amount_left=4),
+    dict(hash="d" * 40, state="missingFiles", progress=1, amount_left=0),
+    dict(hash="e" * 40, state="private-marker", progress=1, amount_left=0),
+], stats)
+assert stats["album_states"] == {"invalid": 1, "inconsistent": 1, "error": 1, "other": 1}
+assert "private-marker" not in json.dumps(stats)
