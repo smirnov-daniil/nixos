@@ -12,7 +12,7 @@ with lib; let
   enabled = filterAttrs (_: service: service.enable) config.sanctum.services;
   local =
     mapAttrsToList (name: service: nameValuePair name service.port)
-    (filterAttrs (_: service: service.reverseProxy && service.port != null && service.port > 0) enabled);
+    (filterAttrs (_: service: service.port != null && service.port > 0) enabled);
   other = concatLists (mapAttrsToList (name: ports: map (nameValuePair name) ports) config.sanctum.tcpPorts);
   byPort = groupBy (listener: toString listener.value) (local ++ other);
   domains = config.sanctum.reservedDomains ++ map (service: service.domain) (attrValues enabled);
@@ -86,8 +86,8 @@ in {
             description = "Generate the generic single-port nginx proxy; disable for a custom virtual host.";
           };
           allowedNetworks = mkOption {
-            type = types.listOf types.str;
-            default = [];
+            type = types.listOf (types.strMatching "[0-9a-fA-F:.]+(/[0-9]{1,3})?");
+            default = ["127.0.0.1/32" "::1/128"];
             example = ["100.64.0.0/10"];
             description = "Client networks admitted to the service; empty means public. Real client IPs are used even behind the SSH-over-TLS dispatcher.";
           };

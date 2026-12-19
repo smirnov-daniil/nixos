@@ -210,6 +210,24 @@
     sanctum = {
       displayName = "Tai Lung";
       terminalUser = operator;
+      services = lib.genAttrs [
+        "bazarr"
+        "cockpit"
+        "feishin"
+        "homepage"
+        "jellyfin"
+        "jellyseerr"
+        "lidarr"
+        "microbin"
+        "navidrome"
+        "prowlarr"
+        "qbittorrent"
+        "radarr"
+        "skinem"
+        "sonarr"
+        "ttyd"
+        "vaultwarden"
+      ] (_: {allowedNetworks = lib.mkDefault [];});
       media.mediaDir = volumes.media;
       media.jellyfinAdmin = operator;
       tcpPorts.minecraft =

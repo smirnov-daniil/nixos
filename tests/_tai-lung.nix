@@ -129,7 +129,7 @@
   in
     (host.forceSSL && host.enableACME || host.onlySSL && host.useACMEHost == service.domain)
     && host.locations."/".proxyPass == "http://127.0.0.1:${toString service.port}";
-  published = name: sanctum.nginx.enable && (sanctum.services.${name}.enable or false);
+  published = name: sanctum.nginx.enable && (sanctum.services.${name}.enable or false) && sanctum.services.${name}.reverseProxy;
   navidrome = config.services.nginx.virtualHosts.${sanctum.services.navidrome.domain};
   rex = config.features.rex-session;
   personal = let
@@ -162,8 +162,8 @@ in
   assert lib.all lib.id (lib.mapAttrsToList credential sanctum.generatedCredentials);
   assert !sanctum.navidrome.enable || config.services.navidrome.settings.Address == "127.0.0.1";
   assert !(published "navidrome") || (tls "navidrome" && lib.hasInfix "if (!-f /run/navidrome-public/ready) { return 503; }" navidrome.locations."/".extraConfig);
-  assert !(published "feishin") || (tls "feishin" && sanctum.services.feishin.allowedNetworks == []);
-  assert !sanctum.feishin.enable || !sanctum.navidrome.enable || config.services.feishin.settings.SERVER_URL == sanctum.services.navidrome.url;
+  assert !(published "feishin") || tls "feishin";
+  assert !sanctum.feishin.enable || !(published "navidrome") || config.services.feishin.settings.SERVER_URL == sanctum.services.navidrome.url;
   assert !sanctum.scrutiny.enable || config.services.scrutiny.settings.web.listen.host == "127.0.0.1";
   assert !sanctum.uptime-kuma.enable || config.services.uptime-kuma.settings.HOST == "127.0.0.1";
   assert !sanctum.jellystat.enable || units.jellystat.environment.JS_LISTEN_IP == "127.0.0.1";

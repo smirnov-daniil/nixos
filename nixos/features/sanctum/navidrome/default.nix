@@ -6,7 +6,7 @@ import ../_service.nix "navidrome" ({
   ...
 }: let
   server = config.services.navidrome;
-  published = sanctum.nginx.enable or false;
+  published = (sanctum.nginx.enable or false) && sanctum.services.navidrome.reverseProxy;
   integrated = sanctum.media.enable or false;
   trackfs = integrated && sanctum.media.trackfs.enable;
   layout = import ../media/_layout.nix {inherit config lib;};

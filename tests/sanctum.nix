@@ -44,6 +44,7 @@
             navidrome.enable = true;
             feishin.enable = true;
             services.navidrome.domain = "listen.example.org";
+            services.navidrome.allowedNetworks = [];
             services.feishin.port = 14534;
             croc.enable = true;
             services.ttyd.allowedNetworks = ["100.64.0.0/10" "192.0.2.0/24"];
@@ -73,6 +74,7 @@
     shared = alternate true;
     nginxConfig = host: host.environment.etc."nginx/nginx.conf".source;
     noMusic = variant {sanctum.navidrome.enable = lib.mkForce false;};
+    noProxy = variant {sanctum.services.navidrome.reverseProxy = false;};
     wrongSsh = variant {
       services.openssh.listenAddresses = [
         {
@@ -137,6 +139,13 @@
     assert !valid (variant {sanctum.croc.port = 14533;});
     assert !valid (variant {sanctum.nginx.sshOverTls.sshPort = 2222;});
     assert !(noMusic.services.feishin.settings ? SERVER_URL);
+    assert !(noProxy.services.feishin.settings ? SERVER_URL);
+    assert !(noProxy.services.nginx.virtualHosts ? "listen.example.org");
+    assert !(noProxy.systemd.services ? navidrome-public);
+    assert !valid (variant {
+      sanctum.services.navidrome.reverseProxy = false;
+      sanctum.ttyd.port = 14533;
+    });
     assert shared.sanctum.nginx.sshOverTls.sshPort == 2222;
     assert lib.hasInfix "proxy_pass 127.0.0.1:2222;" shared.services.nginx.streamConfig;
     assert lib.hasInfix "listen 0.0.0.0:9443;" shared.services.nginx.streamConfig;
@@ -167,7 +176,8 @@
     assert !(standalone.systemd.services ? navidrome-public);
     assert !(standalone.systemd.services.navidrome.environment ? ND_MUSICFOLDER);
     assert terminal.extraConfig == "allow 100.64.0.0/10;\nallow 192.0.2.0/24;\ndeny all;\n";
-    assert console.extraConfig == "";
+    assert console.extraConfig == "allow 127.0.0.1/32;\nallow ::1/128;\ndeny all;\n";
+    assert virtualHosts."listen.example.org".extraConfig == "";
     assert admin.Terminal.href == "https://terminal.example.org";
     assert admin.Cockpit.href == "https://cockpit.example.org";
     assert !config.services.radarr.enable && !(config.sanctum.services ? radarr);
