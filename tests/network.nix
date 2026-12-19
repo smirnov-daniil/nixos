@@ -24,6 +24,47 @@
           config
         ];
       }).config;
+    wslNode = extra:
+      (inputs.nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          self.nixosModules.wsl
+          self.nixosModules.net
+          {
+            system.stateVersion = "25.11";
+            networking.hostName = "work";
+            preferences.user.name = "operator";
+          }
+          extra
+        ];
+      }).config;
+    windowsDns = wslNode {networking.nameservers = [];};
+    custom = wslNode {
+      users.users.operator = {
+        uid = 1023;
+        group = "work";
+      };
+      users.groups.work.gid = 2107;
+      networking = {
+        networkmanager = {
+          enable = true;
+          wifi.backend = "wpa_supplicant";
+          plugins = [];
+        };
+        nameservers = ["192.0.2.1"];
+      };
+    };
+    integration = cfg: let
+      inherit (cfg) fileSystems wsl;
+      inherit (wsl.wslConf) automount;
+      managed = ["${automount.root}/wsl" "${automount.root}/wslg" "/usr/lib/wsl" "/tmp/.X11-unix"];
+      duplicates = mount: lib.any (prefix: mount == prefix || lib.hasPrefix "${prefix}/" mount) managed;
+    in
+      assert wsl.wslConf.user.default == cfg.users.users.${wsl.defaultUser}.name;
+      assert wsl.wslConf.network.hostname == cfg.networking.hostName && cfg.networking.hostName == cfg.preferences.hostname;
+      assert !lib.any duplicates (builtins.attrNames fileSystems);
+      assert !automount.enabled || !lib.any (fs: fs.fsType == "9p" && builtins.match "[A-Za-z]:.*" fs.device != null) (builtins.attrValues fileSystems);
+        builtins.seq cfg.system.build.toplevel.drvPath true;
     shared.envSecret = "wireguard/wg0-env";
     sample = {
       vpn-1 = shared;
@@ -38,6 +79,13 @@
     validate = pkgs.writeShellScript "validate-wireguard" cfg.systemd.services.NetworkManager-ensure-profiles.preStart;
     keys = map (s: "VPN_1_${s}") ["PRIVATE_KEY" "MTU" "DNS" "ADDRESS" "PEER_PUBLIC_KEY" "PEER_ENDPOINT" "PEER_ALLOWED_IPS" "PEER_KEEPALIVE"];
   in {
+    checks.wsl-network = assert integration windowsDns && integration custom;
+    assert windowsDns.wsl.wslConf.network.generateResolvConf;
+    assert custom.wsl.defaultUser == "operator" && custom.wsl.wslConf.automount.options == "metadata,uid=1023,gid=2107";
+    assert !custom.wsl.wslConf.network.generateResolvConf && custom.networking.nameservers == ["192.0.2.1"];
+    assert !custom.networking.wireless.iwd.enable && custom.networking.networkmanager.plugins == [];
+    assert lib.all (node: !node.config.wsl.enable || integration node.config) (lib.filter (node: node.config ? wsl && node.pkgs.stdenv.hostPlatform.system == system) (builtins.attrValues self.nixosConfigurations));
+      pkgs.runCommand "wsl-network" {} "touch $out";
     checks.nixos-enabled-wireguard = assert cfg.networking.networkmanager.enable;
     assert profiles.profiles.vpn-1.wireguard.private-key == "$VPN_1_PRIVATE_KEY";
     assert profiles.profiles."vpn.2".ipv4.address1 == "$VPN_2_ADDRESS";

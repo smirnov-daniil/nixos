@@ -4,22 +4,27 @@
   ...
 }: {
   flake.nixosModules.wsl = {
-    pkgs,
+    lib,
     config,
     ...
-  }: {
+  }: let
+    user = config.users.users.${config.wsl.defaultUser};
+    gid = config.users.groups.${user.group}.gid;
+  in {
     imports = [
       self.nixosModules.preferences
       inputs.nixos-wsl.nixosModules.default
     ];
     wsl = {
       enable = true;
-      interop.register = true;
-      docker-desktop.enable = true;
-      defaultUser = "${config.preferences.user.name}";
-      startMenuLaunchers = true;
+      interop.register = lib.mkDefault true;
+      docker-desktop.enable = lib.mkDefault true;
+      defaultUser = lib.mkDefault config.preferences.user.name;
+      startMenuLaunchers = lib.mkDefault true;
       wslConf = {
-        boot.systemd = true;
+        automount.options = lib.mkDefault (
+          assert lib.assertMsg (user.uid != null && gid != null) "Set a numeric uid and primary gid for the WSL user or specify wsl.wslConf.automount.options."; "metadata,uid=${toString user.uid},gid=${toString gid}"
+        );
         # wsl2 = {
         #   networkingMode = "mirrored";
         #   processors = 10;
@@ -32,10 +37,7 @@
         #   firewall = true;
         #   bestEffortDnsParsing = true;
         # };
-        network = {
-          generateResolvConf = false;
-          hostname = "${config.preferences.hostname}";
-        };
+        network.generateResolvConf = lib.mkDefault (config.networking.nameservers == [] && !config.services.resolved.enable);
       };
     };
   };

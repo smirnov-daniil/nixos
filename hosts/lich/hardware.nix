@@ -1,13 +1,7 @@
 {
-  flake.nixosModules.lich-hardware = {
-    config,
-    lib,
-    pkgs,
-    modulesPath,
-    ...
-  }: {
-    imports = [];
-
+  flake.nixosModules.lich-hardware = {lib, ...}: let
+    data = "/mnt/z";
+  in {
     boot = {
       initrd.availableKernelModules = [];
       initrd.kernelModules = [];
@@ -21,71 +15,24 @@
       #   fsType = "overlay";
       # };
 
-      "/mnt/wsl" = {
-        device = "none";
-        fsType = "tmpfs";
-      };
-
-      "/usr/lib/wsl/drivers" = {
-        device = "drivers";
-        fsType = "9p";
-      };
+      # Change 1000 to your user's specific UID
+      # Change 100 to your user's primary GID (usually 'users' or 'wheel')
 
       "/" = {
         device = "/dev/disk/by-uuid/e744ca5c-2d3c-4290-a361-4056c7ddc96c";
         fsType = "ext4";
       };
 
-      "/mnt/wslg" = {
-        device = "none";
-        fsType = "tmpfs";
-      };
-
-      "/mnt/wslg/distro" = {
-        device = "none";
-        fsType = "none";
-        options = ["bind"];
-      };
-
-      "/usr/lib/wsl/lib" = {
-        device = "none";
-        fsType = "overlay";
-      };
-
-      "/mnt/wslg/doc" = {
-        device = "none";
-        fsType = "overlay";
-      };
-
-      "/tmp/.X11-unix" = {
-        device = "/mnt/wslg/.X11-unix";
-        fsType = "none";
-        options = ["bind"];
-      };
-
-      "/mnt/c" = {
-        device = "C:\134";
-        fsType = "9p";
-      };
-
-      "/mnt/z" = {
+      ${data} = {
         device = "/dev/disk/by-uuid/2602ef6c-b358-4ad1-9614-a3b3bb75ee58";
         fsType = "ext4";
       };
 
       "/workspace" = {
-        device = "/mnt/z/workspace";
+        device = "${data}/workspace";
+        depends = [data];
         fsType = "none";
         options = ["bind"];
-      };
-
-      "/mnt/wslg/run/user/1000" = {
-        device = "tmpfs";
-        fsType = "tmpfs";
-        options = [
-          "uid=1000" # Change 1000 to your user's specific UID
-          "gid=100" # Change 100 to your user's primary GID (usually 'users' or 'wheel')
-        ];
       };
     };
 

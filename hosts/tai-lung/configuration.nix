@@ -51,7 +51,7 @@
     users.users.${operator} = {
       isNormalUser = true;
       description = "${operator}'s account";
-      extraGroups = ["wheel" "networkmanager"];
+      extraGroups = ["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager";
       # hashedPasswordFile = "/persist/passwd";
       # initialPassword = "12345";
     };
@@ -113,7 +113,6 @@
 
     networking = {
       networkmanager.enable = true;
-      wireless.iwd.enable = true;
       firewall = {
         enable = true;
         allowedTCPPorts = [1234];

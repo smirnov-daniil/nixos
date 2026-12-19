@@ -1,4 +1,7 @@
 {lib, ...}: {
+  imports = [
+    (lib.mkAliasOptionModule ["preferences" "hostname"] ["networking" "hostName"])
+  ];
   options.preferences = {
     autostart = lib.mkOption {
       type = lib.types.listOf (lib.types.either lib.types.str lib.types.package);
@@ -16,10 +19,6 @@
     niri.binds = lib.mkOption {
       type = lib.types.attrsOf lib.types.anything;
       default = {};
-    };
-    hostname = lib.mkOption {
-      type = lib.types.str;
-      default = "nixos";
     };
     user = {
       name = lib.mkOption {
