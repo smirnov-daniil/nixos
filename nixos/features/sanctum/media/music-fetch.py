@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -351,16 +352,20 @@ def publish(path, row):
     filename = re.sub(r"[/\\\x00-\x1f]", "_", row["artist"] + " - " + row["title"])[:52].strip(". ")
     name = folder / (filename + " [" + re.sub(r"\D", "", row["id"])[:24] + "].flac")
     if name.exists() or name.is_symlink():
-        return False
+        return "skipped"
     if shutil.disk_usage(MEDIA).free < RESERVE + path.stat().st_size:
-        return False
+        return "disk_limit"
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
-        target = Path(tmp) / "music"
+        target = Path(tmp) / "music.flac"
         with path.open("rb") as src, target.open("xb") as dst:
-            fcntl.ioctl(dst, 0x40049409, src.fileno())
+            fcntl.ioctl(dst, fcntl.FICLONE, src.fileno())
+        check = subprocess.run(["flac", "--test", "--silent", "--", target],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if check.returncode:
+            return "invalid_flac"
         target.chmod(0o640)
         os.link(target, name)
-    return True
+    return "published"
 
 
 def completed_albums(torrents, stats):
@@ -405,10 +410,10 @@ def import_track(path, wanted, existing):
         return "existing"
     if not -3 <= tags[2] - float(row["seconds"]) <= 3:
         return "duration_mismatch"
-    if not publish(path, row):
-        return "skipped"
-    existing.add(tags[:2])
-    return "published"
+    result = publish(path, row)
+    if result == "published":
+        existing.add(tags[:2])
+    return result
 
 
 def import_ready(jobs, existing, completed):
@@ -443,10 +448,6 @@ def worker():
         state["completed_searches"] = True
     jobs = state["jobs"]
     stats = state["stats"] = {}
-    with LIKES.open(encoding="utf-8-sig", newline="") as src:
-        rows = list(csv.DictReader(src))
-    if not rows or time.time() - LIKES.stat().st_mtime > 36 * 3600:
-        raise RuntimeError("stale")
     existing, folders = inventory()
     completed = []
     try:
@@ -455,6 +456,22 @@ def worker():
         if not login.cookies:
             raise RuntimeError("login")
         completed = completed_albums(request(QB + "torrents/info").json(), stats)
+    except Exception as error:
+        stats["album_error"] = type(error).__name__
+    stats["files"] = import_ready(jobs, existing, completed)
+    stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
+    try:
+        with LIKES.open(encoding="utf-8-sig", newline="") as src:
+            age = time.time() - os.fstat(src.fileno()).st_mtime
+            rows = list(csv.DictReader(src))
+        if not rows or not 0 <= age < CONFIG["maxLikesAgeHours"] * 3600:
+            stats["likes_error"] = "stale" if rows else "empty"
+    except (OSError, UnicodeError, csv.Error) as error:
+        stats["likes_error"] = type(error).__name__
+    report(state)
+    if "likes_error" in stats:
+        return
+    try:
         sources = indexers()
         stats["sources"] = len(sources)
         if not sources:
@@ -477,8 +494,6 @@ def worker():
             stats["song_error"] = "offline"
     except Exception as error:
         stats["song_error"] = type(error).__name__
-    stats["files"] = import_ready(jobs, existing, completed)
-    stats["available"] = sum(key(r, "title") in existing for j in jobs for r in j["rows"])
     report(state)
     candidates = plan(rows, existing, folders)
     for kind, fetch in (("album", lambda group: torrent(group, sources, stats)), ("song", soul)):

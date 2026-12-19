@@ -11,7 +11,7 @@ in {
   library = layout.roots.lidarr;
   likesFile = "${layout.serviceState.tai-yandex-music}/likes.csv";
   state = layout.serviceState.tai-music-fetch;
-  inherit (cfg) reserveGiB qbittorrentPort peerPort soulseekPort;
+  inherit (cfg) maxLikesAgeHours reserveGiB qbittorrentPort peerPort soulseekPort;
   prowlarrPort = layout.ports.prowlarr;
   prowlarrApi = layout.api.prowlarr;
   lidarrApi = layout.api.lidarr;

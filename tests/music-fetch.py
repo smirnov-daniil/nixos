@@ -1,6 +1,9 @@
 import csv
 import hashlib
 import json
+import os
+import subprocess
+import time
 import runpy
 import sys
 import tempfile
@@ -50,9 +53,6 @@ files[0][b"path"].insert(0, b"..")
 assert not check()
 
 if len(sys.argv) > 2:
-    import os
-    import subprocess
-    import time
     import requests
 
     def check_local_torrent(folder):
@@ -210,7 +210,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def capture(path, row):
         published.append(path.stem)
-        return True
+        return "published"
 
     with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
                     inventory=lambda: (set(), set()), indexers=unavailable, request=offline_queue,
@@ -228,6 +228,46 @@ with tempfile.TemporaryDirectory() as tmp:
     assert status["files"]["album"] == {"published": 1}
     assert "private-marker" not in json.dumps(status)
     assert json.loads((root / "ledger.json").read_text())["jobs"] == queued
+    old = time.time() - 9 * 3600
+    os.utime(likes, (old, old))
+    for reason in ["stale", "FileNotFoundError"]:
+        published.clear()
+        with patch.dict(m["worker"].__globals__, STATE=root, LIKES=likes, MEDIA=root, ALBUMS=albums, SONGS=songs,
+                        inventory=lambda: (set(), set()), request=offline_queue, secret=lambda label: "fixture",
+                        info=lambda path: tags[path.stem], publish=capture,
+                        indexers=lambda: sys.exit("unexpected search")):
+            m["worker"]()
+        assert published == ["a"]
+        assert json.loads((root / "status.json").read_text())["likes_error"] == reason
+        likes.unlink(missing_ok=True)
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source = root / "song.flac"
+    subprocess.run(["flac", "--silent", "--force-raw-format", "--endian=little", "--sign=signed",
+                    "--channels=1", "--bps=16", "--sample-rate=44100", "--tag=ARTIST=Other",
+                    "--tag=TITLE=Sample", "-o", source, "-"], input=os.urandom(88200), check=True)
+    data = source.read_bytes()
+    source.write_bytes(data[:len(data) // 2])
+
+    def clone(dst, operation, src):
+        import fcntl
+        assert operation == fcntl.FICLONE
+        dst.write(os.read(src, len(data)))
+        return 0
+
+    row = dict(single, id="42:7", title="Sample", seconds="1")
+    target = root / "published"
+    target.mkdir()
+    wanted = {m["key"](row, "title"): row}
+    with patch.dict(m["publish"].__globals__, TARGET=target, MEDIA=root, RESERVE=0), patch("fcntl.ioctl", clone):
+        assert m["info"](source)
+        assert m["import_track"](source, wanted, set()) == "invalid_flac"
+        assert not list(target.rglob("*.flac"))
+        source.write_bytes(data)
+        assert m["import_track"](source, wanted, set()) == "published"
+        result, = target.rglob("*.flac")
+        assert result.read_bytes() == data and result.stat().st_ino != source.stat().st_ino
 
 stats = {}
 assert not m["completed_albums"]([

@@ -62,6 +62,11 @@ in {
       default = [];
       description = "Private IP exceptions needed to reach the local resolver.";
     };
+    maxLikesAgeHours = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 36;
+      description = "Stop new searches after this many hours without a successful likes export.";
+    };
     maxAlbums = lib.mkOption {type = lib.types.ints.unsigned;};
     maxTracks = lib.mkOption {type = lib.types.ints.unsigned;};
     reserveGiB = lib.mkOption {type = lib.types.ints.positive;};
@@ -118,6 +123,7 @@ in {
       tai-albums = daemon "tai-albums" "${pkgs.qbittorrent-nox}/bin/qbittorrent-nox";
       tai-soul = daemon "tai-soul" "${pkgs.slskd}/bin/slskd";
       tai-music-fetch = {
+        path = [pkgs.flac];
         unitConfig = gated;
         environment.MUSIC_FETCH_CONFIG = settings;
         after = ["tai-albums.service" "tai-soul.service" "prowlarr.service" "lidarr.service" "tai-yandex-music.service"];
