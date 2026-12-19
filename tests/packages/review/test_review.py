@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -88,51 +87,6 @@ class ReviewTests(unittest.TestCase):
         return {"id": identifier, "author": author, "content": content, "location": "example.cpp:1",
                 "comment_type": "issue", "lifecycle_state": "local_draft"}
 
-    def agent(self, status="idle"):
-        return {"id": "agent-1", "status": status, "tmuxPane": "%9", "cwd": str(self.repo)}
-
-    def test_delivery_excludes_ai_and_deduplicates_per_recipient_and_content(self):
-        ticket = review.prepare(self.repo)
-        comments = [self.comment(), self.comment("ai", "Codex AI Reviewer")]
-        sent = []
-        def daemon(path, payload=None):
-            if payload:
-                sent.append(payload)
-                return {"ok": True}
-            return {"session": self.agent()}
-        with patch.object(review, "comments", return_value=comments), patch.object(review, "daemon", side_effect=daemon):
-            review.send([ticket], "agent-1", enter=False)
-            self.assertFalse(sent[0]["enter"])
-            self.assertIn("[human]", sent[0]["text"])
-            self.assertNotIn("[ai]", sent[0]["text"])
-            with self.assertRaisesRegex(review.ReviewError, "No undelivered"):
-                review.send([ticket], "agent-1")
-            review.send([ticket], "agent-1", ids=["ai"])
-            self.assertIn("[ai]", sent[1]["text"])
-            comments[0]["content"] = "edited finding"
-            review.send([ticket], "agent-1")
-            self.assertIn("edited finding", sent[2]["text"])
-
-    def test_busy_agent_and_stale_diff_never_receive_messages(self):
-        ticket = review.prepare(self.repo)
-        daemon = lambda path, payload=None: {"session": self.agent("working")}
-        with patch.object(review, "comments", return_value=[self.comment()]), patch.object(review, "daemon", side_effect=daemon) as api:
-            with self.assertRaisesRegex(review.ReviewError, "busy"):
-                review.send([ticket], "agent-1")
-            self.assertEqual(api.call_count, 1)
-            (self.repo / "example.cpp").write_text("another change\n")
-            api.reset_mock()
-            with self.assertRaisesRegex(review.ReviewError, "stale"):
-                review.send([ticket], "agent-1")
-            api.assert_not_called()
-
-    def test_failed_send_does_not_mark_comments_delivered(self):
-        ticket = review.prepare(self.repo)
-        with patch.object(review, "comments", return_value=[self.comment()]), patch.object(review, "recipient"), patch.object(review, "daemon", side_effect=OSError("offline")):
-            with self.assertRaises(OSError):
-                review.send([ticket], "agent-1")
-            self.assertEqual(len(review.pending(ticket, "agent-1")), 1)
-
     def test_pi_ack_tracks_the_exported_content_only(self):
         ticket = review.prepare(self.repo)
         comment = self.comment()
@@ -144,24 +98,6 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaisesRegex(review.ReviewError, "changed since export"):
                 review.acknowledge(ticket, "pi:session-2", [key])
             self.assertEqual(len(review.pending(ticket, "pi:session-1")), 1)
-
-    def test_umbrella_reviews_form_one_message(self):
-        (self.root / ".ff").mkdir()
-        (self.root / ".ff/repo.yml").write_text("nodes: {}\n")
-        second = self.root / "nested/another module"
-        shutil.copytree(self.repo, second)
-        tickets = [review.prepare(self.repo), review.prepare(second)]
-        sent = []
-        def daemon(path, payload=None):
-            if payload:
-                sent.append(payload)
-                return {"ok": True}
-            return {"session": {**self.agent(), "cwd": str(self.root)}}
-        with patch.object(review, "comments", return_value=[self.comment()]), patch.object(review, "daemon", side_effect=daemon):
-            review.send(tickets, "agent-1")
-        self.assertEqual(len(sent), 1)
-        for repo in [self.repo, second]:
-            self.assertIn(str(repo), sent[0]["text"])
 
     def test_exact_session_required_and_outside_session_rejected(self):
         ticket = review.prepare(self.repo)
@@ -182,13 +118,6 @@ class ReviewTests(unittest.TestCase):
             review.save(path, {"repo_path": str(self.repo), "diff_source": "commit_range"})
             with self.assertRaisesRegex(review.ReviewError, "selection changed"):
                 review.session_path(ticket)
-
-    def test_agent_in_another_project_is_rejected(self):
-        ticket = review.prepare(self.repo)
-        agent = {**self.agent(), "cwd": str(self.root)}
-        with patch.object(review, "daemon", return_value={"session": agent}):
-            with self.assertRaisesRegex(review.ReviewError, "another project"):
-                review.recipient("agent-1", [review.load(ticket)])
 
     def test_skill_setup_preserves_personal_directory(self):
         destination = self.root / "skills/tuicr-review"

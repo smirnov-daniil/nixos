@@ -11,7 +11,6 @@
         nativeBuildInputs = [python pkgs.git self'.packages.jujutsu];
       } ''
         ${import ../_python-source.nix ./.}
-        cp ${../../../packages/tmux/repo.py} repo.py
         python3 -B -m unittest discover -v
         touch "$out"
       '';

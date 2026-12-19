@@ -44,7 +44,7 @@
             selection-background = self.themeNoHash.base02;
             selection-foreground = self.themeNoHash.base05;
 
-            # Multiplexing (splits/tabs/zoom) and scrollback are tmux's job,
+            # Multiplexing (splits/tabs/zoom) and scrollback are handled by the terminal workspace,
             # so ghostty's defaults for them are dropped wholesale: "clear"
             # removes every binding set up to this point, including ghostty's
             # own defaults, and only the entries below survive.

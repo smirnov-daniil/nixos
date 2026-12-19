@@ -92,13 +92,12 @@
           export FZF_DEFAULT_OPTS=${lib.escapeShellArg self'.packages.fzf.defaultOptions}
           export FZF_CTRL_T_COMMAND='${lib.getExe pkgs.fd} --type f'
           export FZF_CTRL_T_OPTS="--preview '${lib.getExe self'.packages.bat} --paging=never --style=numbers --color=always --line-range :500 -- {}'"
-          path=(${pkgs.devenv}/bin ${pkgs.sqlite}/bin ${self'.packages.sysq}/bin $path)
+          path=(${pkgs.devenv}/bin ${pkgs.sqlite}/bin $path)
           source ${histdb}/share/zsh-histdb/sqlite-history.zsh
           source ${histdb}/share/zsh-histdb/histdb-fzf.zsh
           bindkey '^R' _fzf_histdb_widget
           bindkey '^[r' _fzf_histdb_widget
           bindkey -M viins '^R' _fzf_histdb_widget
-          source ${self'.packages.sysq}/share/zsh/site-functions/sysq.zsh
           autoload -Uz edit-command-line
           zle -N edit-command-line
           bindkey '^X^E' edit-command-line

@@ -60,7 +60,6 @@
       self'.packages.batman
       self'.packages.battail
       self'.packages.batwatch
-      self'.packages.ccmux
       self'.packages.fzf
       self'.packages.git
       self'.packages.helix
@@ -68,7 +67,6 @@
       self'.packages.jjui
       self'.packages.jujutsu
       self'.packages.kakoune
-      self'.packages.luna-decisions-mcp
       self'.packages.nix-check-bin
       self'.packages.oh-my-posh
       self'.packages.pi
@@ -108,7 +106,7 @@
           EDITOR = lib.getExe self'.packages.kakoune;
           MANPAGER = lib.getExe self'.packages.bat-man-pager;
           MANROFFOPT = "-c";
-          # New tmux panes inherit this environment instead of an older profile.
+          # New shells inherit this environment instead of an older profile.
           SHELL = "\${BASH_SOURCE[0]}";
         };
       };

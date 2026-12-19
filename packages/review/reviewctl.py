@@ -11,11 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import time
-import urllib.request
-import urllib.parse
-
-from repo import project_root, repositories
+import yaml
 
 
 class ReviewError(Exception):
@@ -72,16 +68,52 @@ def repo_root(path):
     raise ReviewError(f"Not a repository: {path}")
 
 
-def choose(rows, prompt, multi=False):
+def choose(rows, prompt):
     if not rows:
         return []
     options = ["fzf", "--read0", "--print0", "--delimiter=\t", "--with-nth=2..", "--prompt", prompt]
-    options += ["--multi", "--header", "Tab: select; Enter: accept; Esc: cancel"] if multi else ["--no-multi"]
+    options.append("--no-multi")
     result = subprocess.run(options, input=b"".join(f"{key}\t{label}\0".encode() for key, label in rows), stdout=subprocess.PIPE)
     if result.returncode in (1, 130):
         return []
     result.check_returncode()
     return [item.split("\t", 1)[0] for item in result.stdout.decode().rstrip("\0").split("\0")]
+
+
+def project_root(path: Path) -> Path:
+    path = path.resolve()
+    if path.is_file():
+        path = path.parent
+    parents = [path, *path.parents]
+    # A nested repository still belongs to the same terminal project.
+    for parent in parents:
+        if (parent / ".ff/repo.yml").is_file():
+            return parent
+    for parent in parents:
+        if (parent / ".jj").is_dir() or (parent / ".git").exists():
+            return parent
+    return path
+
+
+def repositories(root: Path) -> list[tuple[str, Path]]:
+    result = [(". (root)", root)]
+    manifest = root / ".ff/repo.yml"
+    if not manifest.is_file():
+        return result
+    graph = yaml.safe_load(manifest.read_text()) or {}
+    seen = {root.resolve()}
+    for node in graph.get("nodes", {}).values():
+        relative = node.get("path")
+        if not isinstance(relative, str):
+            continue
+        path = (root / relative).resolve()
+        if path in seen or not path.is_relative_to(root.resolve()):
+            continue
+        if not ((path / ".jj").is_dir() or (path / ".git").exists()):
+            continue
+        seen.add(path)
+        result.append((str(path.relative_to(root)), path))
+    return [result[0], *sorted(result[1:])]
 
 
 def pick_repo(path):
@@ -102,10 +134,6 @@ def scope(root, vcs, mode, revset=None):
     base = None
     if mode == "branch":
         refs = ["origin/HEAD", "origin/main", "origin/master", "main", "master"]
-        branch = run(["git", "branch", "--show-current"], root).decode().strip()
-        stored = subprocess.run(["git", "config", "--get", f"branch.{branch}.ccmux-base"], cwd=root, capture_output=True)
-        if stored.returncode == 0:
-            refs.insert(0, stored.stdout.decode().strip())
         for ref in refs:
             result = subprocess.run(["git", "merge-base", ref, "HEAD"], cwd=root, capture_output=True)
             if result.returncode == 0:
@@ -225,7 +253,7 @@ def comment_key(comment):
     return hashlib.sha256(json.dumps(comment, sort_keys=True).encode()).hexdigest()
 
 
-def pending(ticket, agent=None, include_ai=False, ids=None):
+def pending(ticket, agent=None):
     ledger_path = ticket_dir(ticket) / "deliveries.json"
     ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
     delivered = ledger.get(agent or "", [])
@@ -233,14 +261,10 @@ def pending(ticket, agent=None, include_ai=False, ids=None):
     for comment in comments(ticket):
         if not comment.get("content", "").strip() or comment.get("lifecycle_state") != "local_draft":
             continue
-        if ids is not None and comment["id"] not in ids:
+        key = comment_key(comment)
+        if key in delivered or comment.get("author", "").endswith(" AI Reviewer"):
             continue
-        if ids is None and not include_ai and comment.get("author", "").endswith(" AI Reviewer"):
-            continue
-        if comment_key(comment) not in delivered:
-            selected.append(comment)
-    if ids and set(ids) - {c["id"] for c in selected}:
-        raise ReviewError("A selected comment changed, was removed, or was already delivered")
+        selected.append(comment)
     return selected
 
 
@@ -277,7 +301,6 @@ def view(ticket):
         # and edits through /dev/tty; structured comments come from its CLI.
         code = subprocess.run(["tuicr", "--no-update-check", "--stdout", *data["selection"]["args"]],
                               cwd=data["repo"], env=review_env(ticket), stdout=subprocess.DEVNULL).returncode
-        save(directory / "last-exit.json", {"code": code})
         if code:
             raise ReviewError(f"tuicr exited {code}")
 
@@ -287,128 +310,21 @@ def open_review(args):
     if path is None:
         return {"notes": []}
     ticket = args.ticket or prepare(path, args.mode, args.revset, args.agent)
-    if args.pane:
-        caller = os.environ.get("TMUX_PANE")
-        if not caller:
-            raise ReviewError("--pane requires tmux; use reviewctl open in a terminal")
-        exit_file = ticket_dir(ticket) / "last-exit.json"
-        exit_file.unlink(missing_ok=True)
-        pane = run(["tmux", "split-window", "-h", "-l", "50%", "-t", caller, "-P", "-F", "#{pane_id}",
-                    "-e", f"REVIEWCTL_HOME={state_dir()}",
-                    os.environ.get("REVIEWCTL_BIN", sys.argv[0]), "view", ticket]).decode().strip()
-        if not args.wait:
-            ready = False
-            for _ in range(50):
-                ready = bool(sessions(ticket))
-                if ready or exit_file.exists():
-                    break
-                time.sleep(0.1)
-            return {"ticket": ticket, "pane": pane, "repo": load(ticket)["repo"], "ready": ready}
-        while True:
-            live = run(["tmux", "list-panes", "-a", "-F", "#{pane_id}"]).decode().splitlines()
-            if pane not in live:
-                break
-            time.sleep(0.2)
-        if not exit_file.exists() or json.loads(exit_file.read_text())["code"]:
-            raise ReviewError(f"Review pane closed unexpectedly; comments remain in review {ticket}")
-    else:
-        view(ticket)
-    if args.handoff:
-        handoff([ticket])
+    view(ticket)
     return result(ticket, args.agent)
-
-
-def daemon(path, payload=None):
-    port = int(os.environ.get("CCMUX_PORT", "2269"))
-    request = urllib.request.Request(f"http://127.0.0.1:{port}{path}",
-        data=json.dumps(payload).encode() if payload is not None else None,
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.load(response)
-
-
-def recipient(agent, reviews):
-    session = daemon("/sessions/" + urllib.parse.quote(agent, safe=""))["session"]
-    if session.get("id") != agent or not session.get("tmuxPane"):
-        raise ReviewError("The selected agent no longer has a live tmux pane")
-    if session.get("status") != "idle" or session.get("attentionType"):
-        raise ReviewError("The selected agent is busy or awaiting a tool decision; try handoff when it is idle")
-    cwd = Path(session.get("paneCwd") or session["cwd"]).resolve()
-    if any(project_root(cwd) != Path(review["project"]) for review in reviews):
-        raise ReviewError("The selected agent belongs to another project")
-    return session
-
-
-def prompt(reviews):
-    blocks = ["Please address these tuicr review comments. Check each finding against the current code before editing."]
-    for ticket, selected in reviews:
-        data = load(ticket)
-        blocks += [f"\nRepository: {data['repo']}\nReview: {ticket}\nDiff SHA-256: {data['fingerprint']}"]
-        for c in selected:
-            blocks += [f"\n[{c['id']}] {c.get('location', 'review')} [{c.get('comment_type', 'none')}] ({c.get('author', 'user')})\n{c['content']}"]
-    text = "\n".join(blocks)
-    # ccmux's multiline paste cap is measured in JavaScript UTF-16 units.
-    if len(text.encode("utf-16-le")) // 2 > 65_536:
-        raise ReviewError("Review exceeds the agent message limit; send fewer comments")
-    return text
-
-
-def send(tickets, agent, ids=None, include_ai=False, enter=True, selections=None):
-    with locked(state_dir() / "send.lock"):
-        data = [load(t) for t in tickets]
-        for ticket in tickets:
-            assert_current(ticket)
-        selected = [(t, pending(t, agent, include_ai, selections[t] if selections else ids)) for t in tickets]
-        if not any(items for _, items in selected):
-            raise ReviewError("No undelivered comments selected")
-        recipient(agent, data)
-        daemon("/sessions/" + urllib.parse.quote(agent, safe="") + "/send", {"text": prompt(selected), "enter": enter})
-        for ticket, items in selected:
-            path = ticket_dir(ticket) / "deliveries.json"
-            ledger = json.loads(path.read_text()) if path.exists() else {}
-            ledger.setdefault(agent, []).extend(comment_key(c) for c in items)
-            save(path, ledger)
-    return {"agent": agent, "comments": sum(len(c) for _, c in selected), "action": "sent" if enter else "filled"}
-
-
-def handoff(tickets):
-    # Selection is deliberate: AI findings are visible here, never silently
-    # included in ccmux's default return-to-author flow.
-    available = [(t, c) for t in tickets if sessions(t) for c in comments(t)]
-    chosen = choose([(str(i), f"{Path(load(t)['repo']).name} | {c.get('author', 'user')} | {c['location']} | {c['content'].splitlines()[0]}")
-                     for i, (t, c) in enumerate(available)], "Comments> ", multi=True)
-    if not chosen:
-        return
-    agents = daemon("/sessions")["sessions"]
-    agents = [s for s in agents if s.get("tmuxPane") and s.get("status") == "idle" and not s.get("attentionType")]
-    selected_agent = choose([(s["id"], f"{s.get('agentType')} | {s.get('project')} | {s.get('paneCwd') or s.get('cwd')} | {s.get('tmuxPane')}") for s in agents], "Agent> ")
-    if not selected_agent:
-        return
-    action = choose([("fill", "Fill composer"), ("send", "Send and run")], "Handoff> ")
-    if not action:
-        return
-    groups = {}
-    for index in chosen:
-        ticket, comment = available[int(index)]
-        groups.setdefault(ticket, []).append(comment["id"])
-    # Keep one prompt when reviewing several modules for the same task.
-    send(list(groups), selected_agent[0], enter=action[0] == "send", selections=groups)
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    opening = sub.add_parser("open", help="Open a diff; --pane opens beside the caller")
+    opening = sub.add_parser("open", help="Open a diff in this terminal")
     opening.add_argument("--repo", default=os.getcwd())
     opening.add_argument("--pick-repo", action="store_true")
     opening.add_argument("--mode", choices=["working", "branch"], default="working")
     opening.add_argument("--revset")
     opening.add_argument("--ticket")
     opening.add_argument("--agent")
-    opening.add_argument("--pane", action="store_true")
-    opening.add_argument("--wait", action="store_true")
-    opening.add_argument("--handoff", action="store_true")
     opening.add_argument("--result", help="Write JSON here, leaving the terminal for the TUI")
     for name in ["view", "context", "comments"]:
         sub.add_parser(name).add_argument("ticket")
@@ -416,14 +332,6 @@ def main():
     adding = sub.add_parser("add", help="Add an AI finding to an open review; pass tuicr JSON on stdin")
     adding.add_argument("ticket")
     adding.add_argument("--author", required=True, help="E.g. Codex AI Reviewer")
-    sending = sub.add_parser("send")
-    sending.add_argument("tickets", nargs="+")
-    sending.add_argument("--agent", required=True)
-    sending.add_argument("--comment", action="append")
-    sending.add_argument("--include-ai", action="store_true")
-    sending.add_argument("--no-enter", action="store_true")
-    hand = sub.add_parser("handoff", help="Select comments and the recipient interactively")
-    hand.add_argument("tickets", nargs="+")
     ack = sub.add_parser("ack", help="Record comment keys successfully filled into an external composer")
     ack.add_argument("ticket")
     ack.add_argument("--agent", required=True)
@@ -452,16 +360,9 @@ def main():
         payload["username"] = args.author
         output = json.loads(run(["tuicr", "review", "add", "--session", str(session_path(args.ticket)), "--input", "-"],
                                env=review_env(args.ticket), input=json.dumps(payload).encode()))
-    elif args.command == "send":
-        if args.comment and len(args.tickets) != 1:
-            raise ReviewError("--comment requires one review; use handoff to select across reviews")
-        output = send(args.tickets, args.agent, args.comment, args.include_ai, not args.no_enter)
     elif args.command == "ack":
         acknowledge(args.ticket, args.agent, args.key)
         output = {"acknowledged": len(args.key)}
-    else:
-        handoff(args.tickets)
-        return
     print(json.dumps(output, ensure_ascii=False, indent=2))
 
 

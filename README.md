@@ -25,7 +25,7 @@ devenv shell flake-build environment # build one package
 devenv --profile gru tasks run flake:host # build Gru, never switch it
 ```
 
-`flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `tmux-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
+`flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `kakoune-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
 
 Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. Each `hosts/<name>/default.nix` creates a devenv profile that selects the default host for `flake-host`. An explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
@@ -80,109 +80,14 @@ Two project commands are generated:
 
 Settings and command symlinks under `.claude/` are generated from `tools/_claude.nix`, ignored by VCS, and excluded from build snapshots. Personal `.claude/settings.local.json` is neither read by Nix nor overwritten. Do not edit the generated files directly. Devenv removes its generated symlinks on the next shell entry without the profile, so preserve `--profile claude` in nested invocations, including `devenv --profile claude test`.
 
-### Luna Decisions MCP for Codex
-
-`luna-decisions-mcp` exposes `luna_decide` over stdio using the pinned Python MCP
-SDK. It sends text, image/JSON message content, or conversation evidence to
-OpenAI's `POST /v1/decisions` with `gpt-6-luna`. Questions support `predicate`,
-`choice`, and `score`; answers retain the API's probabilities, confidence,
-refusals, and usage. The tool makes a billed API request. It does not execute
-the actions it selects or automatically route subagents.
-
-Build and register it explicitly; nothing connects on shell entry:
-
-```bash
-devenv shell flake-build luna-decisions-mcp
-luna_package=$(readlink -f .devenv/builds/luna-decisions-mcp)
-# A separate profile keeps the standalone MCP alive across Nix garbage collection.
-nix profile add --profile ~/.local/state/nix/profiles/luna-decisions "$luna_package"
-~/.local/state/nix/profiles/luna-decisions/bin/luna-decisions-setup \
-  ~/.local/state/nix/profiles/luna-decisions/bin/luna-decisions-mcp
-```
-
-The standard `packages.environment` also includes both commands. When using that
-environment, run `luna-decisions-setup "$(command -v luna-decisions-mcp)"` instead.
-Setup merges one `mcp_servers.luna-decisions` entry into `$CODEX_HOME/config.toml`
-(default `~/.codex/config.toml`), keeps other settings, and saves a private dated
-backup before changes. It refuses to overwrite a managed config symlink or an
-unrelated server with the same name. Restart Codex or reload MCP servers after
-registration. Rebuild and rerun setup when changing the packaged server; replace
-the standalone profile's package when using that installation method.
-
-Supply credentials outside the repository and the Nix store:
-
-- Export `OPENAI_API_KEY` in the environment that launches Codex; setup forwards
-  the variable by name without storing its value.
-- Alternatively, put the key in `~/.config/luna-decisions/api-key` with mode
-  `0600`. `XDG_CONFIG_HOME` changes the config root, and
-  `LUNA_DECISIONS_API_KEY_FILE` selects a different file. The key is reread for
-  each call, so file rotation does not require a server restart.
-- `OPENAI_ORG_ID` and `OPENAI_PROJECT_ID` are optional and forwarded by name.
-
-Existing ChatGPT authentication in Codex is not an OpenAI API key. Discovery
-works without credentials, but a decision call reports the missing key. API
-errors omit response bodies and secrets; timeouts are not retried automatically
-because the first request may already have been processed.
-
-Example arguments for `luna_decide`:
-
-```json
-{
-  "input": "Find the function that parses the configuration file.",
-  "questions": [{
-    "type": "choice",
-    "name": "worker_profile",
-    "instructions": "Choose the smallest suitable worker profile.",
-    "choices": [
-      {"value": "quick", "description": "Finding definitions and extracting facts."},
-      {"value": "standard", "description": "Implementing a bounded code change."},
-      {"value": "deep", "description": "Investigating complex behavior or architecture."}
-    ]
-  }]
-}
-```
-
-The package check exercises MCP discovery and calls, request validation, mocked
-API responses and errors, and config preservation without external credentials.
-See the [Decisions guide](https://developers.openai.com/api/docs/guides/decisions).
-
-Claude Code can also use this stdio server. Integrating the Codex agent itself
-requires a client for [`codex app-server`](https://learn.chatgpt.com/docs/app-server):
-it exposes its own JSON-RPC protocol, rather than MCP. A Claude MCP adapter can
-translate tool calls into `thread/start` and `turn/start`, pass model/effort,
-and relay results and approval requests. The locally installed Codex 0.172.0
-supports app-server and no longer lists the old `mcp-server` command.
-
 ### Terminal workspace
 
-Ghostty opens the normal login shell without a tmux chooser or automatic attach.
-`packages.environment` no longer adds tmux or the `mux`, `mux-repo`, and
-`mux-exec` helpers. Their configuration and package outputs remain in
-`packages/tmux/` for optional use. Ghostty's existing keybindings are unchanged;
-its built-in tab/split shortcuts remain disabled.
-
-The retained tmux workflow below is opt-in, not the default terminal startup.
-Projects use separate sessions (spaces), windows are tabs, and splits are panes.
-`mux PATH` creates or attaches a project session with a single shell tab. New
-sessions start an interactive shell whose native hook activates the nearest
-trusted `devenv.nix`.
-Without a devenv project, a local `flake.nix` uses `nix develop`; otherwise the
-shell stays outside a development environment.
-It does not open an editor, create worktrees, change revisions, or launch agents.
-Existing sessions and their tabs are left unchanged.
-An `.ff/repo.yml` umbrella remains one space even when `mux` runs inside a
-submodule. Session names include a short path hash to distinguish same-named
-projects. Kakoune is also the default `$EDITOR`.
+Ghostty opens a login shell. Kakoune is the default `$EDITOR`.
 
 The wrapped zsh aliases `c` to `clear`. Trust a project once with `devenv allow`;
 its environment also applies to nested repositories. The native hook does not
 re-enter an already active devenv shell. Project packages' zsh completions are
-refreshed after PATH changes. Direct editor commands (`Ctrl+Space e`) and
-review/Jujutsu popups use `mux-exec` to enter the nearest trusted devenv project
-while preserving the selected directory and command arguments. Without a devenv
-project, commands run normally; an untrusted project is never bypassed. After
-rebuilding, install the updated environment in the profile used by your login
-shell, then start a fresh shell and tmux server. Native activation prefers the
+refreshed after PATH changes. After rebuilding, start a fresh login shell. Native activation prefers the
 installed login-shell executable: launching a staged `bin/zsh` alone can still
 spawn an old subshell. Existing editor processes retain their original environment.
 
@@ -200,185 +105,11 @@ directory without running it. History remains local in `~/.histdb/zsh-history.db
 devenv --profile claude shell flake-build environment
 ```
 
-To use the retained tmux workflow explicitly, build its launcher separately:
-
-```bash
-devenv shell flake-build tmux-project
-./.devenv/builds/tmux-project/bin/mux ~/fft/baloo
-```
-
-All tmux keyboard shortcuts start with `Ctrl+Space`, then release it and press the next key:
-
-| Key | Action |
-| --- | --- |
-| `a` / `A` | Agent picker / toggle the ccmux sidebar |
-| `w` / `W` | Space picker / tab and pane tree |
-| `c` / `e` | New shell tab / Kakoune tab |
-| `v` / `-` | Split right / below |
-| `h j k l` / `H J K L` | Focus / resize a pane |
-| `z` / `d` | Zoom pane / detach, keeping processes alive |
-| `1…9` / `p` / `n` | Select / previous / next tab |
-| `(` / `)` | Previous / next space |
-| `r` / `g` | tuicr review / jjui popup |
-| `R` / `G` | tuicr review / jjui in a new tab |
-| `!` | Move the running review/jjui popup into a tab; otherwise break the pane into a tab |
-| `Space` | sysq shell assistant |
-
-`sysq` uses the shared Codex app-server daemon and Codex authentication. Install
-and log in to `codex` separately; the CLI must support `app-server daemon start`
-and `app-server proxy` (tested with 0.174.0). Sysq starts the daemon when needed
-and disconnects only its proxy on exit, leaving the shared daemon running.
-The first interactive request opens a model picker and saves the choice in
-`~/.cache/sysq/model` (or under `XDG_CACHE_HOME`). Use `sysq models` to list
-Codex model IDs and `sysq model` or `sysq model MODEL` to save a choice.
-`sysq --model MODEL QUESTION` overrides `SYSQ_MODEL`, which overrides the saved
-choice. Old `openai-codex/MODEL` selections are accepted; other Pi provider IDs
-must be replaced with a Codex model. Non-interactive requests without a model
-fail with the available choices instead of silently selecting one. Zsh model
-completion uses the last fetched catalog, so Tab never starts or waits for Codex.
-
-Every request continues the saved Codex thread, including explicit one-shot
-requests. The private pointer is stored in
-`${XDG_STATE_HOME:-$HOME/.local/state}/sysq/session.json`; it has no expiry.
-Codex stores the conversation itself. `sysq context` shows the thread ID and
-`sysq new` resets the pointer without deleting the old Codex conversation.
-Old Pi transcript/cache files are not imported. Responses are never cached;
-`--refresh` remains accepted but does not reset the conversation. Concurrent
-requests sharing a session fail rather than interleave turns. If another terminal
-resets the session while a prompt is open, its next follow-up fails instead of
-silently switching threads; reopen sysq or explicitly use `/new`.
-
-At sysq's interactive prompt and in the `?`/`Alt+?` shell widgets, answers are
-followed by `Follow-up (Enter to close):`, or a command selector with
-`Ask a follow-up` and `Close`. Follow-ups stay in the same conversation.
-The widgets insert selected commands into the shell buffer without executing
-them. The Zsh integration also wraps ordinary `sysq`: after selecting a command,
-it fills the next shell prompt without pressing Enter, including for multiline
-commands. Explicit `sysq QUESTION` stays one-shot; piped requests only print the
-answer and suggestions. Selections are also copied through Wayland, X11, or a
-tmux buffer when available. Without Zsh integration, the executable copies and
-prints the selection but cannot modify its parent shell's input line.
-
-The packaged Zsh loads the integration automatically. To try the rebuilt sysq
-in an existing Zsh without activating the system, run from this repository:
-
-```zsh
-eval "$(.devenv/builds/sysq/bin/sysq init zsh)"
-```
-
-This binds the integration to that exact executable, even when an older sysq is
-still on `PATH`.
-
-Sysq requests a read-only, network-disabled command sandbox, never grants
-approval requests, and disables configured MCP servers, plugins, hooks,
-subagents, and project instructions for its threads. This is not a general
-isolation guarantee for the user's shared daemon or a tool-name allowlist:
-Codex can perform local read-only inspection. `--web` enables Codex's built-in
-web search, not arbitrary command network access. Keep the same `--web` setting
-throughout a conversation; run `sysq new` before changing it because a loaded
-Codex thread retains its initial configuration. No Pi web extensions are needed.
-`sysq doctor` reports Codex, the selected model, the session, and the catalog.
-`SYSQ_CODEX_SOCKET` can select an already-running app-server Unix socket instead
-of auto-starting the default daemon; use `sysq new` when changing the socket or
-`CODEX_HOME`.
-
-Numbered space and agent navigation also requires `Ctrl+Space` first:
-
-| Key after prefix | Action |
-| --- | --- |
-| `Alt+Shift+1…9` | Select a space in creation order (US symbols `!…(`) |
-| `Ctrl+Alt+[` / `Ctrl+Alt+]` | Previous / next agent in this space |
-| `Ctrl+Alt+1…9` | Select an agent pane in creation order |
-
-Without the prefix, Alt combinations and `Ctrl+b` pass through to Kakoune and
-other applications. Ghostty does not bind `Alt+t`. Press `Ctrl+Space` twice to
-send a literal `Ctrl+Space` to the application. Reloading the tmux configuration
-also removes the former direct bindings from an existing server; no restart is
-needed. The Ctrl+Alt combinations require the terminal's extended-key support
-(enabled for Ghostty).
-The Nix tmux configuration sets `extended-keys-format csi-u` for Pi. If an older
-running server still uses `xterm`, apply it without closing sessions:
-`tmux set -s extended-keys-format csi-u`. New servers use the packaged setting.
-The agent picker captures its launching client with `run-shell -C` and passes
-`--client-tty` to ccmux. Passing `#{client_tty}` directly through `display-popup -e`
-leaves a literal format string on tmux 3.7c and prevents switching to an agent.
-The tmux wrapper also provides `tmux` and `sleep` on the server's PATH for
-background jobs. Pane flashing is disabled in both the ccmux picker and sidebar.
-ccmux's UI and ANSI preview palette, as well as tmux popup backgrounds and
-borders, use `theme.nix`. Existing ccmux preferences are preserved; the packaged
-defaults are available through the `packages.<system>.ccmux.defaultConfig`
-attribute when updating an existing theme.
-
-The packaged tmux 3.8 clips popups correctly with a top status line without
-local patches. A PTY regression test checks popup borders after synchronized
-frames while both the background pane and popup update. An older 3.7c server
-can avoid the bug with `tmux set -g status-position bottom`; the new version
-takes effect when a new server starts. Detaching and reattaching alone does
-not replace the server; keep running sessions alive until their work is done.
-
-Review and jjui open a repository picker for `.ff/repo.yml` projects, using each
-node's real `path`, including nested modules and excluding unloaded modules.
-For ordinary repositories they open directly in the nearest repository.
-`mux-repo tuicr [PATH]` and `mux-repo jjui [PATH]` expose the same picker in a shell.
-The tuicr shortcut starts plain `tuicr`, so its native revision selector lets you
-choose what to review. It does not force a revision range or launch `reviewctl`'s
-agent-handoff picker afterward. Inside either popup, `Ctrl+Space !` moves the
-running application into a tab in the launching space without restarting it.
-Closing the popup without promoting it stops its application and removes its
-temporary session. Failed commands keep their diagnostic visible until Enter.
-
-[ccmux](https://github.com/epilande/ccmux) and [tuicr](https://github.com/agavra/tuicr)
-track their upstream `main` branches through source inputs, with exact revisions
-recorded in `flake.lock` and package versions read from upstream manifests. Update
-both without changing other inputs:
-
-```bash
-nix flake update ccmux tuicr
-```
-
-New ccmux dependencies can require refreshing the Bun fixed-output hash in
-`packages/ccmux/default.nix`; upstream changes can also require rebasing local patches.
-ccmux is built from source with locked Bun dependencies and a local tuicr adapter.
-Its daemon starts when a tmux
-client attaches or the agent picker opens. Initial preferences enable Linux
-desktop notifications for waiting/finished agents and group agents by tmux
-session, so Baloo's modules stay together. Existing `~/.config/ccmux/ccmux.json`
-is preserved; `CCMUX_HOME` selects another writable state directory.
-
-Enter on a background Claude agent switches to its existing frontend or named
-attach tab; it never creates a new tab. The fleet frontend is recognized by
-its unique Claude pane title and project, since its PID differs from the
-background worker's. If it cannot be identified, choose **Attach agent** in
-the context menu to explicitly open a `ccmux-agent-<id>` tab running
-`claude attach <id>`. Existing tabs are reused. New connections open in the
-existing project space (including an umbrella's submodules), falling back to
-the picker's space if there is no unique match. Only the terminal that opened
-the picker is switched.
-
-Run this once from the packaged environment to connect agent lifecycle hooks:
-
-```bash
-ccmux-setup
-reviewctl-setup
-ccmux setup --agent claude --agent codex --status
-```
-
-`ccmux-setup` merges upstream hooks with existing settings, saves dated backups,
-and gives the hook scripts Nix-provided Bash and utilities. It refuses to overwrite
-managed settings symlinks. It is an explicit command, never a shell-entry hook.
-Restart agent sessions to load newly installed
-hooks; if Codex requests hook trust, review them in `/hooks`. Without hooks,
-ccmux can still discover agent panes, with less precise session matching.
-`ccmux notify` tests notification delivery. To adjust an existing configuration:
-`ccmux config set notifications.enabled true` and `ccmux config set groupBy session`.
-
 ### Rex
 
 The shell environment includes the pinned official `rex` server/CLI and the
 unofficial `rex-tui` terminal client. From Ghostty's plain shell, explicitly run
 `rex server start`, then `rex-tui create work`; later use `rex-tui attach work`.
-The existing ccmux/review integrations remain tmux-specific; they are not adapted
-to Rex.
 Desktop startup is opt-in. [Tai Lung](packages/rex/README.md#connecting-to-tai-lung)
 starts a personal Rex service for `server` at boot. It accepts connections via
 existing SSH without opening a new port. Installing the packages does not rewrite
@@ -388,13 +119,6 @@ the separate `nixosModules.rex` system-service module, persistence, and updates.
 
 ### Review with agents
 
-In the ccmux picker, `d` reviews the selected agent's
-working change and `D` reviews its branch (`trunk()..@` for jj; merge base for
-Git). Umbrella projects first offer the submodule picker. Save and leave tuicr
-with `:wq`; ccmux then offers the human comments back to the selected agent.
-`reviewHandback` retains ccmux's `confirm` default, with `fill` and `auto` available
-as explicit preferences. The sidebar itself does not launch review; use `Ctrl+Space a`.
-
 `reviewctl-setup` installs the same `tuicr-review` skill for
 [Codex](https://learn.chatgpt.com/docs/build-skills) in `~/.agents/skills` and
 [Claude Code](https://code.claude.com/docs/en/skills) in `~/.claude/skills`
@@ -403,23 +127,20 @@ never run on shell entry. Pi discovers the shared skill in `~/.agents/skills`
 directly; the personal `~/pi-config` package does not keep a duplicate.
 
 Ask Claude or Codex to use `tuicr-review` to review the diff and add its findings
-to tuicr. The agent can open a review beside its own tmux pane:
+to tuicr. Run the review in a terminal and save with `:wq`.
 
 ```bash
-reviewctl open --repo "$PWD" --pane
-reviewctl open --repo "$PWD" --pane --revset 'trunk()..@'
+reviewctl open --repo "$PWD"
+reviewctl open --repo "$PWD" --revset 'trunk()..@'
 reviewctl list
 reviewctl context REVIEW_ID
 reviewctl comments REVIEW_ID
-reviewctl handoff REVIEW_ID [ANOTHER_REVIEW_ID ...]
 ```
 
 `context` exposes the saved diff path and exact tuicr session. An AI reviewer
 uses `reviewctl add REVIEW_ID --author 'Codex AI Reviewer'` with tuicr comment
 JSON on stdin; findings refresh in the open tuicr pane. The suffix
-` AI Reviewer` distinguishes agent comments. Automatic return to the author
-includes only human comments; `handoff` lets you select AI findings too. Multiple
-Baloo submodule reviews can be sent together to one agent in the umbrella space.
+` AI Reviewer` distinguishes agent comments. Pi returns human comments to the composer.
 `--revset` follows tuicr's combined review mode: the selected jj commits plus the
 working change, from the oldest selected commit's parent through `@`.
 
@@ -434,11 +155,7 @@ using the normal tuicr config and editor. Native `tuicr review list` therefore
 does not mix these reviews with unrelated sessions. Keep the chosen diff scope
 unchanged inside tuicr; open another review to change revisions.
 
-Handback checks the diff snapshot, exact recipient, project, and idle status.
-It records delivery per comment content and recipient, including composer fills;
-delivery does not mean the finding is resolved. A changed diff requires a new
-review. Comments remain available if handback fails or is cancelled. No agent
-is started and no jj workspace is created by opening a review.
+Pi records each delivered comment by content and recipient. Open a new review if the diff changes.
 
 ### Pi
 

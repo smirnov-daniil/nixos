@@ -81,23 +81,6 @@
         "type": "github"
       }
     },
-    "ccmux": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1795587957,
-        "narHash": "sha256-1qyDerVUe+CF1UEG3S/s/liagp+fXEdxxQ1L6HDB7oU=",
-        "owner": "epilande",
-        "repo": "ccmux",
-        "rev": "ddf2c932f79da9323bca03992a57640fffc6851d",
-        "type": "github"
-      },
-      "original": {
-        "owner": "epilande",
-        "ref": "main",
-        "repo": "ccmux",
-        "type": "github"
-      }
-    },
     "deploy-rs": {
       "inputs": {
         "flake-compat": "flake-compat",
@@ -513,7 +496,6 @@
     "root": {
       "inputs": {
         "browsec-headless": "browsec-headless",
-        "ccmux": "ccmux",
         "deploy-rs": "deploy-rs",
         "disko": "disko",
         "flake-parts": "flake-parts",

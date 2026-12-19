@@ -1,7 +1,6 @@
 {inputs, ...}: {
   perSystem = {
     pkgs,
-    self',
     ...
   }: let
     herdrBase = pkgs.callPackage "${inputs.herdr}/nix/package.nix" {};
@@ -33,14 +32,6 @@
           next_agent = ["prefix+alt+]", "ctrl+alt+]"]
           previous_agent = ["prefix+alt+[", "ctrl+alt+["]
           focus_agent = ["prefix+alt+1..9", "ctrl+alt+1..9"]
-
-          [[keys.command]]
-          key = "prefix+shift+a"
-          type = "popup"
-          command = "${self'.packages.sysq}/bin/sysq"
-          description = "ask Codex Spark"
-          width = "80%"
-          height = "65%"
         '';
       };
     };

@@ -9,13 +9,11 @@ collect comments from every session in a repository.
 
 ## Open a human review
 
-In tmux, run `reviewctl open --repo "$PWD" --pane`. This opens tuicr beside the
-calling pane and returns a review ID. Use `--mode branch` for the whole branch
+Run `reviewctl open --repo "$PWD"` in a terminal. Exit tuicr to get the review ID. Use `--mode branch` for the whole branch
 (`trunk()..@` in jj), or `--revset REVSET` for a jj range plus the working change. The default
 reviews the jj working change / Git working tree. Use `--pick-repo` for the
 interactive umbrella-repository picker when the user is operating the terminal.
 
-The human may also open a review from ccmux with `d`/`D`, or with tmux `Ctrl+b r`.
 `reviewctl list` lists review IDs and repository paths. When no ID was supplied,
 select only an unambiguous review for the requested repository and scope;
 otherwise ask which ID to use. Do not poll indefinitely unless asked to wait.
@@ -46,17 +44,7 @@ The open tuicr pane refreshes when comments arrive.
 ## Handback and fixes
 
 `reviewctl comments REVIEW_ID` reads comments from that exact session.
-`reviewctl handoff REVIEW_ID [ANOTHER_ID ...]` lets the human choose comments
-(including AI findings), a recipient and whether to fill its composer or run.
-Several reviews from Baloo's submodules can travel in one message.
-
-For an explicitly requested programmatic handoff, use
-`reviewctl send REVIEW_ID --agent CCMUX_SESSION_ID [--no-enter]`.
-It includes undelivered human comments by default; use repeated `--comment ID`
-to send selected findings, or `--include-ai` only when requested. Sending requires
-an idle agent in the same project and an unchanged diff. Do not bypass a stale
-review error: open a new review of the changed code. A filled composer counts
-as delivered; the user still presses Enter in that agent.
+Pi records the exported comment keys after filling the composer.
 
 When receiving feedback, validate findings against the current code, implement
 the requested corrections and run appropriate checks. Report what was addressed

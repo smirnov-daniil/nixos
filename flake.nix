@@ -60,10 +60,6 @@
       url = "github:agavra/tuicr/main";
       flake = false;
     };
-    ccmux = {
-      url = "github:epilande/ccmux/main";
-      flake = false;
-    };
     skillopt = {
       url = "github:microsoft/SkillOpt/8a4c96a23639eee6ce19de7579ac9006b6dd4a2a";
       flake = false;

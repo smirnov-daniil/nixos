@@ -5,10 +5,7 @@
 from the MIT-licensed [rex-ox 1.2.0 release](https://github.com/zzwong/rex-ox/releases/tag/v1.2.0),
 with fixed archive hashes and the upstream license/third-party notices retained.
 The GUI is not installed. Both packages are included in `packages.environment`.
-Ghostty opens the normal login shell without automatically entering tmux.
-Tmux and its `mux` helpers are no longer added directly to the environment;
-their package definitions and configuration are retained for optional use.
-Existing ccmux/review integrations remain tmux-specific, not Rex integrations.
+Ghostty opens the normal login shell.
 
 ## Personal server
 
@@ -33,7 +30,7 @@ Session state is stored in `$XDG_STATE_HOME/rex` (normally
 this is not preservation of live processes across a reboot. Agents need their
 own program-resume integration to reopen the exact conversation. Pi's native
 integration can report its session; this packaging does not install Claude/Codex
-hooks, agent skills, trust rules, or migrate tmux sessions.
+hooks, agent skills or trust rules.
 
 Boot startup is a separate, optional user action:
 
