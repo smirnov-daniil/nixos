@@ -160,7 +160,7 @@ Pi records each delivered comment by content and recipient. Open a new review if
 ### Pi
 
 Nix supplies the Pi runtime and CLI tools; mutable extensions, skills, prompts,
-agent roles and instructions live in the standalone local package `~/pi-config`.
+and instructions live in the standalone local package `~/pi-config`.
 Pi's settings, models, credentials, memories and sessions remain in `~/.pi/agent`.
 The runtime no longer overwrites settings or copies roles on launch.
 
@@ -208,7 +208,7 @@ Repository layout:
 - `hosts/<name>/`: host composition, configuration, hardware, and encrypted secrets.
 - `nixos/base/`: shared options and minimal foundations.
 - `nixos/features/`: independently reusable NixOS features and compatibility aggregates.
-- `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime and SkillOpt CLI; personal Pi resources live in a separate local package.
+- `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime; personal Pi resources live in a separate local package.
 - `tests/`: flake checks, package tests, workflow tests, fixtures and host invariants. The public output remains `checks.<system>`.
 
 See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lung deployment instructions.

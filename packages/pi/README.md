@@ -4,9 +4,8 @@ Nix supplies the Pi executable and command-line tools. Personal Pi resources
 are maintained separately in the native local package at `~/pi-config`.
 Its README documents setup, resource tests, updates and rollback.
 
-- `default.nix` exports `pi-unwrapped`, `pi` and the `pi-runtime` smoke check.
-- `skillopt-sleep/` still packages the independent SkillOpt-Sleep CLI.
-- `packages.environment` includes Pi and SkillOpt-Sleep explicitly.
+- `default.nix` exports `pi-unwrapped` and `pi`.
+- `packages.environment` includes Pi. The smoke check lives in `tests/packages/pi/`.
 - The `pi` flake input pins the runtime; changing personal configuration needs
   no flake edit or Nix rebuild.
 
@@ -45,14 +44,9 @@ arguments.
 
 Pi reads mutable settings, models, authentication, sessions and memory from
 `~/.pi/agent`. The local package's one-time `scripts/setup.py` registers its path
-and links rules/roles there while preserving personal files and saving backups.
-Use Pi's settings UI or `pi config` to change resource selection; use `/reload`
-or restart Pi after editing skills/extensions. New roles require rerunning setup.
-
-The existing subagent and review integrations, including their jj patches and
-tests, moved to `~/pi-config/vendor/`. Their source revisions and original patches
-are recorded in that repository's `provenance/`. They are no longer flake inputs
-or Nix build dependencies. The original sources remain in this flake's history.
+and links `APPEND_SYSTEM.md` and `sol-pi.json`. Use `pi config` to change resource
+selection. Restart Pi after changing packages. Delegation uses Clique through
+the shared skill and the external `cq` command.
 
 `tuicr`, its shared agent-review skill, Herdr and repository-specific `.pi/` state
 remain independent. Pi discovers the shared tuicr skill in `~/.agents/skills`

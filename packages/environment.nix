@@ -72,7 +72,6 @@
       self'.packages.pi
       self'.packages.rex
       self'.packages.rex-tui
-      self'.packages.skillopt-sleep
       self'.packages.shell-completions
       self'.packages.tuicr
       self'.packages.tuicr-agent-review
