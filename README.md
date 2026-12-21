@@ -146,7 +146,7 @@ working change, from the oldest selected commit's parent through `@`.
 
 In Pi, `/diff-review [JJ_REVSET]` opens tuicr in a split and pastes that review's
 human comments into the composer on exit. `/ai-review REVIEW_ID [instructions]`
-adds Pi findings without changing code. It no longer requires Herdr.
+adds Pi findings without changing code.
 
 Reviews live under `$XDG_STATE_HOME/tuicr-agent-review` (default
 `~/.local/state/tuicr-agent-review`; override with `REVIEWCTL_HOME`). Each review
@@ -176,7 +176,7 @@ The `check` workflow uses the same pinned devenv environment, with read-only Git
 
 - Every push, pull request, and manual run executes `devenv --profile ci test`: Alejandra, workflow/profile regression tests, [Sanctum registry fixtures](tests/_sanctum-registry.nix) with the pinned nixpkgs library, ShellCheck, and actionlint. This profile does not need private inputs or Claude authentication.
 - Pushes and manual runs additionally evaluate the entire flake using `devenv --profile ci tasks run flake:eval`. Pull request events do not receive either private source or token; their coverage is intentionally narrower.
-- `flake-eval` disables import-from-derivation (IFD) as well as check builds. Package expressions fetched from upstream must come from locked source inputs (as with `herdr`), not a derivation that needs building during evaluation. This keeps evaluation independent of a warm local build cache.
+- `flake-eval` disables import-from-derivation (IFD) as well as check builds. Package expressions fetched from upstream must come from locked source inputs, not a derivation that needs building during evaluation. This keeps evaluation independent of a warm local build cache.
 - Devenv is bootstrapped directly from the public nixpkgs revision in `devenv.lock`. CI checks out both private repositories over HTTPS at the revisions in `flake.lock`, with credential persistence disabled. For both sources, `nix flake prefetch` adds the Git tree to the Nix store and CI verifies its NAR hash against the corresponding locked SSH input before evaluating the flake. Neither lock file is rewritten. `FLAKE_SKINEM_SOURCE` explicitly overrides the pin for local testing and also affects local deployments. Leave it unset for a locked build.
 
 #### Enable private-source evaluation

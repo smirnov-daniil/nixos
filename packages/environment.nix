@@ -63,7 +63,6 @@
       self'.packages.fzf
       self'.packages.git
       self'.packages.helix
-      self'.packages.herdr
       self'.packages.jjui
       self'.packages.jujutsu
       self'.packages.kakoune

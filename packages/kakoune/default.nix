@@ -89,7 +89,6 @@
 
     configDir = pkgs.runCommand "kakoune-config" {} ''
       install -Dm444 ${./kakrc} $out/kakrc
-      install -Dm444 ${./herdr.kak} $out/herdr.kak
       install -Dm444 ${./qml.kak} $out/qml.kak
       install -Dm444 ${./surround.kak} $out/surround.kak
       install -Dm444 ${./jj-diff.kak} $out/jj-diff.kak

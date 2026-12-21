@@ -48,7 +48,7 @@ and links `APPEND_SYSTEM.md` and `sol-pi.json`. Use `pi config` to change resour
 selection. Restart Pi after changing packages. Delegation uses Clique through
 the shared skill and the external `cq` command.
 
-`tuicr`, its shared agent-review skill, Herdr and repository-specific `.pi/` state
+`tuicr`, its shared agent-review skill and repository-specific `.pi/` state
 remain independent. Pi discovers the shared tuicr skill in `~/.agents/skills`
 directly; the personal package does not keep a duplicate. Update the shared
 installation explicitly when changing `packages/review/tuicr-review`.

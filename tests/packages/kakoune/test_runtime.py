@@ -32,7 +32,7 @@ class EditorRuntimeTests(unittest.TestCase):
         for name in ("runtime", "tmp", "path ' quoted"):
             (self.root / name).mkdir(mode=0o700)
         for key in ("TMUX", "TMUX_PANE", "WAYLAND_DISPLAY", "BASH_ENV", "ENV",
-                    "KAKOUNE_CONFIG_DIR", "HERDR_ENV"):
+                    "KAKOUNE_CONFIG_DIR"):
             self.env.pop(key, None)
         self.env["PATH"] = str(self.root / "path ' quoted") + ":" + os.environ["KAK_TEST_POPUP_PATH"]
         self.env["FZF_DEFAULT_COMMAND"] = "invalid-inherited-fzf-command"
