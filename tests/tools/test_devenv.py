@@ -185,6 +185,9 @@ class CommandTests(unittest.TestCase):
             "    if any('#deploy.nodes.' in arg for arg in sys.argv):\n"
             "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'server', 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
+            "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
+            "        print(json.dumps({'user': 'operator', 'port': 2202, 'alias': '[example.org]:9443'}))\n"
+            "        sys.exit(0)\n"
             "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
             "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
             "    elif os.getenv('FLAKE_DEV_ROOT') == os.getenv('FLAKE_SKINEM_SOURCE'): print('/nix/store/fixture-override')\n"
@@ -194,6 +197,18 @@ class CommandTests(unittest.TestCase):
             "sys.exit(int(os.environ.get('NIX_TEST_EXIT', '0')))\n"
         )
         mock.chmod(0o755)
+        ping = self.root / "tailscale"
+        ping.write_text('#!/usr/bin/env bash\necho "$*" >> "$DEVENV_ROOT/pings"\necho "pong from fixture (100.64.0.1) via ${TEST_ENDPOINT:-DERP(hel)} in 1ms"\n')
+        ping.chmod(0o755)
+        ip = self.root / "ip"
+        ip.write_text("""#!/usr/bin/env bash
+if [[ $* == *route* ]]; then
+  echo '[{"dev":"eth0"}]'
+else
+  echo '[{"link_type":"ether","flags":["UP"],"addr_info":[{"family":"inet","local":"192.168.10.2","prefixlen":24}]}]'
+fi
+""")
+        ip.chmod(0o755)
         cpu_count = self.root / "nproc"
         cpu_count.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "${NIX_TEST_CPU_COUNT:-8}"\n')
         cpu_count.chmod(0o755)
@@ -230,6 +245,55 @@ class CommandTests(unittest.TestCase):
         self.assertIn("allow-import-from-derivation", call)
         self.assertIn("node.profiles.system.path.drvPath", call[-1])
         self.assertIn("--no-write-lock-file", call)
+        self.assertFalse((self.root / "pings").exists())
+
+    def test_direct_lan_keeps_tailscale_login(self):
+        result = self.run_in_terminal("deploy", "tai-lung", TEST_ENDPOINT="192.168.10.30:41641")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        call = self.calls()[-1]
+        self.assertEqual(call[call.index("--fast-connection") + 1], "true")
+        self.assertNotIn("--hostname", call)
+        self.assertNotIn("--ssh-user", call)
+        self.assertIn("fixture.invalid", (self.root / "pings").read_text())
+
+    def test_routed_or_public_peers_do_not_enable_fast_transfers(self):
+        for endpoint in ("203.0.113.7:1234", "192.168.11.3:1234", "DERP(hel)"):
+            result = self.run_in_terminal("deploy", "tai-lung", TEST_ENDPOINT=endpoint)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("--fast-connection", self.calls()[-1])
+
+    def test_lan_uses_the_operator_and_pinned_host_identity(self):
+        (self.root / "socket.py").write_text(
+            "from contextlib import nullcontext\n"
+            "def create_connection(target, timeout):\n"
+            "    assert target == ('192.168.10.30', 2202)\n"
+            "    return nullcontext()\n"
+        )
+        for args in [(), ("192.168.10.30",)]:
+            result = self.run_in_terminal("deploy", "--lan", *args, "tai-lung", PYTHONPATH=str(self.root),
+                                          TEST_ENDPOINT="192.168.10.30:41641")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            call = self.calls()[-1]
+            for flag, value in [("--hostname", "192.168.10.30"), ("--ssh-user", "operator"),
+                                ("--interactive-sudo", "true"), ("--fast-connection", "true")]:
+                self.assertEqual(call[call.index(flag) + 1], value)
+            opts = next(arg for arg in call if arg.startswith("--ssh-opts="))
+            self.assertIn("-p 2202", opts)
+            self.assertIn("StrictHostKeyChecking=yes", opts)
+            self.assertIn("HostKeyAlias=[example.org]:9443", opts)
+
+    def test_explicit_lan_does_not_fall_back(self):
+        result = self.run_in_terminal("deploy", "--lan", "192.168.11.3", "tai-lung")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LAN unavailable", result.stderr)
+        self.assertFalse((self.root / "pings").exists())
+        self.assertNotIn("run", [call[0] for call in self.calls()])
+
+    def test_route_probe_never_deploys(self):
+        result = self.run_command("deploy-route", FLAKE_HOST="tai-lung", TEST_ENDPOINT="192.168.10.30:41641")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("fastConnection=true", result.stderr)
+        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval"])
 
     def test_deploy_requires_a_terminal(self):
         result = self.run_command("deploy", "tai-lung")

@@ -12,7 +12,7 @@
   };
 in {
   languages.nix.enable = true;
-  packages = with pkgs; [alejandra coreutils jq jujutsu ripgrep python3 shellcheck actionlint];
+  packages = with pkgs; [alejandra coreutils jq jujutsu ripgrep python3 shellcheck actionlint] ++ lib.optionals pkgs.stdenv.isLinux [iproute2];
   dotenv.enable = false;
   dotenv.disableHint = true;
 
@@ -25,6 +25,7 @@ in {
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
     flake-deploy.exec = command "deploy";
+    flake-deploy-route.exec = command "deploy-route";
   };
 
   profiles = let
