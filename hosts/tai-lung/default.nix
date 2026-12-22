@@ -7,11 +7,6 @@
   node = self.nixosConfigurations.tai-lung;
   inherit (node) config;
   target = config.features.deploy-rs.server;
-  inherit (config.sanctum) nginx;
-  sshPort =
-    if nginx.enable && nginx.sshOverTls.enable && nginx.sshOverTls.plainSsh
-    then nginx.httpsPort
-    else nginx.sshOverTls.sshPort;
   modules = [
     self.nixosModules.tai-lung-configuration
     self.nixosModules.tai-lung-hardware
@@ -25,9 +20,9 @@ in {
 
     deploy.nodes = inputs.nixpkgs.lib.optionalAttrs target.enable {
       tai-lung = {
-        hostname = config.sanctum.domain;
+        hostname = config.networking.hostName;
         sshUser = target.user;
-        sshOpts = ["-p" (toString sshPort)];
+        sshOpts = ["-p" "22" "-o" "BatchMode=yes" "-o" "PubkeyAuthentication=no" "-o" "ForwardAgent=no"];
         interactiveSudo = !target.passwordlessSudo;
         profiles.system = {
           user = "root";

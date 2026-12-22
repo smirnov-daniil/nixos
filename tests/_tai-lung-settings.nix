@@ -14,12 +14,11 @@
       self = self // {nixosConfigurations.tai-lung = node // {inherit config;};};
     };
   in
-    host.flake.deploy.nodes.tai-lung;
+    host.flake.deploy.nodes.tai-lung or null;
   extend = module: (node.extendModules {modules = [module];}).config;
   inherit (lib) mkForce;
   fixture = overrides:
     extend (lib.recursiveUpdate {
-        features.deploy-rs.server.enable = mkForce true;
         services.openssh = {
           enable = mkForce true;
           listenAddresses = mkForce [];
@@ -41,6 +40,7 @@
   };
   custom = fixture {
     preferences.user.name = mkForce "fixture";
+    networking.hostName = mkForce "fixture-tail";
     users.users.fixture.home = mkForce "/srv/operator";
     services.openssh.ports = mkForce [2222];
     services.minecraft-servers = {
@@ -120,7 +120,7 @@
     exists = name: sanctum.services.${name}.enable or false;
     inherit (cfg.preferences.user) name;
   in
-    assert cfg.features.deploy-rs.server.user == name && cfg.features.rex-session.user == name && sanctum.terminalUser == name;
+    assert cfg.features.rex-session.user == name && sanctum.terminalUser == name;
     assert valid cfg;
     assert lib.elem services.tailscale.interfaceName trustedInterfaces == services.tailscale.enable;
     assert lib.all (port: lib.elem port allowedTCPPorts) services.openssh.ports;
@@ -131,10 +131,11 @@
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
   assert (deploy != null) == target.enable;
-  assert !target.enable || (deploy.hostname == node.config.sanctum.domain && deploy.sshUser == target.user && deploy.interactiveSudo == !target.passwordlessSudo);
-  assert (deployment custom).hostname == "example.org" && (deployment custom).sshUser == "fixture";
-  assert (deployment custom).sshOpts == ["-p" "9443"];
-  assert (deployment reduced).sshOpts == ["-p" "2202"];
+  assert target.enable && deploy.hostname == "tai-lung" && deploy.sshUser == "deploy";
+  assert !deploy.interactiveSudo && deploy.profiles.system.user == "root";
+  assert (deployment custom).hostname == "fixture-tail" && (deployment custom).sshUser == target.user;
+  assert (deployment custom).sshOpts == ["-p" "22" "-o" "BatchMode=yes" "-o" "PubkeyAuthentication=no" "-o" "ForwardAgent=no"];
+  assert deployment reduced == null && !(reduced.users.users ? deploy);
   assert contract custom && contract reduced;
   assert downloaders 0 2 && downloaders 1 0 && downloaders 0 0;
   assert custom.sanctum.nginx.sshOverTls.sshPort == 2222;

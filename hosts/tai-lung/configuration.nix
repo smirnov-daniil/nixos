@@ -23,6 +23,7 @@
       "QBITTORRENT_PASSWORD"
     ];
     operator = config.preferences.user.name;
+    deploy = config.features.deploy-rs.server;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
       enable = true;
@@ -60,13 +61,24 @@
       user = operator;
     };
     features.deploy-rs.server = {
-      enable = true;
-      user = operator;
-      authorizedKeys = [
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIELPJWLL9894I4Lp3j/BillsJsr1bWTsY12W7DwBpWd6"
-      ];
+      enable = config.services.tailscale.enable && lib.elem "--ssh" config.services.tailscale.extraSetFlags;
+      user = "deploy";
+      passwordlessSudo = true;
+    };
+    assertions = [
+      {
+        assertion = deploy.user != operator && deploy.user != "root";
+        message = "Tai Lung requires a dedicated deploy-rs account distinct from root and the operator.";
+      }
+    ];
+    users.users.${deploy.user} = lib.mkIf deploy.enable {
+      isNormalUser = true;
+      hashedPassword = "!";
     };
     users.users.${operator} = {
+      openssh.authorizedKeys.keys = [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIELPJWLL9894I4Lp3j/BillsJsr1bWTsY12W7DwBpWd6"
+      ];
       isNormalUser = true;
       description = "${operator}'s account";
       extraGroups = ["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager";
@@ -170,6 +182,7 @@
       openssh = {
         enable = true;
         settings = {
+          DenyUsers = [deploy.user];
           PasswordAuthentication = false;
           KbdInteractiveAuthentication = false;
         };

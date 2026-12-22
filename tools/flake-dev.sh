@@ -53,6 +53,7 @@ check_deployment() {
     "${skinem_input_flags[@]}" --apply 'node: {
       inherit (node) hostname;
       sshUser = node.sshUser or null;
+      interactiveSudo = node.interactiveSudo or null;
       sshOpts = node.sshOpts or [];
       activation = node.profiles.system.path.drvPath;
     }'
@@ -60,7 +61,7 @@ check_deployment() {
 
 require_deploy_terminal() {
   if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} || ! -t 0 || ! -t 1 ]]; then
-    echo 'Deploy requires a local terminal for confirmation and sudo; it is disabled in CI.' >&2
+    echo 'Deploy requires a local terminal for confirmation; it is disabled in CI.' >&2
     echo 'Use: devenv --profile tai-lung shell flake-deploy' >&2
     exit 2
   fi

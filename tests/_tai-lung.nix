@@ -12,6 +12,9 @@
   layout = import ../nixos/features/sanctum/media/_layout.nix {inherit config lib;};
   volumes = import ../hosts/tai-lung/_volumes.nix {inherit lib;};
   operator = config.preferences.user.name;
+  deploy = config.features.deploy-rs.server;
+  account = config.users.users.${deploy.user};
+  passwordless = lib.filter (rule: lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands) config.security.sudo.extraRules;
   state = media.stateDir;
   unit = name: config.systemd.units."${name}.service".text;
   guarded = name: lib.all (path: lib.elem path (lib.toList units.${name}.unitConfig.ConditionPathExists)) media.requiredPaths;
@@ -176,5 +179,11 @@ in
   assert config.sops.age.keyFile == "${config.users.users.${operator}.home}/.config/sops/age/keys.txt";
   assert lib.elem pkgs.ghostty.terminfo config.environment.systemPackages;
   assert !rex.enable || personal;
-  assert !config.features.deploy-rs.server.passwordlessSudo;
-  assert !lib.any (rule: lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands) config.security.sudo.extraRules; true
+  assert config.security.sudo.wheelNeedsPassword;
+  assert lib.elem deploy.user config.services.openssh.settings.DenyUsers;
+  assert config.users.users.${operator}.openssh.authorizedKeys.keys != [];
+  assert deploy.user == "deploy" && deploy.user != operator;
+  assert deploy.enable == (config.services.tailscale.enable && lib.elem "--ssh" config.services.tailscale.extraSetFlags);
+  assert !deploy.enable || (deploy.passwordlessSudo && account.hashedPassword == "!" && account.openssh.authorizedKeys.keys == []);
+  assert map (rule: rule.users) passwordless == lib.optional deploy.enable [deploy.user];
+  assert lib.all (rule: rule.groups == [] && lib.any (cmd: cmd.command == "ALL" && lib.elem "NOPASSWD" cmd.options) rule.commands) passwordless; true

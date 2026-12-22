@@ -45,20 +45,20 @@ Use the declared deploy-rs node, currently `tai-lung`. A host profile selects a 
 # Local preflight only: evaluate the target and activation derivation, no SSH/build.
 devenv --profile tai-lung tasks run flake:deploy-check
 
-# Explicit deployment from a terminal, with SSH access and the server sudo password.
+# Explicit deployment from a terminal after the Tailscale SSH setup.
 devenv --profile tai-lung shell flake-deploy
 
 # An explicit node argument overrides the selected host profile.
 devenv shell flake-deploy tai-lung
 ```
 
-`flake-deploy-check [NODE]` reports the configured hostname, SSH user, SSH options and activation derivation. It validates local evaluation, not connectivity, credentials, or the health of the remote server. `flake-deploy [NODE]` uses the same filtered working-tree snapshot and the `deploy-rs` package exported by this flake, pinned through `flake.lock`. It selects only `NODE.system`, preserves upstream pre-build checks and rollback behavior, and requests interactive confirmation before deployment. Unlike preflight, deployment builds checks and the system, copies its closure over SSH, and activates it; this can take substantial time and disk space.
+`flake-deploy-check [NODE]` reports the configured hostname, SSH user, SSH options, interactive sudo setting and activation derivation. It validates local evaluation, not connectivity, credentials, or the health of the remote server. `flake-deploy [NODE]` uses the same filtered working-tree snapshot and the `deploy-rs` package exported by this flake, pinned through `flake.lock`. It selects only `NODE.system`, preserves upstream pre-build checks and rollback behavior, and requests interactive confirmation before deployment. Unlike preflight, deployment builds checks and the system, copies its closure over SSH, and activates it; this can take substantial time and disk space.
 
 Deployment limits local build parallelism to 75% of the available CPUs reported by `nproc`, rounded down with a minimum of one core. It runs one derivation at a time and passes the core budget to both the deploy-rs client build and its Nix subprocesses, including pre-build checks. For 32 available CPUs, this means `--max-jobs 1 --cores 24`. This is a builder parallelism limit (`NIX_BUILD_CORES`), not a hard CPU-time quota; builders must honor it. Other build commands and evaluation-only preflight are unchanged. To use new settings, restart a deployment during its build phase; completed store outputs are reused, but the interrupted derivation builds again. Do not interrupt activation or rollback blindly.
 
-Deployment requires terminal stdin/stdout and is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Use `devenv shell flake-deploy`, not a task runner, so interactive sudo retains the terminal. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
+Deployment requires terminal stdin/stdout and is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Use `devenv shell flake-deploy`, not a task runner, so deploy-rs can ask for confirmation. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
 
-Tai Lung uses `server@ssmirnovd.online`, root activation and interactive sudo. The SSH port follows the nginx listener when it accepts plain SSH (currently 443). For a direct tailnet connection, override both host and port in deploy-rs (`--hostname tai-lung --ssh-opts='-p 22'`). Keep SSH keys and credentials outside the repository; devenv does not provision them or decrypt SOPS secrets locally. See [nixos/README.md](nixos/README.md) for access prerequisites. For custom deploy-rs options, the same pinned client is available through `nix run .#deploy-rs -- --help`; use this lower-level interface deliberately, as it does not have the wrapper's terminal/CI safeguards or source filtering.
+Tai Lung uses Tailscale SSH as `deploy@tai-lung:22` and activates as root without a sudo prompt. **Before the first activation**, [restrict the deploy account to Gru and bootstrap through the existing operator](nixos/README.md#tai-lung-deployment-access). The local preflight cannot check tailnet access rules. Keep SSH keys and credentials outside the repository.
 
 ### Claude Code
 
