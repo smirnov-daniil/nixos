@@ -61,7 +61,9 @@
       user = operator;
     };
     features.deploy-rs.server = {
-      authorizedKeys = [];
+      authorizedKeys = [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqwq7Aq3n+AXuYS6IuSqCGGbA3NBJLd5vCziypDb1nH deploy@gru"
+      ];
       lanNetworks = ["192.168.31.0/24"];
     };
     users.users.${operator} = {
@@ -81,13 +83,13 @@
     };
 
     environment = {
-      sessionVariables.EDITOR = "hx";
+      sessionVariables.EDITOR = "kak";
       systemPackages = with pkgs; [
         ghostty.terminfo
         git
         jujutsu
         jjui
-        helix
+        kakoune
       ];
     };
 
