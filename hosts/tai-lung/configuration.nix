@@ -11,7 +11,17 @@
   }: let
     lan = "enp3s0";
     volumes = import ./_volumes.nix {inherit lib;};
-    inherit (config.sanctum) media;
+    inherit (config.sanctum) homepage media;
+    widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;
+    widgetKeys = [
+      "JELLYFIN_KEY"
+      "SEERR_KEY"
+      "SONARR_KEY"
+      "RADARR_KEY"
+      "PROWLARR_KEY"
+      "QBITTORRENT_USERNAME"
+      "QBITTORRENT_PASSWORD"
+    ];
     operator = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
@@ -139,10 +149,23 @@
     sops = {
       defaultSopsFile = ./secrets/secrets.yaml;
       defaultSopsFormat = "yaml";
+      secrets = lib.mkIf widgets (lib.genAttrs (map (key: "homepage/${key}") widgetKeys) (_: {
+        restartUnits = ["homepage-dashboard.service"];
+      }));
       age.keyFile = "${config.users.users.${operator}.home}/.config/sops/age/keys.txt";
     };
 
+    systemd.services.homepage-dashboard = lib.mkIf homepage.enable {
+      environment =
+        {
+          HOSTNAME = "127.0.0.1";
+        }
+        // lib.optionalAttrs widgets (lib.listToAttrs (map (key: lib.nameValuePair "HOMEPAGE_FILE_${key}" "%d/${key}") widgetKeys));
+      serviceConfig.LoadCredential = lib.optionals widgets (map (key: "${key}:${config.sops.secrets."homepage/${key}".path}") widgetKeys);
+    };
+
     services = {
+      glances.extraArgs = lib.mkIf homepage.enable ["--webserver" "--bind" "127.0.0.1"];
       blueman.enable = true;
       openssh = {
         enable = true;
@@ -297,13 +320,18 @@
       cockpit = public;
       croc.enable = true;
       vaultwarden = public;
-      homepage =
-        public
-        // {
-          title = "My Sanctum Dashboard";
-          networkInterface = lan;
-          temperatureSensor = "Package id 0";
+      homepage = {
+        enable = true;
+        allowedNetworks = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+        title = config.sanctum.displayName;
+        networkInterface = lan;
+        temperatureSensor = "Package id 0";
+        overview = {
+          enable = true;
+          mediaDisk = media.mediaDir;
+          mediaWidgets = false;
         };
+      };
       microbin = public;
       skinem =
         public

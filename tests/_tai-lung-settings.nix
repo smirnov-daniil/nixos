@@ -33,6 +33,7 @@
       overrides);
   reduced = fixture {
     sanctum.media.enable = mkForce false;
+    sanctum.homepage.overview.mediaWidgets = mkForce true;
     services.minecraft-servers.enable = mkForce false;
     services.tailscale.enable = mkForce false;
     services.openssh.ports = mkForce [2202];
@@ -57,6 +58,7 @@
     services.flaresolverr.enable = mkForce true;
     sanctum = {
       domain = mkForce "example.org";
+      homepage.overview.mediaWidgets = mkForce true;
       nginx.httpsPort = mkForce 9443;
       nginx.sshOverTls.plainSsh = mkForce true;
       skinem.enable = mkForce true;
@@ -71,6 +73,8 @@
     };
     nixflix.radarr.config.hostConfig.port = mkForce 18787;
   };
+  dashboard = cfg: group: lib.mergeAttrsList (lib.concatMap (entry: entry.${group} or []) cfg.services.homepage-dashboard.services);
+  releases = (dashboard custom "Calendar")."Release calendar".widget.integrations;
   music = maxAlbums: maxTracks:
     extend {
       sanctum.media = {
@@ -139,6 +143,17 @@ in
   assert !lib.elem "tailscale0" custom.networking.firewall.trustedInterfaces;
   assert !lib.elem 25565 reduced.networking.firewall.allowedTCPPorts;
   assert custom.systemd.services.updaterr.environment.RADARR_URL == "http://127.0.0.1:18787";
+  assert custom.sanctum.services.homepage.allowedNetworks == ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+  assert custom.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
+  assert (dashboard custom "Glances")."Media disk".widget.metric == "fs:${custom.sanctum.media.mediaDir}";
+  assert (dashboard custom "Library").radarr.widget.url == "http://127.0.0.1:18787";
+  assert (dashboard custom "Library").radarr.widget.key == "{{HOMEPAGE_FILE_RADARR_KEY}}";
+  assert lib.all (item: (dashboard custom item.service_group).${item.service_name}.widget.type == item.type) releases;
+  assert map (item: item.type) releases == ["sonarr" "radarr"];
+  assert lib.elem "RADARR_KEY:${custom.sops.secrets."homepage/RADARR_KEY".path}" custom.systemd.services.homepage-dashboard.serviceConfig.LoadCredential;
+  assert custom.sops.secrets."homepage/RADARR_KEY".restartUnits == ["homepage-dashboard.service"];
+  assert (dashboard reduced "Calendar") == {};
+  assert !lib.any (lib.hasPrefix "homepage/") (builtins.attrNames reduced.sops.secrets);
   assert custom.sanctum.services.radarr.url == "https://radarr.example.org:9443";
   assert custom.sanctum.services.skinem.url == "https://bill.example.org:9443";
   assert custom.sanctum.skinem.environment.TELEGRAM_LOGIN_REDIRECT_URI == "https://bill.example.org:9443/";
