@@ -1,6 +1,6 @@
 # Repository guidance
 
-Use [README.md](README.md) as the authoritative guide for adding features, packages, and hosts. Use [nixos/README.md](nixos/README.md) for the module catalog and deploy-rs workflow.
+This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specific requirements. For human instructions start at [docs/README.md](docs/README.md). Use [README.md](README.md) for the extension contracts, [nixos/README.md](nixos/README.md) for service policy and [docs/catalog.md](docs/catalog.md) for evaluated output names. Do not treat examples or a passing preflight as authorization.
 
 ## Before editing
 
@@ -30,11 +30,23 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 - [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` and register the name once in `serviceNames` in `nixos/features/sanctum/default.nix`. This drives the aggregate and both module checks. Keep host enablement separate.
 - Keep encrypted secrets under each host's `secrets/` directory and never add plaintext credentials.
 
+## Documentation ownership
+
+Update documentation in the same change as behavior. Keep the procedure in one place and link to it from other guides. Do not copy session logs, private paths to credentials, or machine-specific command output into the guides.
+
+| Change | Update | Verify |
+| --- | --- | --- |
+| Host roles, common commands or prerequisites | [User guide](docs/README.md), [development guide](README.md) | Compare with `hosts/`, `devenv.nix` and `tools/flake-dev.sh`. |
+| Export names or enabled Sanctum entries | [Catalog](docs/catalog.md) | [Regenerate](docs/README.md#каталог), inspect the diff and run `devenv test`. Never hand-edit the catalog. |
+| Desktop, service, network or storage behavior | [NixOS guide](nixos/README.md) or the relevant host guide | Check both defaults and host overrides. Distinguish declared settings from live state. |
+| Package operation and personal setup | [Package map](README.md#package-map) or the package README | Check the actual wrapper entry point and the relevant package check. |
+| Agent workflow or tool permissions | This file, [Claude-specific rules](CLAUDE.md) or the matching skill | Preserve approval boundaries. Check generated settings at their source. |
+
 ## Validation
 
 Use the pinned devenv environment. Report what actually ran and any missing private inputs. Never substitute a stub for whole-flake validation.
 
-- `devenv --profile ci test`: formatting, workflow tests, ShellCheck and actionlint without private inputs. Shell command tests mock Nix; source fixtures run real Nix evaluations.
+- `devenv --profile ci test`: formatting, workflow tests, documentation links, ShellCheck and actionlint without private inputs. Shell command tests mock Nix; source fixtures run real Nix evaluations.
 - `devenv test`: formatting, workflow tests and whole-flake evaluation without check builds. Requires the locked private inputs.
 - `devenv shell flake-test --list`: list checks for this system. `devenv shell flake-test NAME` builds one check and its dependencies. Check the cost first: `tai-lung-toplevel` and `tai-lung-invariants` build the host.
 - `devenv shell flake-build PACKAGE`: build one package. Run `devenv --profile full test` (all check builds) or a host build only when needed or requested.

@@ -1,8 +1,10 @@
 # NixOS modules
 
+[Host and task guide](../docs/README.md) · [Exported modules and services](../docs/catalog.md) · [Deployment](../hosts/tai-lung/README.md) · [Add a Sanctum service](#add-a-sanctum-service)
+
 `base` is the compatibility aggregate for `preferences`; import `preferences` directly when a feature only needs shared host and user settings.
 
-Independent feature leaves are `user-environment`, `desktop-session`, `deploy-rs-server`, `deploy-rs-initiator`, `net`, `vm`, `wsl`, `nix`, `gtk`, `pipewire`, `intel`, `zen-browser`, `browsec`, `rex`, and `rex-session`. `user-environment`, `desktop-session`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
+The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggregates and host modules. `user-environment`, `desktop-session`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
 `rex` re-exports the pinned upstream module and stays disabled until `services.rex.enable = true`. No host imports it. It manages a system server under a separate account, not the personal server used by `rex-tui` in Ghostty. See [Rex setup](../packages/rex/README.md); importing the module alone does not start a service or change SSH configuration.
 
 `general` remains a compatibility aggregate for `user-environment`, `nix`, and `net`. `deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator. `desktop` remains a compatibility aggregate for `desktop-session`, `gtk`, `pipewire`, and `zen-browser`, plus workstation networking, fonts, Bluetooth, and timezone policy.
@@ -11,7 +13,7 @@ Package defaults can be overridden through `user-environment.shellPackage`, `use
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
 
-### Tai Lung deployment access
+## Tai Lung deployment access
 
 Tai Lung uses ordinary OpenSSH on the LAN and over Tailscale. The host sets `--ssh=false` to stop Tailscale SSH intercepting port 22. This also removes the Tailscale browser console. Before activation verify that Gru can use the operator key via port 443. After switching, verify the OpenSSH host key independently: a previous Tailscale SSH host key is not the OpenSSH host key.
 
@@ -22,6 +24,8 @@ The deploy account requires a public key from the system-managed key file. SSH r
 The [first deployment and recovery route](../hosts/tai-lung/README.md) uses `server@ssmirnovd.online:443` with `~/.ssh/personal` and strict host key checking. Verify the server host key independently before the first deployment.
 
 Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets the operator use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
+
+## Sanctum access and services
 
 `sanctum-ttyd` opens a shell as `sanctum.terminalUser` at `terminal.<domain>`. nginx checks HTTP Basic credentials before connecting to the private Unix socket. The `ttyd-auth` unit reads the `ttyd` SOPS secret and writes a password hash under `/run`. Rotate the password after upgrading from the old CLI authentication setup. Old process logs may contain reusable credentials. `sanctum-cockpit` uses PAM and listens on port 9090 by default. Its module leaves the firewall closed on that port. Tai Lung explicitly publishes both proxies. Set `allowedNetworks = ["100.64.0.0/10"]` on each leaf for tailnet-only nginx access. This setting does not restrict direct connections to a backend port. Tai Lung also enables Tailscale SSH, the hardware watchdog and reboot on kernel panic.
 

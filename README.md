@@ -1,6 +1,8 @@
 # Modular Nix configuration
 
-This flake builds reusable packages and NixOS modules for `aku`, `gru`, `lich`, and `tai-lung`. It uses `flake-parts` with recursive module discovery, so additions need little wiring but must follow the contracts below.
+**[Руководство для пользователей](docs/README.md)** · [Каталог flake](docs/catalog.md) · [Деплой Tai Lung](hosts/tai-lung/README.md) · [Правила для агентов](AGENTS.md)
+
+This is the development guide for the NixOS flake. Start with the [host and task guide](docs/README.md) for daily use. To change the repository, see [architecture](#architecture), [change rules](#change-rules), [packages](#package-map), [NixOS services](nixos/README.md) and [validation](#validate-changes).
 
 ## Development environment
 
@@ -35,7 +37,7 @@ Whole-flake evaluation and builds need SSH read access to `smirnov-daniil/tribut
 
 After changing the root `nixpkgs` input in `flake.lock`, run `python3 tools/sync_nixpkgs.py` and commit `devenv.yaml` and `devenv.lock` with it. The script copies the locked revision and metadata offline, without updating other inputs. `devenv --profile ci test` checks agreement. `devenv update` alone does not update the NixOS flake. Official references: [profiles](https://devenv.sh/profiles/), [tasks](https://devenv.sh/tasks/), and [auto-activation](https://devenv.sh/auto-activation/).
 
-The pinned devenv `v2.3.1` release still has `2.2.2` in its upstream `src/modules/latest-version` metadata. Its shell can therefore print a version-mismatch hint even with the correct lock file; this does not indicate a failed setup.
+The minimum supported devenv version is set in [devenv.yaml](devenv.yaml). Check that file before diagnosing a version mismatch.
 
 ### Deployment
 
@@ -219,7 +221,7 @@ Repository layout:
 - `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime; personal Pi resources live in a separate local package.
 - `tests/`: flake checks, package tests, workflow tests, fixtures and host invariants. The public output remains `checks.<system>`.
 
-See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lung deployment instructions.
+See [the catalog](docs/catalog.md) for exact output names and [nixos/README.md](nixos/README.md) for module configuration.
 
 ### Change rules
 
@@ -230,6 +232,7 @@ See [nixos/README.md](nixos/README.md) for the current module catalog and Tai Lu
 5. Require an explicit host decision for public access, increased privileges or automatic changes to user files. Keep secrets out of the store, process arguments and logs. Test with synthetic values and verify which services reload on rotation.
 6. Reproduce the reported failure before fixing it. Add a check at the boundary that failed. For example, drive Kakoune through rex-tui and verify the selected buffer. A successful package build alone cannot verify interactive behavior.
 7. Keep checks and fixtures in tests/. Remove obsolete inputs, commands, docs and tests along with a retired integration. Check the resulting environment for both removed and retained commands. Keep personal files outside the change.
+8. Update the [user guide](docs/README.md) or relevant runbook when behavior changes. For new hosts, add a row to the host table. For changed outputs or registered services, [regenerate the catalog](docs/README.md#каталог). The credential-free workflow checks local documentation links and host coverage. Whole-flake evaluation checks the catalog.
 
 In the change description, identify the setting owner and the behavior you verified. Include the recovery procedure for changes to persistent state. For temporary workarounds, record the upstream limitation and the condition for removal.
 

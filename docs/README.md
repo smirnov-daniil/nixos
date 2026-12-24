@@ -1,0 +1,82 @@
+# Как работать с flake
+
+Этот репозиторий описывает конфигурации NixOS для четырёх машин, общие модули и пакеты. Команды ниже запускай из корня репозитория. Сборка не меняет работающую систему. Для применения конфигурации нужен отдельный шаг.
+
+## С чего начать
+
+Понадобятся Nix с поддержкой flakes и [devenv](../README.md#development-environment). Если доступа к закрытым исходникам нет, начни с `devenv --profile ci test`. Для полного вычисления flake нужны закреплённые версии `skinem` и `browsec-headless` в Nix store либо доступ к их репозиториям. [Как устроены входы и CI](../README.md#github-actions).
+
+| Задача | Команда |
+| --- | --- |
+| Открыть окружение разработки | `devenv shell` |
+| Проверить формат, сценарии и вычисление flake | `devenv test` |
+| Посмотреть имена проверок для текущей системы | `devenv shell flake-test --list` |
+| Запустить одну проверку, например для рабочего стола | `devenv shell flake-test gru-desktop` |
+| Собрать пакет, например редактор | `devenv shell flake-build kakoune` |
+| Собрать систему без активации | `devenv shell flake-host gru` |
+| Применить конфигурацию на текущей машине с NixOS | `nh os switch` |
+| Развернуть Tai Lung с Gru | [Обычный деплой, первый запуск и восстановление](../hosts/tai-lung/README.md) |
+
+Обёртки `flake-build`, `flake-test` и `flake-host` оставляют ссылки на результаты в `.devenv/builds/`. Они используют [снимок рабочей копии](../tools/_sources.nix), включая новые и незакоммиченные файлы. Перед применением изменений посмотри `jj status` и `jj diff`. Сборка `flake-check` или `devenv --profile full test` запускает все проверки, включая сборки систем и тесты с виртуальными машинами.
+
+## Хосты
+
+| Профиль | Для чего нужен | Где менять |
+| --- | --- | --- |
+| `gru` | Рабочая станция с Niri, greetd, Quickshell, гибридной графикой и клиентом deploy-rs | [Настройки](../hosts/gru/configuration.nix), [оборудование](../hosts/gru/hardware.nix), [рабочий стол](../README.md#desktop-sessions), [Browsec](../nixos/README.md#browsec-on-gru) |
+| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
+| `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/configuration.nix), [виртуализация](../nixos/features/vm.nix) |
+| `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/configuration.nix), [общий модуль WSL](../nixos/features/wsl.nix) |
+
+Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. За состав хоста отвечает `hosts/<имя>/default.nix`, за общие настройки пользователя и машины отвечает [preferences](../nixos/base/preferences.nix).
+
+### Диски и данные
+
+[Gru](../hosts/gru/_disko.nix) и [Tai Lung](../hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
+
+На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
+
+### Сервисы Tai Lung
+
+- [Sanctum](../nixos/features/sanctum/default.nix) объединяет сервисы. Параметры конкретной машины задаются в [конфигурации хоста](../hosts/tai-lung/configuration.nix). Реестр связывает домены, порты, правила nginx и карточки [Homepage](../nixos/features/sanctum/homepage/default.nix).
+- Для `home.ssmirnovd.online` нужен маршрут через Tailscale. Если домен разрешается в публичный адрес, одного включённого клиента Tailscale недостаточно. Карточки сервисов доступны отдельно от медиавиджетов и календаря. Для последних нужны `sanctum.homepage.overview.mediaWidgets` и отдельные ключи SOPS.
+- [Browsec](../nixos/README.md#browsec-on-tai-lung), [медиатека](../nixos/README.md#optional-nixflix-stack), [музыка](../nixos/README.md#music-streaming), [мониторинг](../nixos/README.md#local-monitoring), [Skinem](../nixos/features/sanctum/skinem/README.md) и [Rex](../packages/rex/README.md#connecting-to-tai-lung) имеют отдельные инструкции по настройке и эксплуатации.
+- Секреты хоста хранятся зашифрованными в `hosts/<имя>/secrets/`. Публичные SSH-ключи входят в конфигурацию. Приватные ключи и пароли не должны попадать в репозиторий, Nix store или журналы сборки.
+
+## Если что-то пошло не так
+
+| Симптом | Что проверить |
+| --- | --- |
+| `flake-deploy-route: not found` или обёртка не понимает `--ssh` | Выполни `devenv --profile tai-lung shell printenv FLAKE_HOST DEVENV_ROOT`. Сверь рабочую копию на Gru с нужной ревизией через `jj log -r '@ \| @- \| master@origin'`. |
+| При входе под `deploy` отвечает `tailscale: tailnet policy does not permit` | Подключение перехватил встроенный Tailscale SSH. Для перехода на OpenSSH используй [первый деплой через 443](../hosts/tai-lung/README.md). Не расширяй доступ к `deploy` в tailnet. |
+| SSH сообщает о смене ключа сервера | Сверь отпечаток ключа OpenSSH по независимому доверенному каналу. Не отключай проверку ключа ради деплоя. |
+| Вход на рабочий стол Gru не проходит | Сначала отдели сбой greetd от сбоя композитора, затем проверь запуск Quickshell. См. [настройки сеанса](../README.md#desktop-sessions) и [модуль запуска](../nixos/features/desktop-session.nix). |
+| После обновления пакета не применяется патч | Проверь правки [kak-fzf](../packages/kakoune/fzf-path.patch), [zsh-histdb](../packages/zsh/histdb-fzf.patch) и [Updaterr](../packages/updaterr/sidecar.patch). Перед удалением патча убедись, что новая версия сохранила нужное поведение. |
+
+## Где менять код
+
+| Что меняется | С чего начать |
+| --- | --- |
+| Состав flake и правила поиска модулей | [Архитектура](../README.md#architecture), [правила изменений](../README.md#change-rules) |
+| Новый хост или общая функция NixOS | [Добавление хоста](../README.md#add-a-host), [добавление модуля](../README.md#add-a-feature), [справочник NixOS](../nixos/README.md) |
+| Новый сервис Sanctum | [Регистрация, параметры и проверки](../nixos/README.md#add-a-sanctum-service) |
+| Новый пакет, обёртка или программа в окружении | [Добавление пакета](../README.md#add-a-package), [карта пакетов](../README.md#package-map), [состав окружения](../packages/environment.nix) |
+| Терминал, редактор, инструменты разработки | [Рабочее окружение](../README.md#terminal-workspace), [Rex](../packages/rex/README.md), [Pi](../packages/pi/README.md), [Claude Code](../README.md#claude-code), [ревью](../README.md#review-with-agents) |
+| Команды разработки и CI | [devenv.nix](../devenv.nix), [обёртки](../tools/flake-dev.sh), [GitHub Actions](../.github/workflows/check.yml) |
+
+При обновлении корневого `nixpkgs` в `flake.lock` запусти `python3 tools/sync_nixpkgs.py` и сохрани изменения `devenv.yaml` и `devenv.lock` вместе с ним. После изменения поведения исправь соответствующую инструкцию в том же коммите. `NOTES.md` и `user/NOTES.md` содержат исторические записи.
+
+## Каталог
+
+[Каталог](catalog.md) содержит имена хостов, целей деплоя, модулей, обёрток, сервисов Sanctum, пакетов и проверок. Например, имя из `packages.x86_64-linux` передай в `flake-build`, а имя из `checks.x86_64-linux` в `flake-test`. Наличие пакета в каталоге не означает, что он установлен на каждом хосте.
+
+После изменения списка экспортов или включённых записей Sanctum обнови каталог из корня репозитория. Нужны те же входы, что и для вычисления flake:
+
+```bash
+catalog=$(mktemp) &&
+  nix eval --impure --raw --expr 'import ./tools/_catalog.nix {}' > "$catalog" &&
+  cp "$catalog" docs/catalog.md &&
+  rm "$catalog"
+```
+
+[Генератор](../tools/_catalog.nix) берёт имена из вычисленной конфигурации. `devenv test` сравнивает результат с файлом в репозитории. Описания задач, доступов и последствий команд обновляются вручную.

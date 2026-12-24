@@ -1,0 +1,39 @@
+# Что экспортирует flake
+
+[Как пользоваться каталогом и обновлять его](README.md#каталог). Список описывает конфигурацию в репозитории, а не состояние работающих машин. Разделы Sanctum перечисляют включённые записи реестра, а не все службы systemd.
+
+## nixosConfigurations
+
+`aku`, `gru`, `lich`, `tai-lung`
+
+## deploy.nodes
+
+`tai-lung`
+
+## nixosModules
+
+`aku`, `aku-configuration`, `aku-hardware`, `appearance`, `apps`, `base`, `browsec`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `desktop`, `desktop-session`, `display-mirror`, `general`, `gru`, `gru-configuration`, `gru-hardware`, `gtk`, `intel`, `lich`, `lich-configuration`, `lich-hardware`, `net`, `nix`, `pipewire`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `solaar`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-environment`, `vm`, `wireguard`, `wsl`, `zen-browser`
+
+## wrappersModules
+
+`jjui`, `niri`, `which-key`
+
+## Sanctum: tai-lung
+
+`bazarr`, `cockpit`, `feishin`, `homepage`, `jellyfin`, `jellyseerr`, `lidarr`, `microbin`, `navidrome`, `prowlarr`, `qbittorrent`, `radarr`, `skinem`, `sonarr`, `ttyd`, `updaterr`, `vaultwarden`
+
+## packages.x86_64-linux
+
+`bat`, `bat-man-pager`, `batfd`, `batgrep`, `batman`, `battail`, `batwatch`, `browsec`, `completions`, `deploy-rs`, `desktop`, `environment`, `fzf`, `fzf-files`, `fzf-history`, `ghostty`, `git`, `gru-icons`, `helix`, `jjui`, `jujutsu`, `kakoune`, `microbin-nord`, `nh`, `niri`, `nix-check-bin`, `oh-my-posh`, `pi`, `pi-unwrapped`, `quickshellWrapped`, `rex`, `rex-tui`, `sanctum-music`, `shell-completions`, `skinem-server`, `terminal`, `trackfs`, `tuicr`, `tuicr-agent-review`, `updaterr`, `zen-browser`, `zen-browser-plain`, `zsh`, `zsh-histdb`
+
+## checks.x86_64-linux
+
+`aku`, `bat-integrations`, `bat-theme`, `deploy-activate`, `deploy-schema`, `documentation`, `gru`, `gru-browsec`, `gru-desktop`, `gru-disko`, `jj-prompt`, `kakoune-workflow`, `lich`, `navidrome-public`, `nixos-aggregate-base`, `nixos-aggregate-deploy-rs`, `nixos-aggregate-desktop`, `nixos-aggregate-general`, `nixos-aggregate-sanctum`, `nixos-inventory`, `pi-runtime`, `quickshell-config`, `quickshell-network`, `quickshell-session`, `quickshell-wifi-vm`, `rex-load-segments`, `rex-pam-runpath`, `rex-runs`, `rex-session`, `rex-ssh-guard`, `rex-terminfo`, `rex-tui`, `sanctum-invariants`, `sanctum-media-invariants`, `sanctum-media-vm`, `sanctum-ttyd-vm`, `skinem-credentials`, `skinem-gateway`, `skinem-invariants`, `skinem-probes`, `tai-lung`, `tai-lung-disko`, `tai-lung-invariants`, `tai-lung-kuma`, `tai-lung-media-extras`, `tai-lung-media-preferences`, `tai-lung-music-fetch`, `tai-lung-settings`, `tai-lung-toplevel`, `tai-lung-yandex-music`, `trackfs`, `tuicr-agent-review`, `umbriel-session-vm`, `updaterr`, `wsl-network`, `zsh-history`
+
+### Проверки модулей
+
+`nixos-module-appearance`, `nixos-module-apps`, `nixos-module-browsec`, `nixos-module-composition`, `nixos-module-deploy-rs-initiator`, `nixos-module-deploy-rs-server`, `nixos-module-desktop-session`, `nixos-module-display-mirror`, `nixos-module-gtk`, `nixos-module-intel`, `nixos-module-net`, `nixos-module-nix`, `nixos-module-pipewire`, `nixos-module-preferences`, `nixos-module-rex`, `nixos-module-rex-session`, `nixos-module-sanctum-cockpit`, `nixos-module-sanctum-core`, `nixos-module-sanctum-croc`, `nixos-module-sanctum-feishin`, `nixos-module-sanctum-homepage`, `nixos-module-sanctum-jellystat`, `nixos-module-sanctum-media`, `nixos-module-sanctum-media-browsec`, `nixos-module-sanctum-microbin`, `nixos-module-sanctum-navidrome`, `nixos-module-sanctum-nginx`, `nixos-module-sanctum-scrutiny`, `nixos-module-sanctum-skinem`, `nixos-module-sanctum-ttyd`, `nixos-module-sanctum-updaterr`, `nixos-module-sanctum-uptime-kuma`, `nixos-module-sanctum-vaultwarden`, `nixos-module-solaar`, `nixos-module-user-environment`, `nixos-module-vm`, `nixos-module-wireguard`, `nixos-module-wsl`, `nixos-module-zen-browser`
+
+### Проверки включённых модулей
+
+`nixos-enabled-browsec`, `nixos-enabled-deploy-rs-initiator`, `nixos-enabled-deploy-rs-server`, `nixos-enabled-display-mirror`, `nixos-enabled-rex`, `nixos-enabled-rex-session`, `nixos-enabled-sanctum-cockpit`, `nixos-enabled-sanctum-croc`, `nixos-enabled-sanctum-feishin`, `nixos-enabled-sanctum-homepage`, `nixos-enabled-sanctum-jellystat`, `nixos-enabled-sanctum-media`, `nixos-enabled-sanctum-media-browsec`, `nixos-enabled-sanctum-microbin`, `nixos-enabled-sanctum-navidrome`, `nixos-enabled-sanctum-nginx`, `nixos-enabled-sanctum-scrutiny`, `nixos-enabled-sanctum-skinem`, `nixos-enabled-sanctum-skinem-credentials`, `nixos-enabled-sanctum-ttyd`, `nixos-enabled-sanctum-updaterr`, `nixos-enabled-sanctum-uptime-kuma`, `nixos-enabled-sanctum-vaultwarden`, `nixos-enabled-solaar`, `nixos-enabled-vm-admin`, `nixos-enabled-vm-disabled`, `nixos-enabled-wireguard`
