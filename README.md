@@ -246,6 +246,8 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Package map
 
+- [RD05 lab](packages/rd05/default.nix) builds an OpenWrt `files/` overlay, not a firmware image or a deployment target. Run `devenv shell flake-build rd05-lab` and `devenv shell flake-test rd05-lab`. The [lab profile](packages/rd05/_network.nix) uses `192.168.31.1/24` on `eth1`, DHCP on `eth2` and disabled radios. Use only on an isolated bench: the LAN address matches stock MiWiFi. The late UCI script restores lab settings after the RD05 port sets its own LAN address, without replacing device MACs. Do not copy the overlay to a running router.
+
 - [packages/environment.nix](packages/environment.nix) bundles CLI tools (including [Bitwarden CLI](#bitwarden-cli)) in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
 - Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri.nix](packages/niri.nix) exports a reusable niri module for `inputs.wrapper-modules`. [desktop-session.nix](nixos/features/desktop-session.nix) passes host `preferences.autostart` entries to it.
 - [Ghostty](packages/ghostty.nix) runs directly on NixOS and through `nixglhost` on Ubuntu. Keep the NixOS bypass: scanning `/run/opengl-driver/lib` can force NVIDIA EGL on PRIME offload hosts.
