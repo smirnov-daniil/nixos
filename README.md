@@ -115,6 +115,12 @@ directory without running it. History remains local in `~/.histdb/zsh-history.db
 devenv --profile claude shell flake-build environment
 ```
 
+### Bitwarden CLI
+
+The wrapped zsh provides `bw` and its upstream completion. On first use, [the wrapper](packages/_bitwarden.nix) creates a separate profile under `$XDG_CONFIG_HOME/bitwarden-tai-lung` (default `~/.config/bitwarden-tai-lung`). It does not modify the standard Bitwarden profile. An explicit `BITWARDENCLI_APPDATA_DIR` bypasses setup.
+
+Check that `bw status` shows `https://vault.ssmirnovd.online` before entering credentials. Run `bw login` interactively. Use `bw unlock` for subsequent sessions. Keep session keys out of shell history, startup files and Nix. Run `bw lock` and `unset BW_SESSION` when done.
+
 ### Rex
 
 The shell environment includes the pinned official `rex` server/CLI and the
@@ -240,7 +246,7 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Package map
 
-- [packages/environment.nix](packages/environment.nix) bundles CLI tools in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
+- [packages/environment.nix](packages/environment.nix) bundles CLI tools (including [Bitwarden CLI](#bitwarden-cli)) in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
 - Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri.nix](packages/niri.nix) exports a reusable niri module for `inputs.wrapper-modules`. [desktop-session.nix](nixos/features/desktop-session.nix) passes host `preferences.autostart` entries to it.
 - [Ghostty](packages/ghostty.nix) runs directly on NixOS and through `nixglhost` on Ubuntu. Keep the NixOS bypass: scanning `/run/opengl-driver/lib` can force NVIDIA EGL on PRIME offload hosts.
 - [Quickshell](packages/quickshell/default.nix) wraps both `quickshell` and `qs`. The wrapper passes the packaged QML directory with `-p`. `devenv shell flake-test quickshell-config` checks that the directory is a runtime dependency and that both commands use the same wrapper. After a QML update, start a new desktop session so the shell and IPC bindings use the same path. [shell.qml](packages/quickshell/shell.qml) owns IPC targets and needs `UseQApplication` for tray menus. `Common/Theme.qml` reads the [palette](theme.nix) via `QS_FLAKE_THEME_FILE` and `QML_XHR_ALLOW_FILE_READ`.

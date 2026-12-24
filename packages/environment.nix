@@ -60,6 +60,7 @@
       self'.packages.batman
       self'.packages.battail
       self'.packages.batwatch
+      (import ./_bitwarden.nix {inherit pkgs;})
       self'.packages.fzf
       self'.packages.git
       self'.packages.helix
