@@ -10,7 +10,7 @@
   identity =
     if target.enable
     then "tai-lung-deploy"
-    else "personal";
+    else "server";
   modules = [
     self.nixosModules.tai-lung-configuration
     self.nixosModules.tai-lung-hardware

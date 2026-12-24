@@ -138,7 +138,7 @@ in
   assert deploy.hostname == "tai-lung" && deploy.profiles.system.user == "root";
   assert deploy.interactiveSudo == !target.enable;
   assert (deployment reduced).sshUser == reduced.preferences.user.name;
-  assert lib.elem "~/.ssh/personal" (deployment reduced).sshOpts;
+  assert lib.elem "~/.ssh/server" (deployment reduced).sshOpts;
   assert (deployment custom).hostname == "fixture-tail" && (deployment custom).sshUser == target.user;
   assert !(deployment custom).interactiveSudo && lib.elem "~/.ssh/tai-lung-deploy" (deployment custom).sshOpts;
   assert lib.take 2 (deployment custom).sshOpts == ["-p" "2222"];

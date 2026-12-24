@@ -18,7 +18,7 @@ OpenSSH подключается к `deploy@tai-lung` через Tailscale с к
 devenv --profile tai-lung shell flake-deploy --ssh
 ```
 
-Вход через `server@ssmirnovd.online:443` с ключом `~/.ssh/personal`. Понадобится пароль sudo пользователя `server`. После первой активации запускай обычный деплой без `--ssh`.
+Вход через `server@ssmirnovd.online:443` с ключом `~/.ssh/server`. Понадобится пароль sudo пользователя `server`. После первой активации запускай обычный деплой без `--ssh`.
 
 ## Напрямую по LAN
 

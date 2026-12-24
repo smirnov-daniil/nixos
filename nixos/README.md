@@ -21,7 +21,7 @@ In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorized
 
 The deploy account requires a public key from the system-managed key file. SSH rejects other source addresses, including the loopback proxy for public port 443. TTY allocation and forwarding are disabled. Passwordless sudo covers only the Tai Lung deployment's `activate-rs` operations and removal of the deploy-rs confirmation file. Treat this key as root: the account selects the system it activates and belongs to `wheel`, which Nix trusts. A command list does not authenticate the build.
 
-The [first deployment and recovery route](../hosts/tai-lung/README.md) uses `server@ssmirnovd.online:443` with `~/.ssh/personal` and strict host key checking. Verify the server host key independently before the first deployment.
+The [first deployment and recovery route](../hosts/tai-lung/README.md) uses `server@ssmirnovd.online:443` with `~/.ssh/server` and strict host key checking. Verify the server host key independently before the first deployment.
 
 Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets the operator use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
 

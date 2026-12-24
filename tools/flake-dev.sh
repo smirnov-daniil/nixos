@@ -98,7 +98,7 @@ deploy_route() {
       publicPort = if nginx.enable && ssh.enable && ssh.plainSsh then nginx.httpsPort else null;
     }')
   user=$(jq -er '.user' <<<"$settings")
-  local opts="-i ~/.ssh/personal -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
+  local opts="-i ~/.ssh/server -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
   if [[ $mode == lan ]]; then
     user=$(jq -er '.sshUser' <<<"$target")
     opts=$(jq -er '.sshOpts | join(" ")' <<<"$target")

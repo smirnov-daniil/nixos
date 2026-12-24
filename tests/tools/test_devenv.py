@@ -272,7 +272,7 @@ fi
             self.assertEqual(call[call.index(flag) + 1], value)
         opts = next(arg for arg in call if arg.startswith("--ssh-opts="))
         self.assertIn("-p 9443", opts)
-        self.assertIn("-i ~/.ssh/personal", opts)
+        self.assertIn("-i ~/.ssh/server", opts)
         self.assertIn("StrictHostKeyChecking=yes", opts)
         self.assertIn("--interactive", call)
         self.assertNotIn("--fast-connection", call)
