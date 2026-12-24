@@ -39,6 +39,8 @@ The pinned devenv `v2.3.1` release still has `2.2.2` in its upstream `src/module
 
 ### Deployment
 
+See [Deploying Tai Lung from Gru](hosts/tai-lung/README.md) for normal deployment, first activation, recovery and direct LAN commands.
+
 Use the declared deploy-rs node, currently `tai-lung`. A host profile selects a target; it does not create a deployment node or enable SSH access.
 
 ```bash
@@ -56,7 +58,7 @@ devenv shell flake-deploy tai-lung
 
 `devenv --profile tai-lung shell flake-deploy-route` probes the route without deploying. Unlike `flake-deploy-check`, it sends Tailscale pings. A direct private IPv4 endpoint on a connected Ethernet or Wi-Fi subnet enables `--fast-connection true` automatically. This keeps OpenSSH over Tailscale and copies missing paths from the initiator instead of asking the destination to fetch substitutes. A relay, public endpoint, routed subnet or failed probe leaves the normal transfer settings intact.
 
-For the first activation or recovery without Tailscale, use `devenv --profile tai-lung shell flake-deploy --ssh` after verifying the operator key. This selects the operator on the public SSH multiplexer, requires the verified host key and prompts for sudo. Use `flake-deploy-route --ssh` to print the route without connecting.
+Use `flake-deploy-route --ssh` to print the public SSH route without connecting.
 
 For direct LAN OpenSSH, use `flake-deploy-route --lan` to test the detected LAN address or `flake-deploy-route --lan 192.168.1.20` to supply one explicitly (example only). This mode checks the on-link route and opens a TCP connection to the configured SSH port. It does not authenticate. Replace `flake-deploy-route` with `flake-deploy` only for an approved activation. `--lan` preserves the private profile’s user, key and sudo policy, uses the verified `[ssmirnovd.online]:443` host key in known_hosts and enables fast transfers. It never falls back to another address. Without a host profile, append `tai-lung` after the options.
 

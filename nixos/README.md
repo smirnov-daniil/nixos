@@ -9,7 +9,7 @@ Independent feature leaves are `user-environment`, `desktop-session`, `deploy-rs
 
 Package defaults can be overridden through `user-environment.shellPackage`, `user-environment.nhPackage`, `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `programs.zen-browser.package`, and `programs.browsec.package`. `user-environment.extraGroups` defaults to an empty list; the `general` compatibility aggregate restores the existing `wheel` and `networkmanager` memberships. The desktop session passes its Quickshell package to the Niri wrapper. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
-Deploy Tai Lung from Gru with `devenv --profile tai-lung shell flake-deploy`. First run `devenv --profile tai-lung tasks run flake:deploy-check` for a local evaluation-only preflight; it does not contact the server. The wrapper uses the flake's pinned deploy-rs client and filtered working-tree snapshot, requires a terminal, and never runs from shell entry, tests, or CI. See [the development guide](../README.md#deployment) for details.
+See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
 
 ### Tai Lung deployment access
 
@@ -19,13 +19,7 @@ In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorized
 
 The deploy account requires a public key from the system-managed key file. SSH rejects other source addresses, including the loopback proxy for public port 443. TTY allocation and forwarding are disabled. Passwordless sudo covers only the Tai Lung deployment's `activate-rs` operations and removal of the deploy-rs confirmation file. Treat this key as root: the account selects the system it activates and belongs to `wheel`, which Nix trusts. A command list does not authenticate the build.
 
-For the first activation or recovery, use the existing Gru key and the operator's sudo password over the old SSH route. After explicit approval, from a clean, reviewed checkout on Gru:
-
-```bash
-devenv --profile tai-lung shell flake-deploy --ssh
-```
-
-This uses the public SSH multiplexer, currently `server@ssmirnovd.online:443`, with `~/.ssh/personal` and strict host key checking. Verify that key independently before the first deployment. The wrapper keeps its terminal, CI and rollback safeguards. Omit `--ssh` for subsequent Tailscale deployments.
+The [first deployment and recovery route](../hosts/tai-lung/README.md) uses `server@ssmirnovd.online:443` with `~/.ssh/personal` and strict host key checking. Verify the server host key independently before the first deployment.
 
 Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets the operator use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
 

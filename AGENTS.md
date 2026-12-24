@@ -22,6 +22,8 @@ Use [README.md](README.md) as the authoritative guide for adding features, packa
 
 ## Change workflow
 
+- Keep [Tai Lung deployment instructions](hosts/tai-lung/README.md) current in the same change as any user-facing changes to deployment commands, routes, users or keys. Keep access policy details in [nixos/README.md](nixos/README.md#tai-lung-deployment-access).
+
 - Feature: export a named `flake.nixosModules` leaf, add standalone and enabled checks as appropriate, then import it from the selected host.
 - Package: export it under `perSystem.packages`, then add it explicitly to a feature, wrapper, or package bundle when installation is intended.
 - Host: use the three-file host pattern and `hosts/_lib.nix`; host evaluation checks are generated automatically.
