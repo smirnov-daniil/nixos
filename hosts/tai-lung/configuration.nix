@@ -322,6 +322,7 @@
       ttyd.enable = true;
       cockpit = public;
       croc.enable = true;
+      pecunia.enable = true;
       vaultwarden = public;
       homepage = {
         enable = true;

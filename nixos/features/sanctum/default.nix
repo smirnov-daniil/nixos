@@ -8,6 +8,7 @@
     "microbin"
     "navidrome"
     "nginx"
+    "pecunia"
     "scrutiny"
     "skinem"
     "ttyd"

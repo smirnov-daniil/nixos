@@ -241,6 +241,14 @@ For releases whose manually split tracks must be kept, put a JSON object in `man
 
 Add only verified relative album paths to `sanctum.media.trackfs.mappedAlbums` in [the host configuration](../hosts/tai-lung/configuration.nix). Both TrackFS and the read-only mounts in Lidarr use that selection. A malformed, missing or unselected catalog is logged and skipped. Its original CUE image stays visible if readable. Change `sanctum.media.trackfs.folder` if the default `CUE Albums` name already contains other files. Keep the artist root writable for ordinary imports and disable automatic retagging or upgrades for virtual albums. Rescan the artist and check the track associations before removing any files.
 
+## Pecunia
+
+[Tai Lung](../hosts/tai-lung/configuration.nix) enables [Pecunia](features/sanctum/pecunia/default.nix). Other hosts default to off. Fava runs read-only on 127.0.0.1:5017 (`sanctum.pecunia.port`). There is no nginx route or firewall opening. Local processes on the host can read the reports without authentication. Use only on a trusted host.
+
+Provision a trusted Beancount ledger separately from the flake. Install `main.beancount` and its includes in `/var/lib/pecunia` as root:pecunia, mode 0640 (directories 0750). Keep statements, receipt originals and tokens elsewhere. Back up the ledger separately. Without the main file systemd skips the unit. After provisioning, start `pecunia.service`; it checks the ledger with `bean-check` before starting Fava. Only install reviewed files: Beancount plugins can run code.
+
+For remote viewing, use an account allowed to forward ports, not the deployment account. Forward local 127.0.0.1:5017 to the host's 127.0.0.1:5017 over SSH and open http://127.0.0.1:5017 locally.
+
 ## Add a Sanctum service
 
 A typical service needs two changes: define a leaf and register its name. For example, to add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:
