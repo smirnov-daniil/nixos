@@ -186,7 +186,7 @@ class CommandTests(unittest.TestCase):
             "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'server', 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
-            "        print(json.dumps({'user': 'operator', 'port': 2202, 'alias': '[example.org]:9443'}))\n"
+            "        print(json.dumps({'user': 'operator', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
             "        sys.exit(0)\n"
             "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
             "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
@@ -261,6 +261,28 @@ fi
             result = self.run_in_terminal("deploy", "tai-lung", TEST_ENDPOINT=endpoint)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("--fast-connection", self.calls()[-1])
+
+    def test_public_ssh_uses_operator_without_tailscale(self):
+        result = self.run_in_terminal("deploy", "--ssh", FLAKE_HOST="tai-lung")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.root / "pings").exists())
+        call = self.calls()[-1]
+        for flag, value in [("--hostname", "example.org"), ("--ssh-user", "operator"),
+                            ("--interactive-sudo", "true")]:
+            self.assertEqual(call[call.index(flag) + 1], value)
+        opts = next(arg for arg in call if arg.startswith("--ssh-opts="))
+        self.assertIn("-p 9443", opts)
+        self.assertIn("-i ~/.ssh/personal", opts)
+        self.assertIn("StrictHostKeyChecking=yes", opts)
+        self.assertIn("--interactive", call)
+        self.assertNotIn("--fast-connection", call)
+
+    def test_public_ssh_requires_multiplexing_and_terminal(self):
+        self.assertEqual(self.run_command("deploy", "--ssh", "tai-lung").returncode, 2)
+        self.assertFalse(self.log.exists())
+        result = self.run_in_terminal("deploy", "--ssh", "tai-lung", NO_PUBLIC_SSH="yes")
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("run", [call[0] for call in self.calls()])
 
     def test_lan_uses_the_operator_and_pinned_host_identity(self):
         (self.root / "socket.py").write_text(

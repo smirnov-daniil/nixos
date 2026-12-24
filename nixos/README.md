@@ -33,11 +33,10 @@ Define tag owners first. Tagging changes device identity, so preserve existing o
 For the first activation or recovery, use the existing Gru key and the operator's sudo password over the old SSH route. After explicit approval, from a clean, reviewed checkout on Gru:
 
 ```bash
-nix run .#deploy-rs -- .#tai-lung.system --interactive \
-  --hostname ssmirnovd.online --ssh-user server --ssh-opts="-p 443 -i $HOME/.ssh/personal" --interactive-sudo true
+devenv --profile tai-lung shell flake-deploy --ssh
 ```
 
-This one-off command uses the pinned client and retains rollback, but lacks the wrapper's source filtering and terminal/CI safeguards. Subsequent deployments use `flake-deploy` and still require confirmation.
+This uses the public SSH multiplexer, currently `server@ssmirnovd.online:443`, with `~/.ssh/personal` and strict host key checking. Verify that key independently before the first deployment. The wrapper keeps its terminal, CI and rollback safeguards. Omit `--ssh` for subsequent Tailscale deployments.
 
 Tai Lung's ISP filters inbound TCP/22, so the host offers two inbound-port-free paths. `services.tailscale` is enabled on both hosts: run `sudo tailscale up` on Tai Lung once (it prints a login URL to open on any device), then `ssh server@tai-lung` works from the tailnet. `sanctum.nginx.sshOverTls` multiplexes SSH onto the HTTPS port: an nginx stream dispatcher peeks at the TLS SNI, terminates TLS for `remote.<domain>` and hands the session to sshd, forwards plain (non-TLS) connections to sshd as well, and proxies everything else to the HTTP server on a loopback port with PROXY protocol so client IPs survive. From Gru use `ssh homelab-tls` (SSH inside TLS, indistinguishable from HTTPS) or `ssh homelab-443` (plain `ssh -p 443`); both aliases live in `~/.ssh/config`, and are for the operator, not the deploy account. A port change needs the old working SSH route for the transition.
 

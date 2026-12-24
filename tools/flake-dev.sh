@@ -68,37 +68,52 @@ require_deploy_terminal() {
 }
 
 deploy_route() {
-  local source=$1 node=$2 target=$3 mode=$4 address=$5 host port="" settings user alias
+  local source=$1 node=$2 target=$3 mode=$4 address=$5 settings host port user alias probe
   if [[ $node != tai-lung ]]; then
-    [[ $mode == auto ]] || { echo 'LAN mode requires tai-lung.' >&2; exit 2; }
+    [[ $mode == auto ]] || { echo 'Explicit SSH routes require tai-lung.' >&2; exit 2; }
     return
   fi
   host=$(jq -er '.hostname' <<<"$target")
-  if [[ $mode == lan ]]; then
-    settings=$(nix eval --json "path:$source#nixosConfigurations.$node.config" \
-      --no-write-lock-file --option allow-import-from-derivation false \
-      "${skinem_input_flags[@]}" --apply 'cfg: {
-        user = cfg.preferences.user.name;
-        port = cfg.sanctum.nginx.sshOverTls.sshPort;
-        alias = "[" + cfg.sanctum.domain + "]:" + toString cfg.sanctum.nginx.httpsPort;
-      }')
-    port=$(jq -er '.port' <<<"$settings")
-    user=$(jq -er '.user' <<<"$settings")
-    alias=$(jq -er '.alias' <<<"$settings")
-  fi
-  address=$(python3 -B "$(dirname "${BASH_SOURCE[0]}")/deploy_route.py" "$host" "$mode" "$address" "$port")
-  if [[ -z $address ]]; then
-    echo "Tailscale SSH: $host; no confirmed direct LAN path, using normal transfers." >&2
+  probe="$(dirname "${BASH_SOURCE[0]}")/deploy_route.py"
+  if [[ $mode == auto ]]; then
+    address=$(python3 -B "$probe" "$host" auto "" "")
+    if [[ -n $address ]]; then
+      route_flags=(--fast-connection true)
+      echo "Tailscale SSH: $host directly via $address; fastConnection=true." >&2
+    else
+      echo "Tailscale SSH: $host; no confirmed direct LAN path, using normal transfers." >&2
+    fi
     return
   fi
-  route_flags=(--fast-connection true)
+
+  settings=$(nix eval --json "path:$source#nixosConfigurations.$node.config" \
+    --no-write-lock-file --option allow-import-from-derivation false \
+    "${skinem_input_flags[@]}" --apply 'cfg: let
+      inherit (cfg.sanctum) domain nginx;
+      ssh = nginx.sshOverTls;
+    in {
+      inherit domain;
+      user = cfg.preferences.user.name;
+      port = ssh.sshPort;
+      publicPort = if nginx.enable && ssh.enable && ssh.plainSsh then nginx.httpsPort else null;
+    }')
+  user=$(jq -er '.user' <<<"$settings")
+  local opts="-i ~/.ssh/personal -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
   if [[ $mode == lan ]]; then
-    route_flags+=(--hostname "$address" --ssh-user "$user" --interactive-sudo true
-      "--ssh-opts=-p $port -i ~/.ssh/personal -o HostKeyAlias=$alias -o StrictHostKeyChecking=yes -o ForwardAgent=no")
-    echo "LAN SSH: $user@$address:$port; fastConnection=true, interactive sudo, host key $alias." >&2
+    port=$(jq -er '.port' <<<"$settings")
+    alias=$(jq -er 'if .publicPort then "[\(.domain)]:\(.publicPort)" else empty end' <<<"$settings") || alias=""
+    if [[ -n $alias ]]; then
+      opts+=" -o HostKeyAlias=$alias"
+    fi
+    address=$(python3 -B "$probe" "$host" lan "$address" "$port")
+    route_flags=(--fast-connection true)
+    echo "LAN SSH: $user@$address:$port; fastConnection=true, interactive sudo." >&2
   else
-    echo "Tailscale SSH: $host directly via $address; fastConnection=true." >&2
+    address=$(jq -er '.domain' <<<"$settings")
+    port=$(jq -er '.publicPort' <<<"$settings") || { echo 'Public SSH multiplexing is disabled.' >&2; exit 2; }
+    echo "OpenSSH: $user@$address:$port; interactive sudo." >&2
   fi
+  route_flags+=(--hostname "$address" --ssh-user "$user" --interactive-sudo true "--ssh-opts=-p $port $opts")
 }
 
 deploy_system() {
@@ -162,7 +177,10 @@ case "$command" in
     mode=auto
     address=""
     route_flags=()
-    if [[ $command != deploy-check && ${1:-} == --lan ]]; then
+    if [[ $command != deploy-check && ${1:-} == --ssh ]]; then
+      mode=ssh
+      shift
+    elif [[ $command != deploy-check && ${1:-} == --lan ]]; then
       mode=lan
       shift
       if [[ ${1:-} == *.* ]]; then
@@ -174,14 +192,16 @@ case "$command" in
     [[ $command == deploy ]] && require_deploy_terminal
     source=$(source_snapshot)
     target=$(check_deployment "$source" "$node")
-    printf '%s\n' "$target"
+    if [[ $mode == auto ]]; then
+      printf '%s\n' "$target"
+    fi
     if [[ $command != deploy-check ]]; then
       deploy_route "$source" "$node" "$target" "$mode" "$address"
       [[ $command == deploy-route ]] || deploy_system "$source" "$node"
     fi
     ;;
   *)
-    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|test (--list|CHECK)|build PACKAGE|host HOST|deploy-check [NODE]|deploy-route [--lan [IP]] [NODE]|deploy [--lan [IP]] [NODE]}' >&2
+    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|test (--list|CHECK)|build PACKAGE|host HOST|deploy-check [NODE]|deploy-route [--ssh|--lan [IP]] [NODE]|deploy [--ssh|--lan [IP]] [NODE]}' >&2
     exit 2
     ;;
 esac
