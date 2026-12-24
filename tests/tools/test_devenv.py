@@ -284,7 +284,7 @@ fi
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("run", [call[0] for call in self.calls()])
 
-    def test_lan_preserves_deploy_key_and_pinned_host_identity(self):
+    def test_lan_preserves_deploy_key_and_checks_host_by_ip(self):
         (self.root / "socket.py").write_text(
             "from contextlib import nullcontext\n"
             "def create_connection(target, timeout):\n"
@@ -305,7 +305,7 @@ fi
             self.assertIn("-p 2202", opts)
             self.assertIn("-i ~/.ssh/tai-lung-deploy", opts)
             self.assertIn("StrictHostKeyChecking=yes", opts)
-            self.assertIn("HostKeyAlias=[example.org]:9443", opts)
+            self.assertNotIn("HostKeyAlias", opts)
 
     def test_explicit_lan_does_not_fall_back(self):
         result = self.run_in_terminal("deploy", "--lan", "192.168.11.3", "tai-lung")

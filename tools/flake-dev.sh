@@ -68,7 +68,7 @@ require_sudo_terminal() {
 }
 
 deploy_route() {
-  local source=$1 node=$2 target=$3 mode=$4 address=$5 settings host port user alias probe
+  local source=$1 node=$2 target=$3 mode=$4 address=$5 settings host port user probe
   if [[ $node != tai-lung ]]; then
     [[ $mode == auto ]] || { echo 'Explicit SSH routes require tai-lung.' >&2; exit 2; }
     return
@@ -103,10 +103,6 @@ deploy_route() {
     user=$(jq -er '.sshUser' <<<"$target")
     opts=$(jq -er '.sshOpts | join(" ")' <<<"$target")
     port=$(jq -er '.port' <<<"$settings")
-    alias=$(jq -er 'if .publicPort then "[\(.domain)]:\(.publicPort)" else empty end' <<<"$settings") || alias=""
-    if [[ -n $alias ]]; then
-      opts+=" -o HostKeyAlias=$alias"
-    fi
     address=$(python3 -B "$probe" "$host" lan "$address" "$port")
     route_flags=(--fast-connection true --hostname "$address" "--ssh-opts=$opts")
     echo "LAN SSH: $user@$address:$port; fastConnection=true." >&2

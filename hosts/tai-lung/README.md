@@ -32,4 +32,6 @@ devenv --profile tai-lung shell flake-deploy --lan
 devenv --profile tai-lung shell flake-deploy --lan 192.168.31.70
 ```
 
+OpenSSH проверяет ключ хоста по LAN-адресу в `known_hosts`. Запись для публичного SSH на порту 443 здесь не используется. Если IP изменился, сверь отпечаток ключа через доверенное подключение перед добавлением новой записи.
+
 Если выбранный маршрут недоступен, обёртка не переключится на публичный SSH. [Настройка ключей и прав](../../nixos/README.md#tai-lung-deployment-access).
