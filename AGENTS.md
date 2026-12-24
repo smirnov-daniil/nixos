@@ -5,8 +5,15 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 ## Before editing
 
 - Use Jujutsu (`jj`) for history mutations. Inspect `jj status`, `jj log -r '@ | @-'` and `jj diff`. Create or reuse a described change for one purpose, preserve unrelated work and use conventional commit messages.
-- Never activate a system, deploy, execute commands remotely, restart services, publish or decrypt secrets without explicit approval for that action and target. Build and test requests grant none of these permissions.
-- Do not read plaintext credentials, `.env*`, SSH private keys or SOPS age identities. Do not bypass permission prompts or enable automatic approval.
+- Deployment requires explicit, one-time user approval in the current chat.
+- Before requesting approval, present the target host, exact revision
+  and a summary of pending changes.
+- Approval is valid only for the specified host and revision.
+- Any change to the deployment target or revision invalidates approval.
+- Never infer approval from previous deployments or general instructions.
+- Build, test and review requests do not authorize deployment.
+- Preserve authentication, host key verification and rollback safeguards.
+- Do not read plaintext credentials, `.env*`, SSH private keys or SOPS age identities. Do not bypass permission prompts or enable automatic approval without explicit permission in chat.
 
 ## Architecture
 

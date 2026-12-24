@@ -59,9 +59,9 @@ check_deployment() {
     }'
 }
 
-require_deploy_terminal() {
-  if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} || ! -t 0 || ! -t 1 ]]; then
-    echo 'Deploy requires a local terminal for confirmation; it is disabled in CI.' >&2
+require_sudo_terminal() {
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    echo 'Interactive sudo requires a local terminal.' >&2
     echo 'Use: devenv --profile tai-lung shell flake-deploy' >&2
     exit 2
   fi
@@ -125,10 +125,10 @@ deploy_system() {
   ((build_cores > 0)) || build_cores=1
   local -a build_flags=(--max-jobs 1 --cores "$build_cores")
   printf 'Local build budget: %s/%s CPUs; one build at a time.\n' "$build_cores" "$available_cpus" >&2
-  # Keep upstream checks, confirmation, sudo, and rollback behavior intact.
+  # Keep upstream checks, sudo, and rollback behavior intact.
   # Forward private-source overrides to BOTH the client and its Nix subprocesses.
   nix run "path:$source#deploy-rs" --no-write-lock-file "${skinem_input_flags[@]}" "${build_flags[@]}" -- \
-    "path:$source#$node.system" --interactive "${route_flags[@]}" -- \
+    "path:$source#$node.system" "${route_flags[@]}" -- \
     --no-write-lock-file --show-trace "${skinem_input_flags[@]}" "${build_flags[@]}"
 }
 
@@ -191,9 +191,18 @@ case "$command" in
       fi
     fi
     node=$(deployment_node "$@")
-    [[ $command == deploy ]] && require_deploy_terminal
+    if [[ $command == deploy ]]; then
+      if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} ]]; then
+        echo 'Deployment is disabled in CI.' >&2
+        exit 2
+      fi
+      [[ $mode != ssh ]] || require_sudo_terminal
+    fi
     source=$(source_snapshot)
     target=$(check_deployment "$source" "$node")
+    if [[ $command == deploy && $mode != ssh ]] && jq -e '.interactiveSudo == true' <<<"$target" >/dev/null; then
+      require_sudo_terminal
+    fi
     if [[ $mode == auto ]]; then
       printf '%s\n' "$target"
     fi

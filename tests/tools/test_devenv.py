@@ -183,7 +183,7 @@ class CommandTests(unittest.TestCase):
             "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
             "if sys.argv[1] == 'eval':\n"
             "    if any('#deploy.nodes.' in arg for arg in sys.argv):\n"
-            "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'deploy', 'sshOpts': ['-p', '2202', '-i', '~/.ssh/tai-lung-deploy', '-o', 'StrictHostKeyChecking=yes'], 'activation': '/nix/store/fixture.drv'}))\n"
+            "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'deploy', 'interactiveSudo': bool(os.getenv('TEST_SUDO')), 'sshOpts': ['-p', '2202', '-i', '~/.ssh/tai-lung-deploy', '-o', 'StrictHostKeyChecking=yes'], 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
             "        print(json.dumps({'user': 'operator', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
@@ -274,7 +274,7 @@ fi
         self.assertIn("-p 9443", opts)
         self.assertIn("-i ~/.ssh/server", opts)
         self.assertIn("StrictHostKeyChecking=yes", opts)
-        self.assertIn("--interactive", call)
+        self.assertNotIn("--interactive", call)
         self.assertNotIn("--fast-connection", call)
 
     def test_public_ssh_requires_multiplexing_and_terminal(self):
@@ -292,11 +292,12 @@ fi
             "    return nullcontext()\n"
         )
         for args in [(), ("192.168.10.30",)]:
-            result = self.run_in_terminal("deploy", "--lan", *args, "tai-lung", PYTHONPATH=str(self.root),
+            result = self.run_command("deploy", "--lan", *args, "tai-lung", PYTHONPATH=str(self.root),
                                           TEST_ENDPOINT="192.168.10.30:41641")
             self.assertEqual(result.returncode, 0, result.stderr)
             call = self.calls()[-1]
             self.assertNotIn("--ssh-user", call)
+            self.assertNotIn("--interactive", call)
             self.assertNotIn("--interactive-sudo", call)
             for flag, value in [("--hostname", "192.168.10.30"), ("--fast-connection", "true")]:
                 self.assertEqual(call[call.index(flag) + 1], value)
@@ -319,11 +320,12 @@ fi
         self.assertIn("fastConnection=true", result.stderr)
         self.assertEqual([call[0] for call in self.calls()], ["eval", "eval"])
 
-    def test_deploy_requires_a_terminal(self):
-        result = self.run_command("deploy", "tai-lung")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("local terminal", result.stderr)
-        self.assertFalse(self.log.exists())
+    def test_interactive_sudo_requires_a_terminal(self):
+        for args in [(), ("--lan",)]:
+            result = self.run_command("deploy", *args, "tai-lung", TEST_SUDO="yes")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("local terminal", result.stderr)
+        self.assertNotIn("run", [call[0] for call in self.calls()])
 
     def test_deploy_is_disabled_in_ci_even_with_a_terminal(self):
         for flag in ["CI", "GITHUB_ACTIONS"]:
@@ -338,13 +340,13 @@ fi
                     self.assertEqual(self.run_in_terminal(command, *arguments).returncode, 2)
                     self.assertFalse(self.log.exists())
 
-    def test_deploy_uses_the_pinned_client_and_single_system_target(self):
-        result = self.run_in_terminal("deploy", "tai-lung", FLAKE_HOST="gru")
+    def test_deploy_without_terminal_uses_pinned_client_and_single_target(self):
+        result = self.run_command("deploy", "tai-lung", FLAKE_HOST="gru")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls()[-1], [
             "run", "path:/nix/store/fixture-source#deploy-rs", "--no-write-lock-file",
             "--max-jobs", "1", "--cores", "6", "--",
-            "path:/nix/store/fixture-source#tai-lung.system", "--interactive", "--",
+            "path:/nix/store/fixture-source#tai-lung.system", "--",
             "--no-write-lock-file", "--show-trace", "--max-jobs", "1", "--cores", "6",
         ])
 

@@ -49,14 +49,14 @@ Use the declared deploy-rs node, currently `tai-lung`. A host profile selects a 
 # Local preflight only: evaluate the target and activation derivation, no SSH/build.
 devenv --profile tai-lung tasks run flake:deploy-check
 
-# Explicit deployment from a terminal after the OpenSSH setup.
+# Explicit deployment after OpenSSH setup. No confirmation prompt.
 devenv --profile tai-lung shell flake-deploy
 
 # An explicit node argument overrides the selected host profile.
 devenv shell flake-deploy tai-lung
 ```
 
-`flake-deploy-check [NODE]` reports the configured hostname, SSH user, SSH options, interactive sudo setting and activation derivation. It validates local evaluation, not connectivity, credentials, or the health of the remote server. `flake-deploy [NODE]` uses the same filtered working-tree snapshot and the `deploy-rs` package exported by this flake, pinned through `flake.lock`. It selects only `NODE.system`, preserves upstream pre-build checks and rollback behavior, and requests interactive confirmation before deployment. Unlike preflight, deployment builds checks and the system, copies its closure over SSH, and activates it; this can take substantial time and disk space.
+`flake-deploy-check [NODE]` reports the configured hostname, SSH user, SSH options, interactive sudo setting and activation derivation. It validates local evaluation, not connectivity, credentials, or the health of the remote server. `flake-deploy [NODE]` uses the same filtered working-tree snapshot and the `deploy-rs` package exported by this flake, pinned through `flake.lock`. It selects only `NODE.system`, preserves upstream pre-build checks and rollback behavior, and proceeds without a confirmation prompt. Unlike preflight, deployment builds checks and the system, copies its closure over SSH, and activates it; this can take substantial time and disk space.
 
 `devenv --profile tai-lung shell flake-deploy-route` probes the route without deploying. Unlike `flake-deploy-check`, it sends Tailscale pings. A direct private IPv4 endpoint on a connected Ethernet or Wi-Fi subnet enables `--fast-connection true` automatically. This keeps OpenSSH over Tailscale and copies missing paths from the initiator instead of asking the destination to fetch substitutes. A relay, public endpoint, routed subnet or failed probe leaves the normal transfer settings intact.
 
@@ -66,7 +66,7 @@ For direct LAN OpenSSH, use `flake-deploy-route --lan` to test the detected LAN 
 
 Deployment limits local build parallelism to 75% of the available CPUs reported by `nproc`, rounded down with a minimum of one core. It runs one derivation at a time and passes the core budget to both the deploy-rs client build and its Nix subprocesses, including pre-build checks. For 32 available CPUs, this means `--max-jobs 1 --cores 24`. This is a builder parallelism limit (`NIX_BUILD_CORES`), not a hard CPU-time quota; builders must honor it. Other build commands and evaluation-only preflight are unchanged. To use new settings, restart a deployment during its build phase; completed store outputs are reused, but the interrupted derivation builds again. Do not interrupt activation or rollback blindly.
 
-Deployment requires terminal stdin/stdout and is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Use `devenv shell flake-deploy`, not a task runner, so deploy-rs can ask for confirmation. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
+Deployment is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Only interactive sudo (including `--ssh`) requires terminal stdin/stdout. Without a terminal, SSH authentication and verified host keys must already be available. Agents must obtain one-time approval for the specific host and revision in chat before running the command. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
 
 Tai Lung uses OpenSSH over Tailscale or LAN. Until [dedicated keys are configured](nixos/README.md#tai-lung-deployment-access), the profile uses the operator with interactive sudo. Only the operator can deploy through the public SSH route. Treat deployment keys as root credentials.
 

@@ -60,7 +60,7 @@ in {
     "flake:eval" = task "flake-eval";
     "flake:check" = task "flake-check";
     "flake:host" = task "flake-host";
-    # Deployment itself needs a terminal for confirmation and interactive sudo.
+    # Deployment with interactive sudo needs a terminal.
     # Only the local, build-free preflight is exposed as a task.
     "flake:deploy-check" = task "flake-deploy-check";
     "flake:test" =
@@ -74,6 +74,6 @@ in {
   enterShell = ''
     echo 'flake: flake-fmt | flake-eval | flake-build PACKAGE | flake-host HOST' >&2
     echo 'Tests: devenv test | flake-test --list | flake-test CHECK | devenv --profile full test' >&2
-    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (interactive)' >&2
+    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (no confirmation prompt)' >&2
   '';
 }
