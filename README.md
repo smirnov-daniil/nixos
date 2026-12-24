@@ -68,7 +68,7 @@ Deployment limits local build parallelism to 75% of the available CPUs reported 
 
 Deployment is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Only interactive sudo (including `--ssh`) requires terminal stdin/stdout. Without a terminal, SSH authentication and verified host keys must already be available. Agents must obtain one-time approval for the specific host and revision in chat before running the command. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
 
-Tai Lung uses OpenSSH over Tailscale or LAN. Until [dedicated keys are configured](nixos/README.md#tai-lung-deployment-access), the profile uses the operator with interactive sudo. Only the operator can deploy through the public SSH route. Treat deployment keys as root credentials.
+Tai Lung uses OpenSSH over Tailscale or LAN. Until [dedicated keys are configured](nixos/README.md#tai-lung-deployment-access), the profile uses `server` with interactive sudo. Only `server` can deploy through the public SSH route. Treat deployment keys as root credentials.
 
 ### Claude Code
 

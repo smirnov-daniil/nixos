@@ -32,6 +32,7 @@
       overrides);
   reduced = fixture {
     features.deploy-rs.server.authorizedKeys = mkForce [];
+    users.users.operator.openssh.authorizedKeys.keys = mkForce [];
     sanctum.media.enable = mkForce false;
     sanctum.homepage.overview.mediaWidgets = mkForce true;
     services.minecraft-servers.enable = mkForce false;
@@ -47,6 +48,7 @@
       lanNetworks = mkForce ["192.168.42.0/24"];
     };
     users.users.fixture.home = mkForce "/srv/operator";
+    users.users.operator.openssh.authorizedKeys.keys = mkForce [(lib.removeSuffix "\n" (builtins.readFile "${pkgs.path}/nixos/tests/initrd-network-ssh/ssh_host_ed25519_key.pub"))];
     services.openssh.ports = mkForce [2222];
     services.minecraft-servers = {
       enable = mkForce true;
@@ -125,7 +127,13 @@
     exists = name: sanctum.services.${name}.enable or false;
     inherit (cfg.preferences.user) name;
   in
-    assert cfg.features.rex-session.user == name && sanctum.terminalUser == name;
+    assert cfg.features.rex-session.user == name && sanctum.terminalUser == "operator";
+    assert cfg.systemd.services.ttyd.serviceConfig.User == "operator" && sanctum.ttyd.username == "operator";
+    assert cfg.users.users.operator.extraGroups == [] && cfg.users.users.operator.hashedPassword == "!";
+    assert lib.hasInfix "systemctl restart nginx.service" cfg.security.sudo.configFile;
+    assert lib.hasInfix "journalctl --no-pager -u homepage-dashboard.service" cfg.security.sudo.configFile;
+    assert lib.hasInfix "systemctl restart radarr.service" cfg.security.sudo.configFile == sanctum.media.enable;
+    assert !lib.hasInfix "systemctl restart sshd.service" cfg.security.sudo.configFile;
     assert valid cfg;
     assert lib.elem services.tailscale.interfaceName trustedInterfaces == services.tailscale.enable;
     assert lib.all (port: lib.elem port allowedTCPPorts) services.openssh.ports;
@@ -143,6 +151,11 @@ in
   assert !(deployment custom).interactiveSudo && lib.elem "~/.ssh/tai-lung-deploy" (deployment custom).sshOpts;
   assert lib.take 2 (deployment custom).sshOpts == ["-p" "2222"];
   assert lib.hasInfix "AllowUsers deploy@192.168.42.0/24 deploy@100.64.0.0/10 deploy@fd7a:115c:a1e0::/48" custom.services.openssh.extraConfig;
+  assert lib.hasInfix "AllowUsers operator@192.168.42.0/24 operator@100.64.0.0/10 operator@fd7a:115c:a1e0::/48" custom.services.openssh.extraConfig;
+  assert custom.sanctum.services.ttyd.allowedNetworks == ["192.168.42.0/24" "100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+  assert reduced.sanctum.services.ttyd.allowedNetworks == target.lanNetworks;
+  assert lib.elem "operator" reduced.services.openssh.settings.DenyUsers;
+  assert custom.services.openssh.settings.DenyUsers == null;
   assert lib.hasInfix "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u" custom.services.openssh.extraConfig;
   assert lib.hasInfix "activate-rs$ ^(activate|wait|revoke)" custom.security.sudo.configFile;
   assert lib.hasInfix "rm ^/tmp/deploy-rs-canary-" custom.security.sudo.configFile;

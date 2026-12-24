@@ -15,19 +15,33 @@ See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment co
 
 ## Tai Lung deployment access
 
-Tai Lung uses ordinary OpenSSH on the LAN and over Tailscale. The host sets `--ssh=false` to stop Tailscale SSH intercepting port 22. This also removes the Tailscale browser console. Before activation verify that Gru can use the operator key via port 443. After switching, verify the OpenSSH host key independently: a previous Tailscale SSH host key is not the OpenSSH host key.
+Tai Lung uses ordinary OpenSSH on the LAN and over Tailscale. The host sets `--ssh=false` to stop Tailscale SSH intercepting port 22. This also removes the Tailscale browser console. Before activation verify that Gru can use the `server` key via port 443. After switching, verify the OpenSSH host key independently: a previous Tailscale SSH host key is not the OpenSSH host key.
 
-In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorizedKeys` to dedicated public keys, one per initiator. Keep the corresponding private key at `~/.ssh/tai-lung-deploy` on each initiator. Set `lanNetworks` to the verified private IPv4 LAN prefixes. An empty LAN list permits only the Tailscale ranges. Without a key or permitted network the host omits the deploy account and denies that login. The deployment profile then uses the operator with interactive sudo. It never retries the operator after a failed deploy login.
+In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorizedKeys` to dedicated public keys, one per initiator. Keep the corresponding private key at `~/.ssh/tai-lung-deploy` on each initiator. Set `lanNetworks` to the verified private IPv4 LAN prefixes. An empty LAN list permits only the Tailscale ranges. Without a key or permitted network the host omits the deploy account and denies that login. The deployment profile then uses `server` with interactive sudo. It never retries `server` after a failed deploy login.
 
 The deploy account requires a public key from the system-managed key file. SSH rejects other source addresses, including the loopback proxy for public port 443. TTY allocation and forwarding are disabled. Passwordless sudo covers only the Tai Lung deployment's `activate-rs` operations and removal of the deploy-rs confirmation file. Treat this key as root: the account selects the system it activates and belongs to `wheel`, which Nix trusts. A command list does not authenticate the build.
 
 The [first deployment and recovery route](../hosts/tai-lung/README.md) uses `server@ssmirnovd.online:443` with `~/.ssh/server` and strict host key checking. Verify the server host key independently before the first deployment.
 
-Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets the operator use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
+Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets `server` use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
+
+## Tai Lung operator
+
+Use `operator` for routine Sanctum work. The account has a login shell, a locked password and no wheel or journal membership. The browser terminal uses HTTP Basic login `operator` with the existing ttyd password. Connect over the LAN or Tailscale using a hostname that resolves to the corresponding private address. SSH is denied until you add a separate Ed25519 public key to `users.users.operator.openssh.authorizedKeys.keys` in [the host configuration](../hosts/tai-lung/configuration.nix). SSH and ttyd use the same private networks as deployment. SSH forwarding is disabled. Neither the administrator key nor the deployment key belongs here.
+
+Run `sudo -n -l` for the exact commands. For example:
+
+```sh
+systemctl status radarr.service
+sudo -n journalctl --no-pager -u radarr.service
+sudo -n systemctl restart radarr.service
+```
+
+[The allowlist](../hosts/tai-lung/_operator.nix) grants start, stop, restart and log access for enabled Sanctum units. Use full unit names, including `cockpit.socket` for Cockpit and `seerr.service` for Jellyseerr. Feishin is static content served by nginx. When adding a service, review its privileges and logs before adding its unit. Logs can contain sensitive data. Stopping nginx cuts off public SSH and web access; restarting ttyd disconnects browser sessions. Keep a direct administrative SSH session available. Rex, SOPS and system administration remain with `server`.
 
 ## Sanctum access and services
 
-`sanctum-ttyd` opens a shell as `sanctum.terminalUser` at `terminal.<domain>`. nginx checks HTTP Basic credentials before connecting to the private Unix socket. The `ttyd-auth` unit reads the `ttyd` SOPS secret and writes a password hash under `/run`. Rotate the password after upgrading from the old CLI authentication setup. Old process logs may contain reusable credentials. `sanctum-cockpit` uses PAM and listens on port 9090 by default. Its module leaves the firewall closed on that port. Tai Lung explicitly publishes both proxies. Set `allowedNetworks = ["100.64.0.0/10"]` on each leaf for tailnet-only nginx access. This setting does not restrict direct connections to a backend port. Tai Lung also enables Tailscale SSH, the hardware watchdog and reboot on kernel panic.
+`sanctum-ttyd` opens a shell as `sanctum.terminalUser` at `terminal.<domain>`. nginx checks HTTP Basic credentials before connecting to the private Unix socket. The `ttyd-auth` unit reads the `ttyd` SOPS secret and writes a password hash under `/run`. Rotate the password after upgrading from the old CLI authentication setup. Old process logs may contain reusable credentials. `sanctum-cockpit` uses PAM and listens on port 9090 by default. Its module leaves the firewall closed on that port. Tai Lung publishes Cockpit publicly but restricts [ttyd](#tai-lung-operator) to private networks. The nginx access list does not restrict direct connections to a backend port. Tai Lung enables the hardware watchdog and reboot on kernel panic.
 
 `sanctum.microbin.maxUploadMiB` defaults to 9. nginx reserves one extra MiB for form data. The encrypted file limit is capped at 256 MiB.
 

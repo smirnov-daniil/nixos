@@ -22,7 +22,7 @@
       "QBITTORRENT_USERNAME"
       "QBITTORRENT_PASSWORD"
     ];
-    operator = config.preferences.user.name;
+    admin = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
       enable = true;
@@ -40,6 +40,7 @@
       self.nixosModules.base
       self.nixosModules.deploy-rs-server
       ./_deploy.nix
+      ./_operator.nix
       # self.nixosModules.general
       self.nixosModules.intel
       self.nixosModules.net
@@ -58,7 +59,7 @@
     };
     features.rex-session = {
       enable = true;
-      user = operator;
+      user = admin;
     };
     features.deploy-rs.server = {
       authorizedKeys = [
@@ -66,12 +67,13 @@
       ];
       lanNetworks = ["192.168.31.0/24"];
     };
-    users.users.${operator} = {
+    users.users.operator.openssh.authorizedKeys.keys = [];
+    users.users.${admin} = {
       openssh.authorizedKeys.keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIELPJWLL9894I4Lp3j/BillsJsr1bWTsY12W7DwBpWd6"
       ];
       isNormalUser = true;
-      description = "${operator}'s account";
+      description = "${admin}'s account";
       extraGroups = ["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager";
       # hashedPasswordFile = "/persist/passwd";
       # initialPassword = "12345";
@@ -154,7 +156,7 @@
       secrets = lib.mkIf widgets (lib.genAttrs (map (key: "homepage/${key}") widgetKeys) (_: {
         restartUnits = ["homepage-dashboard.service"];
       }));
-      age.keyFile = "${config.users.users.${operator}.home}/.config/sops/age/keys.txt";
+      age.keyFile = "${config.users.users.${admin}.home}/.config/sops/age/keys.txt";
     };
 
     systemd.services.homepage-dashboard = lib.mkIf homepage.enable {
@@ -238,9 +240,8 @@
 
     sanctum = {
       displayName = "Tai Lung";
-      terminalUser = operator;
       media.mediaDir = volumes.media;
-      media.jellyfinAdmin = operator;
+      media.jellyfinAdmin = admin;
       tcpPorts.minecraft =
         lib.optionals minecraft.enable (lib.mapAttrsToList (_: server: server.serverProperties.server-port or 25565)
           (lib.filterAttrs (_: server: server.enable) minecraft.servers));
@@ -265,7 +266,7 @@
       media.unpackerr.enable = true;
       media.yandexMusic = {
         enable = true;
-        user = operator;
+        user = admin;
       };
       media.musicFetch = {
         enable = lib.mkDefault (media.enable && media.browsec.enable && media.yandexMusic.enable);
@@ -286,7 +287,7 @@
       feishin = public // {enable = lib.mkDefault config.sanctum.navidrome.enable;};
       media.browsec = {
         enable = mediaEnabled;
-        operators = [operator];
+        operators = [admin];
         noProxy = ["192.168.31.70"];
       };
       media.trackfs = {
@@ -316,9 +317,9 @@
         # Inbound TCP/22 is filtered upstream; SSH rides the HTTPS port instead.
         sshOverTls.enable = true;
       };
-      # Browser admin access; public for now, later restrict with
-      # sanctum.services.{ttyd,cockpit}.allowedNetworks = ["100.64.0.0/10"].
-      ttyd = public;
+      # Cockpit remains public; restrict browser access with
+      # sanctum.services.cockpit.allowedNetworks = ["100.64.0.0/10"].
+      ttyd.enable = true;
       cockpit = public;
       croc.enable = true;
       vaultwarden = public;

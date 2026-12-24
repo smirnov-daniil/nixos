@@ -4,7 +4,27 @@
   ...
 }: let
   cfg = config.features.deploy-rs.server;
-  operator = config.preferences.user.name;
+  admin = config.preferences.user.name;
+  account = config.users.users.operator;
+  keys = account.openssh.authorizedKeys.keys;
+  login = keys != [] && sources != [];
+  denied = lib.optional (!cfg.enable) cfg.user ++ lib.optional (!login) "operator";
+  keyData = key: let
+    parts = builtins.match "ssh-ed25519[[:blank:]]+([^[:space:]]+)([[:blank:]]+[^[:cntrl:]]*)?" key;
+  in
+    if parts == null
+    then null
+    else builtins.head parts;
+  reserved = cfg.authorizedKeys ++ config.users.users.${admin}.openssh.authorizedKeys.keys;
+  privateLogin = user: ''
+    Match User ${user}
+      AllowUsers ${lib.concatMapStringsSep " " (network: "${user}@${network}") sources}
+      AuthenticationMethods publickey
+      AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u
+      DisableForwarding yes
+      ${lib.optionalString (user == cfg.user) "PermitTTY no"}
+    Match all
+  '';
   sources = cfg.lanNetworks ++ lib.optionals config.services.tailscale.enable ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
   octet = "(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])";
   private = "(10[.]${octet}|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)";
@@ -14,7 +34,7 @@ in {
   options.features.deploy-rs.server.lanNetworks = lib.mkOption {
     type = lib.types.listOf (lib.types.strMatching "${private}[.]${octet}[.]${octet}/(1[6-9]|2[0-9]|3[0-2])");
     default = [];
-    description = "Private IPv4 LAN prefixes (/16 to /32) allowed to use the Tai Lung deployment key.";
+    description = "Private IPv4 LAN prefixes (/16 to /32) allowed to access deployment and Sanctum operations on Tai Lung.";
   };
 
   config = {
@@ -22,9 +42,18 @@ in {
       user = "deploy";
       enable = cfg.authorizedKeys != [] && sources != [];
     };
+    sanctum.ttyd.allowedNetworks = sources;
     assertions = [
       {
-        assertion = cfg.user == "deploy" && cfg.user != operator && !cfg.passwordlessSudo;
+        assertion = admin != "operator" && sources != [] && account.extraGroups == [] && account.hashedPassword == "!";
+        message = "Tai Lung requires a separate unprivileged operator and private terminal networks.";
+      }
+      {
+        assertion = lib.all (key: keyData key != null && !lib.elem (keyData key) (map keyData reserved)) keys;
+        message = "Use dedicated Ed25519 keys for the Tai Lung operator.";
+      }
+      {
+        assertion = cfg.user == "deploy" && cfg.user != admin && !cfg.passwordlessSudo;
         message = "Tai Lung requires a separate deploy account without blanket passwordless sudo.";
       }
       {
@@ -37,16 +66,8 @@ in {
       hashedPassword = "!";
     };
     services.openssh = {
-      settings.DenyUsers = lib.mkIf (!cfg.enable) [cfg.user];
-      extraConfig = lib.mkIf cfg.enable (lib.mkAfter ''
-        Match User ${cfg.user}
-          AllowUsers ${lib.concatMapStringsSep " " (network: "${cfg.user}@${network}") sources}
-          AuthenticationMethods publickey
-          AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u
-          DisableForwarding yes
-          PermitTTY no
-        Match all
-      '');
+      settings.DenyUsers = lib.mkIf (denied != []) denied;
+      extraConfig = lib.mkAfter (lib.optionalString cfg.enable (privateLogin cfg.user) + lib.optionalString login (privateLogin "operator"));
     };
     security.sudo.extraRules = lib.optional cfg.enable {
       users = [cfg.user];

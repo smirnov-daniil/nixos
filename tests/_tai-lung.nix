@@ -185,5 +185,6 @@ in
   assert deploy.user == "deploy" && deploy.user != operator && !deploy.passwordlessSudo;
   assert deploy.enable || (lib.elem deploy.user config.services.openssh.settings.DenyUsers && !(config.users.users ? deploy));
   assert !deploy.enable || (account.hashedPassword == "!" && account.openssh.authorizedKeys.keys == deploy.authorizedKeys);
-  assert map (rule: rule.users) passwordless == lib.optional deploy.enable [deploy.user];
+  assert lib.sort builtins.lessThan (lib.concatMap (rule: rule.users) passwordless) == lib.optional deploy.enable deploy.user ++ ["operator"];
+  assert lib.all (rule: rule.users != ["operator"] || lib.all (cmd: builtins.match "/run/current-system/sw/bin/(systemctl (start|stop|restart)|journalctl --no-pager -u) [a-z0-9-]+[.](service|socket)" cmd.command != null) rule.commands) passwordless;
   assert lib.all (rule: rule.groups == [] && rule.runAs == "root" && lib.all (cmd: cmd.command != "ALL" && lib.elem "NOSETENV" cmd.options) rule.commands) passwordless; true
