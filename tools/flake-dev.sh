@@ -79,9 +79,9 @@ deploy_route() {
     address=$(python3 -B "$probe" "$host" auto "" "")
     if [[ -n $address ]]; then
       route_flags=(--fast-connection true)
-      echo "Tailscale SSH: $host directly via $address; fastConnection=true." >&2
+      echo "OpenSSH over Tailscale: $host directly via $address; fastConnection=true." >&2
     else
-      echo "Tailscale SSH: $host; no confirmed direct LAN path, using normal transfers." >&2
+      echo "OpenSSH over Tailscale: $host; no confirmed direct LAN path, using normal transfers." >&2
     fi
     return
   fi
@@ -100,20 +100,22 @@ deploy_route() {
   user=$(jq -er '.user' <<<"$settings")
   local opts="-i ~/.ssh/personal -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
   if [[ $mode == lan ]]; then
+    user=$(jq -er '.sshUser' <<<"$target")
+    opts=$(jq -er '.sshOpts | join(" ")' <<<"$target")
     port=$(jq -er '.port' <<<"$settings")
     alias=$(jq -er 'if .publicPort then "[\(.domain)]:\(.publicPort)" else empty end' <<<"$settings") || alias=""
     if [[ -n $alias ]]; then
       opts+=" -o HostKeyAlias=$alias"
     fi
     address=$(python3 -B "$probe" "$host" lan "$address" "$port")
-    route_flags=(--fast-connection true)
-    echo "LAN SSH: $user@$address:$port; fastConnection=true, interactive sudo." >&2
+    route_flags=(--fast-connection true --hostname "$address" "--ssh-opts=$opts")
+    echo "LAN SSH: $user@$address:$port; fastConnection=true." >&2
   else
     address=$(jq -er '.domain' <<<"$settings")
     port=$(jq -er '.publicPort' <<<"$settings") || { echo 'Public SSH multiplexing is disabled.' >&2; exit 2; }
     echo "OpenSSH: $user@$address:$port; interactive sudo." >&2
+    route_flags=(--hostname "$address" --ssh-user "$user" --interactive-sudo true "--ssh-opts=-p $port $opts")
   fi
-  route_flags+=(--hostname "$address" --ssh-user "$user" --interactive-sudo true "--ssh-opts=-p $port $opts")
 }
 
 deploy_system() {

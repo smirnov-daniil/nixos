@@ -5,7 +5,7 @@
 Independent feature leaves are `user-environment`, `desktop-session`, `deploy-rs-server`, `deploy-rs-initiator`, `net`, `vm`, `wsl`, `nix`, `gtk`, `pipewire`, `intel`, `zen-browser`, `browsec`, `rex`, and `rex-session`. `user-environment`, `desktop-session`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
 `rex` re-exports the pinned upstream module and stays disabled until `services.rex.enable = true`. No host imports it. It manages a system server under a separate account, not the personal server used by `rex-tui` in Ghostty. See [Rex setup](../packages/rex/README.md); importing the module alone does not start a service or change SSH configuration.
 
-`general` remains a compatibility aggregate for `user-environment`, `nix`, and `net`. `deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung enables it only for `deploy`. Gru is the initiator. `desktop` remains a compatibility aggregate for `desktop-session`, `gtk`, `pipewire`, and `zen-browser`, plus workstation networking, fonts, Bluetooth, and timezone policy.
+`general` remains a compatibility aggregate for `user-environment`, `nix`, and `net`. `deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator. `desktop` remains a compatibility aggregate for `desktop-session`, `gtk`, `pipewire`, and `zen-browser`, plus workstation networking, fonts, Bluetooth, and timezone policy.
 
 Package defaults can be overridden through `user-environment.shellPackage`, `user-environment.nhPackage`, `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `programs.zen-browser.package`, and `programs.browsec.package`. `user-environment.extraGroups` defaults to an empty list; the `general` compatibility aggregate restores the existing `wheel` and `networkmanager` memberships. The desktop session passes its Quickshell package to the Niri wrapper. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
@@ -13,22 +13,11 @@ Deploy Tai Lung from Gru with `devenv --profile tai-lung shell flake-deploy`. Fi
 
 ### Tai Lung deployment access
 
-The default target follows `networking.hostName` over Tailscale SSH on port 22, independently of nginx and OpenSSH. Gru must resolve `tai-lung` to its tailnet address and trust its verified SSH host key before batch mode works. The local `deploy` account has a locked password, no authorized keys, and unrestricted passwordless sudo. OpenSSH denies that account, including on port 443. Disabling Tailscale or removing its `--ssh` flag removes the deployment target and account configuration.
+Tai Lung uses ordinary OpenSSH on the LAN and over Tailscale. The host sets `--ssh=false` to stop Tailscale SSH intercepting port 22. This also removes the Tailscale browser console. Before activation verify that Gru can use the operator key via port 443. After switching, verify the OpenSSH host key independently: a previous Tailscale SSH host key is not the OpenSSH host key.
 
-**Before activation**, restrict Tailscale SSH to Gru for this account. Access to `deploy` is root access. The flake does not manage the [tailnet policy](https://tailscale.com/kb/1193/tailscale-ssh). For example, with exclusive, admin-controlled tags on Gru and Tai Lung, merge these entries into the policy:
+In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorizedKeys` to dedicated public keys, one per initiator. Keep the corresponding private key at `~/.ssh/tai-lung-deploy` on each initiator. Set `lanNetworks` to the verified private IPv4 LAN prefixes. An empty LAN list permits only the Tailscale ranges. Without a key or permitted network the host omits the deploy account and denies that login. The deployment profile then uses the operator with interactive sudo. It never retries the operator after a failed deploy login.
 
-```json
-{
-  "grants": [
-    {"src": ["tag:gru"], "dst": ["tag:tai-lung"], "ip": ["tcp:22"]}
-  ],
-  "ssh": [
-    {"action": "accept", "src": ["tag:gru"], "dst": ["tag:tai-lung"], "users": ["deploy"]}
-  ]
-}
-```
-
-Define tag owners first. Tagging changes device identity, so preserve existing operator access explicitly. Rules are additive: remove or narrow any other matching SSH grant for `deploy` or `autogroup:nonroot`. Verify that only Gru can log in as `deploy`. Do not replace the entire policy with this example.
+The deploy account requires a public key from the system-managed key file. SSH rejects other source addresses, including the loopback proxy for public port 443. TTY allocation and forwarding are disabled. Passwordless sudo covers only the Tai Lung deployment's `activate-rs` operations and removal of the deploy-rs confirmation file. Treat this key as root: the account selects the system it activates and belongs to `wheel`, which Nix trusts. A command list does not authenticate the build.
 
 For the first activation or recovery, use the existing Gru key and the operator's sudo password over the old SSH route. After explicit approval, from a clean, reviewed checkout on Gru:
 
@@ -38,7 +27,7 @@ devenv --profile tai-lung shell flake-deploy --ssh
 
 This uses the public SSH multiplexer, currently `server@ssmirnovd.online:443`, with `~/.ssh/personal` and strict host key checking. Verify that key independently before the first deployment. The wrapper keeps its terminal, CI and rollback safeguards. Omit `--ssh` for subsequent Tailscale deployments.
 
-Tai Lung's ISP filters inbound TCP/22, so the host offers two inbound-port-free paths. `services.tailscale` is enabled on both hosts: run `sudo tailscale up` on Tai Lung once (it prints a login URL to open on any device), then `ssh server@tai-lung` works from the tailnet. `sanctum.nginx.sshOverTls` multiplexes SSH onto the HTTPS port: an nginx stream dispatcher peeks at the TLS SNI, terminates TLS for `remote.<domain>` and hands the session to sshd, forwards plain (non-TLS) connections to sshd as well, and proxies everything else to the HTTP server on a loopback port with PROXY protocol so client IPs survive. From Gru use `ssh homelab-tls` (SSH inside TLS, indistinguishable from HTTPS) or `ssh homelab-443` (plain `ssh -p 443`); both aliases live in `~/.ssh/config`, and are for the operator, not the deploy account. A port change needs the old working SSH route for the transition.
+Tai Lung's ISP filters inbound TCP/22. The nginx SSH multiplexer lets the operator use port 443. From Gru, use `ssh homelab-tls` or `ssh homelab-443` with the aliases in `~/.ssh/config`. A port change needs the old working SSH route for the transition.
 
 `sanctum-ttyd` opens a shell as `sanctum.terminalUser` at `terminal.<domain>`. nginx checks HTTP Basic credentials before connecting to the private Unix socket. The `ttyd-auth` unit reads the `ttyd` SOPS secret and writes a password hash under `/run`. Rotate the password after upgrading from the old CLI authentication setup. Old process logs may contain reusable credentials. `sanctum-cockpit` uses PAM and listens on port 9090 by default. Its module leaves the firewall closed on that port. Tai Lung explicitly publishes both proxies. Set `allowedNetworks = ["100.64.0.0/10"]` on each leaf for tailnet-only nginx access. This setting does not restrict direct connections to a backend port. Tai Lung also enables Tailscale SSH, the hardware watchdog and reboot on kernel panic.
 

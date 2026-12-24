@@ -183,7 +183,7 @@ class CommandTests(unittest.TestCase):
             "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
             "if sys.argv[1] == 'eval':\n"
             "    if any('#deploy.nodes.' in arg for arg in sys.argv):\n"
-            "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'server', 'activation': '/nix/store/fixture.drv'}))\n"
+            "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'deploy', 'sshOpts': ['-p', '2202', '-i', '~/.ssh/tai-lung-deploy', '-o', 'StrictHostKeyChecking=yes'], 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
             "        print(json.dumps({'user': 'operator', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
@@ -284,7 +284,7 @@ fi
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("run", [call[0] for call in self.calls()])
 
-    def test_lan_uses_the_operator_and_pinned_host_identity(self):
+    def test_lan_preserves_deploy_key_and_pinned_host_identity(self):
         (self.root / "socket.py").write_text(
             "from contextlib import nullcontext\n"
             "def create_connection(target, timeout):\n"
@@ -296,11 +296,13 @@ fi
                                           TEST_ENDPOINT="192.168.10.30:41641")
             self.assertEqual(result.returncode, 0, result.stderr)
             call = self.calls()[-1]
-            for flag, value in [("--hostname", "192.168.10.30"), ("--ssh-user", "operator"),
-                                ("--interactive-sudo", "true"), ("--fast-connection", "true")]:
+            self.assertNotIn("--ssh-user", call)
+            self.assertNotIn("--interactive-sudo", call)
+            for flag, value in [("--hostname", "192.168.10.30"), ("--fast-connection", "true")]:
                 self.assertEqual(call[call.index(flag) + 1], value)
             opts = next(arg for arg in call if arg.startswith("--ssh-opts="))
             self.assertIn("-p 2202", opts)
+            self.assertIn("-i ~/.ssh/tai-lung-deploy", opts)
             self.assertIn("StrictHostKeyChecking=yes", opts)
             self.assertIn("HostKeyAlias=[example.org]:9443", opts)
 

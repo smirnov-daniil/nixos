@@ -180,10 +180,10 @@ in
   assert lib.elem pkgs.ghostty.terminfo config.environment.systemPackages;
   assert !rex.enable || personal;
   assert config.security.sudo.wheelNeedsPassword;
-  assert lib.elem deploy.user config.services.openssh.settings.DenyUsers;
+  assert lib.elem "--ssh=false" config.services.tailscale.extraSetFlags;
   assert config.users.users.${operator}.openssh.authorizedKeys.keys != [];
-  assert deploy.user == "deploy" && deploy.user != operator;
-  assert deploy.enable == (config.services.tailscale.enable && lib.elem "--ssh" config.services.tailscale.extraSetFlags);
-  assert !deploy.enable || (deploy.passwordlessSudo && account.hashedPassword == "!" && account.openssh.authorizedKeys.keys == []);
+  assert deploy.user == "deploy" && deploy.user != operator && !deploy.passwordlessSudo;
+  assert deploy.enable || (lib.elem deploy.user config.services.openssh.settings.DenyUsers && !(config.users.users ? deploy));
+  assert !deploy.enable || (account.hashedPassword == "!" && account.openssh.authorizedKeys.keys == deploy.authorizedKeys);
   assert map (rule: rule.users) passwordless == lib.optional deploy.enable [deploy.user];
-  assert lib.all (rule: rule.groups == [] && lib.any (cmd: cmd.command == "ALL" && lib.elem "NOPASSWD" cmd.options) rule.commands) passwordless; true
+  assert lib.all (rule: rule.groups == [] && rule.runAs == "root" && lib.all (cmd: cmd.command != "ALL" && lib.elem "NOSETENV" cmd.options) rule.commands) passwordless; true

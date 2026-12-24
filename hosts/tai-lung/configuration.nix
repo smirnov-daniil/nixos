@@ -23,7 +23,6 @@
       "QBITTORRENT_PASSWORD"
     ];
     operator = config.preferences.user.name;
-    deploy = config.features.deploy-rs.server;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
       enable = true;
@@ -40,6 +39,7 @@
       inputs.sops-nix.nixosModules.default
       self.nixosModules.base
       self.nixosModules.deploy-rs-server
+      ./_deploy.nix
       # self.nixosModules.general
       self.nixosModules.intel
       self.nixosModules.net
@@ -61,19 +61,8 @@
       user = operator;
     };
     features.deploy-rs.server = {
-      enable = config.services.tailscale.enable && lib.elem "--ssh" config.services.tailscale.extraSetFlags;
-      user = "deploy";
-      passwordlessSudo = true;
-    };
-    assertions = [
-      {
-        assertion = deploy.user != operator && deploy.user != "root";
-        message = "Tai Lung requires a dedicated deploy-rs account distinct from root and the operator.";
-      }
-    ];
-    users.users.${deploy.user} = lib.mkIf deploy.enable {
-      isNormalUser = true;
-      hashedPassword = "!";
+      authorizedKeys = [];
+      lanNetworks = ["192.168.31.0/24"];
     };
     users.users.${operator} = {
       openssh.authorizedKeys.keys = [
@@ -128,9 +117,8 @@
       enable = true;
       openFirewall = true;
       useRoutingFeatures = "none";
-      # Tailscale SSH: key-less login by tailnet identity, plus the browser
-      # console in the Tailscale admin panel.
-      extraSetFlags = ["--ssh" "--accept-dns=false"];
+      # Tailscale SSH intercepts port 22 before OpenSSH can enforce the deploy key and source limits.
+      extraSetFlags = ["--ssh=false" "--accept-dns=false"];
     };
 
     # Unattended recovery: reboot on kernel panic and when PID 1 stops
@@ -182,7 +170,6 @@
       openssh = {
         enable = true;
         settings = {
-          DenyUsers = [deploy.user];
           PasswordAuthentication = false;
           KbdInteractiveAuthentication = false;
         };

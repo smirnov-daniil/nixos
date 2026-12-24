@@ -31,6 +31,7 @@
       }
       overrides);
   reduced = fixture {
+    features.deploy-rs.server.authorizedKeys = mkForce [];
     sanctum.media.enable = mkForce false;
     sanctum.homepage.overview.mediaWidgets = mkForce true;
     services.minecraft-servers.enable = mkForce false;
@@ -41,6 +42,10 @@
   custom = fixture {
     preferences.user.name = mkForce "fixture";
     networking.hostName = mkForce "fixture-tail";
+    features.deploy-rs.server = {
+      authorizedKeys = mkForce [(lib.removeSuffix "\n" (builtins.readFile "${pkgs.path}/nixos/tests/initrd-network-ssh/id_ed25519.pub"))];
+      lanNetworks = mkForce ["192.168.42.0/24"];
+    };
     users.users.fixture.home = mkForce "/srv/operator";
     services.openssh.ports = mkForce [2222];
     services.minecraft-servers = {
@@ -130,12 +135,18 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
-  assert (deploy != null) == target.enable;
-  assert target.enable && deploy.hostname == "tai-lung" && deploy.sshUser == "deploy";
-  assert !deploy.interactiveSudo && deploy.profiles.system.user == "root";
+  assert deploy.hostname == "tai-lung" && deploy.profiles.system.user == "root";
+  assert deploy.interactiveSudo == !target.enable;
+  assert (deployment reduced).sshUser == reduced.preferences.user.name;
+  assert lib.elem "~/.ssh/personal" (deployment reduced).sshOpts;
   assert (deployment custom).hostname == "fixture-tail" && (deployment custom).sshUser == target.user;
-  assert (deployment custom).sshOpts == ["-p" "22" "-o" "BatchMode=yes" "-o" "PubkeyAuthentication=no" "-o" "ForwardAgent=no"];
-  assert deployment reduced == null && !(reduced.users.users ? deploy);
+  assert !(deployment custom).interactiveSudo && lib.elem "~/.ssh/tai-lung-deploy" (deployment custom).sshOpts;
+  assert lib.take 2 (deployment custom).sshOpts == ["-p" "2222"];
+  assert lib.hasInfix "AllowUsers deploy@192.168.42.0/24 deploy@100.64.0.0/10 deploy@fd7a:115c:a1e0::/48" custom.services.openssh.extraConfig;
+  assert lib.hasInfix "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u" custom.services.openssh.extraConfig;
+  assert lib.hasInfix "activate-rs$ ^(activate|wait|revoke)" custom.security.sudo.configFile;
+  assert lib.hasInfix "rm ^/tmp/deploy-rs-canary-" custom.security.sudo.configFile;
+  assert (deployment reduced).interactiveSudo && !(reduced.users.users ? deploy);
   assert contract custom && contract reduced;
   assert downloaders 0 2 && downloaders 1 0 && downloaders 0 0;
   assert custom.sanctum.nginx.sshOverTls.sshPort == 2222;
