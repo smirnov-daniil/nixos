@@ -246,6 +246,7 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Package map
 
+- [RD05 build inputs](packages/rd05/_source.nix): `nix build .#rd05-source` prepares the Realtek port and four pinned feeds without full-flash templates. `nix build .#rd05-defconfig` checks the resulting OpenWrt configuration. `nix build .#rd05-downloads` fetches the 115 archives in the [download list](packages/rd05/requests.list). The source recipe fixes LuCI's fallback version and excludes the temporary build key from the device trust store. Package signature checks stay enabled. These commands do not produce or install firmware.
 - [RD05 lab](packages/rd05/default.nix) builds an OpenWrt `files/` overlay, not a firmware image or a deployment target. Run `devenv shell flake-build rd05-lab` and `devenv shell flake-test rd05-lab`. The [lab profile](packages/rd05/_network.nix) uses `192.168.31.1/24` on `eth1`, DHCP on `eth2` and disabled radios. Use only on an isolated bench: the LAN address matches stock MiWiFi. The late UCI script restores lab settings after the RD05 port sets its own LAN address, without replacing device MACs. Do not copy the overlay to a running router.
 
 - [packages/environment.nix](packages/environment.nix) bundles CLI tools (including [Bitwarden CLI](#bitwarden-cli)) in the wrapped zsh login shell, builds the niri desktop and exposes Ghostty as `terminal`. [user-environment.nix](nixos/features/user-environment.nix) selects the shell and sets Git/jj author names. Email comes from the user's VCS configuration.
