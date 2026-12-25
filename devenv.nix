@@ -35,6 +35,17 @@ in {
     '';
     rd05-firmware.exec = command "build rd05-firmware";
     slade-build.exec = command "build slade-firmware";
+    slade-deploy.exec = ''
+      set -eu
+      flake-build rd05-slade
+      flake-build rd05-home-lan
+      exec python3 -I "$DEVENV_ROOT/packages/rd05/slade/deploy.py" "$@"
+    '';
+    slade-deploy-test.exec = ''
+      set -eu
+      flake-build slade-deploy-test
+      exec "$DEVENV_ROOT/.devenv/builds/slade-deploy-test/bin/slade-deploy-test"
+    '';
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
     flake-deploy.exec = command "deploy";

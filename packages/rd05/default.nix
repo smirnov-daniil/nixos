@@ -30,6 +30,11 @@
         rd05-build-env = env;
         rd05-release = release.package;
         rd05-net-test = import ./_net-test.nix {inherit pkgs downloads lab homeExample homeLan;};
+        slade-deploy-test = import ../../tests/rd05/_slade.nix {
+          inherit pkgs;
+          profile = slade.lab;
+          lan = homeLan;
+        };
         slade-firmware = slade.world;
         slade-prepare = slade.prepare;
         rd05-prepare = firmware "prepare";

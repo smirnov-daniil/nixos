@@ -1,0 +1,90 @@
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+assert os.getpid() == 2 and os.getuid() == 0
+spec = importlib.util.spec_from_file_location('deploy', '/project/packages/rd05/slade/deploy.py')
+deploy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(deploy)
+for path in ('/tmp/sysinfo', '/tmp/.uci', '/sys/class/net/wlan0', '/sys/class/net/wlan1', '/etc/config'):
+    Path(path).mkdir(parents=True, exist_ok=True)
+Path('/tmp/sysinfo/board_name').write_text('xiaomi,r4-rd05\n')
+Path('/etc/passwd').write_text('root:x:0:0:root:/root:/bin/ash\n')
+Path('/etc/group').write_text('root:x:0:\nshadow:x:42:\n')
+shadow = Path('/etc/shadow')
+shadow.write_text('root:!:19000:0:99999:7:::\n')
+shadow.chmod(0o600)
+wireless = Path('/etc/config/wireless')
+for name in ('wireless', 'network'):
+    shutil.copyfile('/rom/etc/config/' + name, '/etc/config/' + name)
+Path('/etc/config/system').write_text("config system\n option hostname 'slade'\n")
+psk = " Slade ' $() \\ # ; `false` \" "
+hashed = '$6$fixture$' + 'a' * 86
+body = deploy.payload(psk, hashed)
+for invalid in ('short', 'x' * 64, 'unsafe\nvalue', 'abc\x00defgh'):
+    try:
+        deploy.payload(invalid, hashed)
+    except ValueError:
+        continue
+    raise AssertionError('unsafe PSK accepted')
+try:
+    deploy.payload(psk, 'not a crypt hash')
+except ValueError:
+    pass
+else:
+    raise AssertionError('invalid hash accepted')
+
+
+def start(mode='apply', extra=''):
+    gateway, script = deploy.receiver(Path('/rom'), mode)
+    assert gateway == '192.168.31.1'
+    mocks = '''
+wifi() { echo reload >> /tmp/reloads; }
+ubus() { echo true; }
+jsonfilter() { cat; }
+'''
+    return subprocess.Popen(['ash', '-c', mocks + extra + '\n' + script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+
+
+def snapshot():
+    return wireless.read_bytes(), shadow.read_bytes()
+
+
+def reject(data, extra='', rollback=True):
+    previous = snapshot()
+    with start(extra=extra) as proc:
+        output = proc.communicate(data, timeout=12)[0]
+        assert proc.returncode != 0 and b'CONFIRMED' not in output
+        assert (b'ROLLED_BACK' in output) == rollback, output.splitlines()[-1:]
+        assert psk.encode() not in output and hashed.encode() not in output
+    assert snapshot() == previous and not Path('/tmp/slade-apply').exists()
+
+
+initial = snapshot()
+with start('check') as proc:
+    deploy.transaction(proc, None)
+assert snapshot() == initial
+reject(body, 'uci() { return 1; }', False)
+reject(body, 'ubus() { echo false; }; sleep() { :; }')
+reject(body)
+reject(body + b'NO\n')
+reject(body + b'CONFIRM\n', 'chpasswd() { return 1; }', False)
+print('Preflight, radio failure, lost client, refusal and password failure OK', flush=True)
+with start() as proc:
+    deploy.transaction(proc, lambda: body)
+for i in ('0', '1'):
+    for key, expected in [(f'default_radio{i}.key', psk), (f'default_radio{i}.disabled', '0'), (f'radio{i}.disabled', '0')]:
+        assert subprocess.check_output(['uci', 'get', 'wireless.' + key]).decode() == expected + '\n'
+assert shadow.read_text().split(':')[1] == hashed
+assert wireless.stat().st_mode & 0o077 == 0
+applied = snapshot()
+with start(extra='wifi() { exit 1; }; chpasswd() { exit 1; }') as proc:
+    deploy.transaction(proc, lambda: body)
+assert snapshot() == applied
+reject(deploy.payload('another fixture', hashed))
+assert snapshot() == applied
+print('Dual-band credentials, hash, unchanged repeat and rollback after rotation OK')
