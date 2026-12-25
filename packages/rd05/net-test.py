@@ -1,4 +1,3 @@
-import errno
 import ipaddress
 import json
 import os
@@ -163,10 +162,10 @@ def check_forwards(stack, client_fd, target):
     with network(provider):
         for service in web:
             connect(service, upstream, wan)
-            rejected(service)
-        rejected(ssh, wan)
-        rejected(ssh)
-    print(f'WAN TCP 80/443 forwarded to {target}; TCP 22 and direct WAN-to-LAN access rejected', flush=True)
+            blocked(service)
+        blocked(ssh, wan)
+        blocked(ssh)
+    print(f'WAN TCP 80/443 forwarded to {target}; TCP 22 and direct WAN-to-LAN access timed out', flush=True)
 
 
 def listen(stack, address, port=0):
@@ -185,13 +184,15 @@ def connect(server, source, address=None):
         assert remote[0] == source, remote
 
 
-def rejected(server, address=None):
+def blocked(server, address=None):
     host, port = server.getsockname()
     try:
-        with socket.create_connection((address or host, port), 3):
+        with socket.create_connection((address or host, port), 1.5):
             raise AssertionError('unexpected WAN access')
-    except ConnectionRefusedError as error:
-        assert error.errno == errno.ECONNREFUSED
+    except TimeoutError:
+        assert plan, 'expected explicit WAN rejection'
+    except ConnectionRefusedError:
+        assert not plan, 'expected silent WAN drop'
 
 
 assert os.getuid() == 0 and os.getpid() == 2
@@ -233,6 +234,9 @@ with ExitStack() as stack:
     run('nft', '-f', '-', input=rules)
     plan_path = Path(sys.argv[1]) / 'lan.json'
     plan = json.loads(plan_path.read_text()) if plan_path.exists() else None
+    policy = 'DROP' if plan else 'REJECT'
+    assert uci('firewall.outside.input') == uci('firewall.outside.forward') == policy
+    assert uci('firewall.policy.forward') == policy
     options = reservations(plan) if plan else []
     dnsmasq(stack, 'lan', bridge, first, last, lease, '--server=' + upstream, '--stop-dns-rebind', *options)
     admin = listen(stack, '0.0.0.0')
@@ -260,9 +264,9 @@ with ExitStack() as stack:
     connect(internal, lan)
     with network(provider):
         ip('route', 'add', str(subnet), 'via', wan)
-        rejected(internal)
-        rejected(admin, wan)
+        blocked(internal)
+        blocked(admin, wan)
     if plan:
         clients = check_reservations(plan['hosts'])
         check_forwards(stack, clients['tai-lung'], plan['hosts']['tai-lung']['ip'])
-    print('RD05: DNS and rebinding protection, LAN administration, NAT, WAN input and forwarding rejection passed')
+    print(f'RD05: DNS and rebinding protection, LAN administration, NAT, WAN input and forwarding {policy} passed')

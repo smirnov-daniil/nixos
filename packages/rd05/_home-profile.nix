@@ -6,6 +6,7 @@
   base = import ./_home.nix {
     inherit (plan) subnet dhcpStart dhcpLimit leaseHours;
     wan = "dhcp";
+    dropWan = true;
     country = "RU";
     wifi5 = {
       inherit ssid;

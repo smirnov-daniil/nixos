@@ -1,9 +1,14 @@
 {
+  dropWan ? false,
   subnet ? 31,
   dhcpStart ? 100,
   dhcpLimit ? 150,
   leaseHours ? 12,
 }: let
+  wanPolicy =
+    if dropWan
+    then "DROP"
+    else "REJECT";
   inRange = min: max: n:
     builtins.isInt n && n >= min && n <= max;
   radio = index: band: ''
@@ -66,7 +71,7 @@ in
       config defaults 'policy'
         option input 'REJECT'
         option output 'ACCEPT'
-        option forward 'REJECT'
+        option forward '${wanPolicy}'
         option synflood_protect '1'
 
       config zone 'inside'
@@ -79,9 +84,9 @@ in
       config zone 'outside'
         option name 'wan'
         list network 'wan'
-        option input 'REJECT'
+        option input '${wanPolicy}'
         option output 'ACCEPT'
-        option forward 'REJECT'
+        option forward '${wanPolicy}'
         option masq '1'
         option mtu_fix '1'
 
