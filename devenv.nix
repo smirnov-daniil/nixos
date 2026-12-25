@@ -22,6 +22,8 @@ in {
     flake-check.exec = command "check";
     flake-test.exec = command "test";
     flake-build.exec = command "build";
+    rd05-prepare.exec = command "build rd05-prepare";
+    rd05-firmware.exec = command "build rd05-firmware";
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
     flake-deploy.exec = command "deploy";
@@ -60,6 +62,8 @@ in {
     "flake:eval" = task "flake-eval";
     "flake:check" = task "flake-check";
     "flake:host" = task "flake-host";
+    "rd05:prepare" = task "rd05-prepare";
+    "rd05:firmware" = task "rd05-firmware";
     # Deployment with interactive sudo needs a terminal.
     # Only the local, build-free preflight is exposed as a task.
     "flake:deploy-check" = task "flake-deploy-check";
