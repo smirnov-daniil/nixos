@@ -139,6 +139,7 @@ def reservations(plan):
 
 
 def check_reservations(hosts):
+    clients = {}
     for index, (name, host) in enumerate(hosts.items()):
         port = f'client{index}'
         fd = peer(port)
@@ -147,13 +148,31 @@ def check_reservations(hosts):
             ip('link', 'set', 'edge', 'address', host['mac'])
             assigned, _ = dhcp('edge', lan, force_broadcast=host['broadcast'])
             assert assigned == host['ip']
+            clients[name] = fd
             print(f'{name}.lan: reserved DHCP address verified', flush=True)
+    return clients
 
 
-def listen(stack, address):
+def check_forwards(stack, client_fd, target):
+    redirects = [line.split('=')[0] for line in run('uci', 'show', 'firewall').splitlines() if line.endswith('=redirect')]
+    assert len(redirects) == 2
+    assert all(uci(section + '.proto') == 'tcp' and uci(section + '.family') == 'ipv4' for section in redirects)
+    with network(client_fd):
+        web = [listen(stack, target, port) for port in (80, 443)]
+        ssh = listen(stack, target, 22)
+    with network(provider):
+        for service in web:
+            connect(service, upstream, wan)
+            rejected(service)
+        rejected(ssh, wan)
+        rejected(ssh)
+    print(f'WAN TCP 80/443 forwarded to {target}; TCP 22 and direct WAN-to-LAN access rejected', flush=True)
+
+
+def listen(stack, address, port=0):
     sock = stack.enter_context(socket.socket())
     sock.settimeout(3)
-    sock.bind((address, 0))
+    sock.bind((address, port))
     sock.listen()
     return sock
 
@@ -239,10 +258,11 @@ with ExitStack() as stack:
         connect(external, wan)
         connect(admin, address, lan)
     connect(internal, lan)
-    if plan:
-        check_reservations(plan['hosts'])
     with network(provider):
         ip('route', 'add', str(subnet), 'via', wan)
         rejected(internal)
         rejected(admin, wan)
+    if plan:
+        clients = check_reservations(plan['hosts'])
+        check_forwards(stack, clients['tai-lung'], plan['hosts']['tai-lung']['ip'])
     print('RD05: DNS and rebinding protection, LAN administration, NAT, WAN input and forwarding rejection passed')
