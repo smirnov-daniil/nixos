@@ -23,4 +23,4 @@
 in
   assert builtins.length files == 115;
   assert builtins.length (pkgs.lib.unique (map (f: f.name) files)) == builtins.length files;
-    pkgs.linkFarm "rd05-downloads" files
+    pkgs.linkFarm "rd05-downloads" files // {archives = files;}

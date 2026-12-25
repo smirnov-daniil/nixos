@@ -5,6 +5,7 @@
     lab = overlay (profile {});
     source = import ./_source.nix {inherit pkgs;};
     downloads = import ./_downloads.nix {inherit pkgs;};
+    release = import ./_release.nix {inherit pkgs downloads;};
     config = import ./_defconfig.nix {inherit pkgs source;};
     env = import ./_build-env.nix {inherit pkgs;};
     firmware = mode: import ./_firmware.nix {inherit pkgs env source downloads config lab mode;};
@@ -18,9 +19,14 @@
       }
       // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         rd05-build-env = env;
+        rd05-release = release.package;
         rd05-prepare = firmware "prepare";
         rd05-firmware = firmware "world";
       };
-    checks.rd05-lab = import ./_check.nix {inherit pkgs profile lab;};
+    checks =
+      {rd05-lab = import ./_check.nix {inherit pkgs profile lab;};}
+      // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
+        rd05-release = release.check;
+      };
   };
 }
