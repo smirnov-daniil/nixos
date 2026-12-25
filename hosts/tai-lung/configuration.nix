@@ -316,6 +316,11 @@
       ttyd.enable = true;
       cockpit = public;
       croc.enable = true;
+      git = {
+        enable = true;
+        repositories = ["nixos" "pecunia" "tributum" "browsec-headless"];
+        authorizedKeys = [];
+      };
       pecunia = {
         enable = true;
         api = {

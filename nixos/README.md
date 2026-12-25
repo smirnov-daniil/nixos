@@ -57,6 +57,14 @@ Use `sanctum.services.<name>.url` for the public origin. It includes a nonstanda
 
 `sanctum.microbin.maxUploadMiB` limits files to 9 MiB by default. Its virtual host reserves another MiB for form data. The encrypted file limit stays at most 256 MiB. The Vaultwarden admin UI depends on its existing runtime environment file. Set `sanctum.homepage.networkInterface` and `temperatureSensor` on hosts that expose those Glances metrics.
 
+## Git on Tai Lung
+
+[Sanctum Git](features/sanctum/git/default.nix) uses the existing OpenSSH daemon, not Tailscale SSH. Enable both OpenSSH and Tailscale on the host. The module opens no port. With Tailscale disabled, sshd denies the git account. Only tailnet source addresses and public key authentication are allowed. The login wrapper passes only fetch and push commands for listed names to git-shell. Forwarding, interactive shells and TTYs are disabled.
+
+Set `sanctum.git.authorizedKeys` to a list of Ed25519 public keys. An empty list grants no access. Each key can read and write every listed repository. The unprivileged `sanctum-git-init` unit initializes empty directories under `/var/lib/git` as bare repositories with initial branch `master`. Removing a name from `sanctum.git.repositories` leaves its data on disk. Back up this directory separately.
+
+Keep GitHub as `origin`. After activation, verify the SSH host key over a trusted channel. Use a separate SSH alias such as `tai-lung-git` pointing to the machine's MagicDNS name on port 22, with user `git`, the matching IdentityFile and IdentitiesOnly yes. Avoid an alias that points to the public endpoint. In the corresponding local repository run `jj git remote add tai-lung git@tai-lung-git:pecunia.git` and `jj git fetch --remote tai-lung`. Use the relative path as shown. Push explicitly to the desired remote. There is no automatic synchronization.
+
 ## Rex on Tai Lung
 
 Tai Lung imports [`rex-session`](features/rex-session.nix) and sets `features.rex-session.enable = true` and `features.rex-session.user = "server"` for its personal Rex server. Lingering starts it at boot and keeps it running after logout. The service uses the account's private Unix socket, with no new network listener. From Gru, use `rex-tui -S ssh://server@homelab-tls ls` if `ssh homelab-tls` works, or substitute another working SSH alias. See [connecting to Tai Lung](../packages/rex/README.md#connecting-to-tai-lung) for session and update instructions.

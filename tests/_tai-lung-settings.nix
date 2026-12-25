@@ -177,6 +177,12 @@ in
   assert reduced.sanctum.services.ttyd.allowedNetworks == target.lanNetworks;
   assert lib.elem "operator" reduced.services.openssh.settings.DenyUsers;
   assert custom.services.openssh.settings.DenyUsers == null;
+  assert lib.elem "git" reduced.services.openssh.settings.DenyUsers;
+  assert lib.hasInfix "AllowUsers git@100.64.0.0/10 git@fd7a:115c:a1e0::/48" custom.services.openssh.extraConfig;
+  assert lib.hasInfix "ForceCommand git-only" custom.services.openssh.extraConfig;
+  assert custom.users.users.git.isSystemUser && custom.users.users.git.extraGroups == [];
+  assert custom.users.users.git.home == "/var/lib/git";
+  assert custom.systemd.services.sanctum-git-init.serviceConfig.User == "git";
   assert lib.hasInfix "AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u" custom.services.openssh.extraConfig;
   assert lib.hasInfix "activate-rs$ ^(activate|wait|revoke)" custom.security.sudo.configFile;
   assert lib.hasInfix "rm ^/tmp/deploy-rs-canary-" custom.security.sudo.configFile;

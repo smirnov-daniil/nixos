@@ -3,6 +3,7 @@
     "cockpit"
     "croc"
     "feishin"
+    "git"
     "homepage"
     "jellystat"
     "microbin"
