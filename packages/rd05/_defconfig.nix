@@ -23,9 +23,9 @@ pkgs.runCommandCC "rd05-defconfig" {
   run make -j2 defconfig
   if grep -Ei 'error:|recursive dependency|WARNING: Makefile|not found|failed to' "$TMPDIR/make.log"; then exit 1; fi
   for feed in packages luci routing telephony; do test -s "feeds/$feed.index"; done
-  for symbol in SIGNED_PACKAGES SIGNATURE_CHECK PACKAGE_openwrt-keyring PACKAGE_usign TARGET_realtek_rtl8197f_DEVICE_xiaomi_r4_rd05 PACKAGE_dnsmasq PACKAGE_firewall4 PACKAGE_luci PACKAGE_rtl8367d-compat PACKAGE_kmod-rtl8192cd-rtl8197f-rd05 PACKAGE_rtl8197f-rd05-base; do
+  for symbol in SIGNED_PACKAGES SIGNATURE_CHECK PACKAGE_openwrt-keyring PACKAGE_usign PACKAGE_ucert TARGET_realtek_rtl8197f_DEVICE_xiaomi_r4_rd05 PACKAGE_dnsmasq PACKAGE_firewall4 PACKAGE_luci PACKAGE_rtl8367d-compat PACKAGE_kmod-rtl8192cd-rtl8197f-rd05 PACKAGE_rtl8197f-rd05-base; do
     grep -Fx "CONFIG_$symbol=y" .config
   done
-  echo '5170befd62850d37a2bf602bcc0b5c82f6b261610a8c277a216a88a15b63e24a  .config' | sha256sum -c -
+  echo '6f11d70e27dc70e7b561683565680b4e0588e8cd4b3a48bf34aaa370e727f4c2  .config' | sha256sum -c -
   cp .config "$out"
 ''

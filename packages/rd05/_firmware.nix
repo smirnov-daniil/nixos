@@ -11,6 +11,7 @@
     inherit config;
     "requests.list" = ./requests.list;
     "modules.py" = ./modules.py;
+    "check-signature.sh" = ./check-signature.sh;
     "verify-build.py" = ./verify-build.py;
     "build.sh" = ./firmware-stage.sh;
   };

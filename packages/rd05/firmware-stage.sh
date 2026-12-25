@@ -45,3 +45,4 @@ sha256sum -c sha256sums
 cd /
 python3 -I /tmp/check/verify-build.py
 python3 -I /tmp/check/modules.py
+bash /tmp/check/check-signature.sh /work/tree/staging_dir/host /work/tree/package/base-files/files/lib/upgrade/fwtool.sh

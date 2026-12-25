@@ -31,6 +31,16 @@ assert len(mods) == 56 and f'lib/modules/{release}/rtl8192cd.ko' in mods
 assert b'option check_signature' in unpack('-cat', 'etc/opkg.conf').splitlines()
 keys = {s for s in files if s.startswith('squashfs-root/etc/opkg/keys/')}
 assert keys == {'squashfs-root/etc/opkg/keys/d310c6f2833e97f7'}
+assert 'squashfs-root/usr/bin/ucert' in files
+assert any(s.startswith('ucert - ') for s in manifest)
+for script in ['lib/upgrade/fwtool.sh', 'usr/libexec/validate_firmware_image', 'sbin/sysupgrade']:
+    assert unpack('-cat', script) == (base / 'package/base-files/files' / script).read_bytes(), script
+key = 'etc/rd05/firmware.pub'
+expected = base / 'package/base-files/files' / key
+assert ('squashfs-root/' + key in files) == expected.exists()
+if expected.exists():
+    assert unpack('-cat', key) == expected.read_bytes()
+print('RD05 firmware signature policy and ucert present; key provisioned:', expected.exists())
 magic = set()
 for path in mods:
     assert path.startswith(f'lib/modules/{release}/')
