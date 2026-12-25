@@ -19,7 +19,7 @@ shadow = Path('/etc/shadow')
 shadow.write_text('root:!:19000:0:99999:7:::\n')
 shadow.chmod(0o600)
 wireless = Path('/etc/config/wireless')
-for name in ('wireless', 'network'):
+for name in ('wireless', 'network', 'dhcp', 'firewall'):
     shutil.copyfile('/rom/etc/config/' + name, '/etc/config/' + name)
 Path('/etc/config/system').write_text("config system\n option hostname 'slade'\n")
 psk = " Slade ' $() \\ # ; `false` \" "
@@ -43,15 +43,17 @@ def start(mode='apply', extra=''):
     gateway, script = deploy.receiver(Path('/rom'), mode)
     assert gateway == '192.168.31.1'
     mocks = '''
+fw4() { echo "$1" >> /tmp/fw; }
 wifi() { echo reload >> /tmp/reloads; }
 ubus() { echo true; }
 jsonfilter() { cat; }
 '''
+    script = script.replace('dns_service() { /etc/init.d/dnsmasq "$@"; }', 'dns_service() { echo "$1" >> /tmp/dns; }')
     return subprocess.Popen(['ash', '-c', mocks + extra + '\n' + script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
 
 
 def snapshot():
-    return wireless.read_bytes(), shadow.read_bytes()
+    return tuple(Path('/etc/config', name).read_bytes() for name in ('dhcp', 'firewall', 'wireless')) + (shadow.read_bytes(),)
 
 
 def reject(data, extra='', rollback=True):
@@ -64,10 +66,14 @@ def reject(data, extra='', rollback=True):
     assert snapshot() == previous and not Path('/tmp/slade-apply').exists()
 
 
+for name in ('dhcp', 'firewall'):
+    with Path('/etc/config', name).open('a') as f:
+        f.write("\nconfig rule 'obsolete'\n")
 initial = snapshot()
 with start('check') as proc:
     deploy.transaction(proc, None)
 assert snapshot() == initial
+reject(body, 'fw4() { if [ "$1" = check ] && ! grep -q obsolete /etc/config/firewall; then return 1; fi; }')
 reject(body, 'uci() { return 1; }', False)
 reject(body, 'ubus() { echo false; }; sleep() { :; }')
 reject(body)
@@ -81,10 +87,15 @@ for i in ('0', '1'):
         assert subprocess.check_output(['uci', 'get', 'wireless.' + key]).decode() == expected + '\n'
 assert shadow.read_text().split(':')[1] == hashed
 assert wireless.stat().st_mode & 0o077 == 0
+for name in ('dhcp', 'firewall'):
+    assert Path('/etc/config', name).read_bytes() == Path('/rom/etc/config', name).read_bytes()
 applied = snapshot()
+fw = Path('/tmp/fw').read_bytes()
+dns = Path('/tmp/dns').read_text().count('restart')
 with start(extra='wifi() { exit 1; }; chpasswd() { exit 1; }') as proc:
     deploy.transaction(proc, lambda: body)
 assert snapshot() == applied
+assert Path('/tmp/fw').read_bytes() == fw and Path('/tmp/dns').read_text().count('restart') == dns
 reject(deploy.payload('another fixture', hashed))
 assert snapshot() == applied
 print('Dual-band credentials, hash, unchanged repeat and rollback after rotation OK')

@@ -1,21 +1,24 @@
 set -eu
 umask 077
 export LC_ALL=C
-: "${gateway:?}" "${mode:?}" "${admin_digest:?}" "${wireless_digest:?}"
+: "${gateway:?}" "${mode:?}" "${admin_digest:?}" "${wireless:?}" "${dhcp:?}" "${firewall:?}"
 [ "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05 ]
 [ "$(uci -q get 'system.@system[0].hostname')" = slade ]
 [ "$(uci -q get network.lan.ipaddr)" = "$gateway" ]
 [ "$(sha256sum /rom/etc/dropbear/authorized_keys | cut -d' ' -f1)" = "$admin_digest" ]
-[ "$(sha256sum /rom/etc/config/wireless | cut -d' ' -f1)" = "$wireless_digest" ]
+for name in wireless dhcp firewall; do
+  [ -f "/etc/config/$name" ] && [ ! -L "/etc/config/$name" ] || exit 1
+  pending=$(uci changes "$name")
+  [ -z "$pending" ]
+done
 command -v chpasswd >/dev/null
-[ -f /etc/shadow ] && [ -f /etc/config/wireless ] || exit 1
-[ -z "$(uci changes wireless)" ]
+[ -f /etc/shadow ]
 [ "$(uci show wireless | grep -c '=wifi-iface$')" = 2 ]
 [ "$(uci show wireless | grep -c '=wifi-device$')" = 2 ]
 for i in 0 1; do
   [ "$(uci -q get wireless.default_radio$i.device)" = "radio$i" ]
   [ "$(uci -q get wireless.default_radio$i.network)" = lan ]
-  for field in radio$i.band radio$i.channel radio$i.country radio$i.htmode default_radio$i.ifname default_radio$i.ssid default_radio$i.mode default_radio$i.encryption; do
+  for field in radio$i.band default_radio$i.ifname default_radio$i.mode default_radio$i.encryption; do
     expected=$(uci -q -c /rom/etc/config get "wireless.$field")
     [ "$(uci -q get "wireless.$field")" = "$expected" ]
   done
@@ -28,17 +31,31 @@ IFS= read -r -t 10 hash
 printf '%s\n' "$hash" | grep -Eq '^[$]6[$][./A-Za-z0-9]{1,16}[$][./A-Za-z0-9]{86}$'
 work=/tmp/slade-apply
 mkdir "$work"
-restore=0
+restore=
+dns_service() { /etc/init.d/dnsmasq "$@"; }
+reload_config() {
+  case "$1" in
+    wireless) wifi reload ;;
+    firewall) fw4 check && fw4 reload ;;
+    dhcp) dns_service restart ;;
+  esac >/dev/null
+}
 cleanup() {
   trap - EXIT HUP INT TERM
-  if [ "$restore" = 1 ]; then
-    if ! cp -p "$work/previous" /etc/config/.slade-restore || ! mv -f /etc/config/.slade-restore /etc/config/wireless || ! wifi reload >/dev/null; then
+  if [ -n "$restore" ]; then
+    failed=0
+    for name in $restore; do
+      cp -p "$work/old-$name" /etc/config/.slade-restore &&
+        mv -f /etc/config/.slade-restore "/etc/config/$name" &&
+        reload_config "$name" || failed=1
+    done
+    if [ "$failed" = 1 ]; then
       echo RESTORE_FAILED
       exit 1
     fi
     echo ROLLED_BACK
   fi
-  rm -f "$work/previous" "$work/wireless" "$work/delta/wireless" /etc/config/.slade-new
+  rm -f "$work"/old-* "$work/wireless" "$work/dhcp" "$work/firewall" "$work/delta/"* /etc/config/.slade-new
   rm -f "$work/original" /etc/.slade-shadow "$work/etc/"* "$work/etc/.pwd.lock"
   rmdir "$work/delta" "$work/etc" "$work" 2>/dev/null || :
 }
@@ -56,10 +73,19 @@ if ! valid_hash /etc/shadow; then
   valid_hash "$work/etc/shadow"
   change_hash=1
 fi
-cp -p /etc/config/wireless "$work/previous"
-cp "$work/previous" "$work/wireless"
-chmod 600 "$work/wireless"
 stage() { uci -q -c "$work" -t "$work/delta" "$@"; }
+printf '%s' "$wireless" > "$work/wireless"
+printf '%s' "$dhcp" > "$work/dhcp"
+printf '%s' "$firewall" > "$work/firewall"
+for name in wireless dhcp firewall; do
+  cp -p "/etc/config/$name" "$work/old-$name"
+  stage export "$name" >/dev/null
+done
+[ "$(stage get firewall.outside.input)" = DROP ]
+[ "$(stage get firewall.outside.forward)" = DROP ]
+[ "$(stage get firewall.policy.forward)" = DROP ]
+[ "$(stage get firewall.inside.input)" = ACCEPT ]
+[ "$(stage get dhcp.router.ip)" = "$gateway" ]
 for i in 0 1; do
   {
     printf "set wireless.default_radio%s.key='" "$i"
@@ -72,16 +98,20 @@ for i in 0 1; do
   [ "$(stage get wireless.default_radio$i.key)" = "$psk" ]
   [ "$(stage get wireless.default_radio$i.disabled)$(stage get wireless.radio$i.disabled)" = 00 ]
 done
-[ -z "$(uci changes wireless)" ]
-cmp -s /etc/config/wireless "$work/previous"
-if ! cmp -s "$work/wireless" /etc/config/wireless; then
-  cp "$work/wireless" /etc/config/.slade-new
-  chmod 600 /etc/config/.slade-new
-  restore=1
-  mv -f /etc/config/.slade-new /etc/config/wireless
-  wifi reload >/dev/null
-fi
+for name in firewall dhcp wireless; do
+  pending=$(uci changes "$name")
+  [ -z "$pending" ]
+  cmp -s "/etc/config/$name" "$work/old-$name"
+  if ! cmp -s "$work/$name" "/etc/config/$name"; then
+    cp "$work/$name" /etc/config/.slade-new
+    chmod 600 /etc/config/.slade-new
+    restore="$name $restore"
+    mv -f /etc/config/.slade-new "/etc/config/$name"
+    reload_config "$name"
+  fi
+done
 ready() {
+  dns_service running >/dev/null || return 1
   for i in 0 1; do
     [ "$(ubus call network.wireless status | jsonfilter -e "@.radio$i.up")" = true ] || return 1
     [ -d "/sys/class/net/wlan$i" ] || return 1
@@ -102,5 +132,5 @@ if [ "$change_hash" = 1 ]; then
   cp -p "$work/etc/shadow" /etc/.slade-shadow
   mv -f /etc/.slade-shadow /etc/shadow
 fi
-restore=0
+restore=
 printf 'CONFIRMED\n'

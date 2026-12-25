@@ -60,7 +60,7 @@ exec nix shell --max-jobs 0 {source}#secretspec {source}#sops --command bash -s 
 def receiver(profile, mode):
     gateway = json.loads((profile.parent / 'rd05-home-lan/lan.json').read_text())['gateway']
     header = {'gateway': gateway, 'mode': mode, 'admin_digest': digest(profile / 'etc/dropbear/authorized_keys'),
-              'wireless_digest': digest(profile / 'etc/config/wireless')}
+              **{name: (profile / 'etc/config' / name).read_text() for name in ('wireless', 'dhcp', 'firewall')}}
     script = ''.join(f'{key}={shlex.quote(value)}\n' for key, value in header.items())
     return gateway, script + (here / 'apply.sh').read_text()
 
@@ -88,18 +88,14 @@ def main():
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--gru-secrets', default='flake/hosts/slade/secrets', help='directory relative to the Gru home directory')
     args = parser.parse_args()
+    if args.apply and (os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS')):
+        parser.error('deployment is disabled in CI')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.environ.update(SSH_ASKPASS=str(Path.home()/'.local/bin/agent-askpass'), SSH_ASKPASS_REQUIRE='force')
     gateway, script = receiver(root / '.devenv/builds/rd05-slade', 'apply' if args.apply else 'check')
-    connection = f'exec nc {gateway} 22'
-    if args.apply:
-        connection = f'ip -4 route get {gateway} | grep -q "^{gateway} dev eno2 " || exit 1; ' + connection
-    proxy = shlex.join([*ssh, 'ds2@gru', connection])
-    command = [*ssh, '-F', '/dev/null', '-o', 'ProxyCommand=' + proxy, '-o', 'HostKeyAlias=slade.lan',
-               '-o', 'IdentitiesOnly=yes', '-i', str(Path.home()/'.ssh/rd05_ed25519'),
-               '-o', 'PreferredAuthentications=publickey', 'root@' + gateway, 'sh -c ' + shlex.quote(script)]
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
+    with subprocess.Popen(router_command(gateway, args.apply, bootstrap), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
+            proc.stdin.write(script.encode() + b'\nSLADE_END\n')
             transaction(proc, (lambda: credentials(args.gru_secrets)) if args.apply else None)
         finally:
             proc.stdin.close()
@@ -109,6 +105,28 @@ def main():
                 except subprocess.TimeoutExpired:
                     proc.kill()
     print('Slade settings confirmed' if args.apply else 'Slade preflight passed; no secrets requested')
+
+
+bootstrap = """set -eu
+script=
+while IFS= read -r line; do
+  if [ "$line" = SLADE_END ]; then exec sh -c "$script"; fi
+  script="$script$line
+"
+done
+exit 1"""
+
+
+def router_command(gateway, wired, script):
+    if not re.fullmatch(r'192\.168\.[0-9]{1,3}\.1', gateway):
+        raise ValueError('invalid gateway')
+    connection = f'exec nc {gateway} 22'
+    if wired:
+        connection = f'ip -4 route get {gateway} | grep -q "^{gateway} dev eno2 " || exit 1; ' + connection
+    proxy = shlex.join([*ssh, 'ds2@gru', connection])
+    return [*ssh, '-F', '/dev/null', '-o', 'ProxyCommand=' + proxy, '-o', 'HostKeyAlias=slade.lan',
+               '-o', 'IdentitiesOnly=yes', '-i', str(Path.home()/'.ssh/rd05_ed25519'),
+               '-o', 'PreferredAuthentications=publickey', 'root@' + gateway, 'sh -c ' + shlex.quote(script)]
 
 
 if __name__ == '__main__':
