@@ -13,7 +13,7 @@ import ./_lan-plan.nix {inherit lib;} {
     };
     gru = {
       address = 3;
-      mac = "a0:36:bc:6b:87:33";
+      mac = "84:7b:57:f4:21:94";
     };
     vilgax = {
       address = 4;
