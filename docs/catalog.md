@@ -6,6 +6,14 @@
 
 `aku`, `gru`, `lich`, `tai-lung`
 
+## openwrtConfigurations
+
+`slade`
+
+## openwrtModules
+
+`slade-configuration`, `slade-hardware`
+
 ## deploy.nodes
 
 `tai-lung`
@@ -28,7 +36,7 @@
 
 ## checks.x86_64-linux
 
-`aku`, `bat-integrations`, `bat-theme`, `deploy-activate`, `deploy-schema`, `documentation`, `gru`, `gru-browsec`, `gru-desktop`, `gru-disko`, `jj-prompt`, `kakoune-workflow`, `lich`, `navidrome-public`, `nixos-aggregate-base`, `nixos-aggregate-deploy-rs`, `nixos-aggregate-desktop`, `nixos-aggregate-general`, `nixos-aggregate-sanctum`, `nixos-inventory`, `pi-runtime`, `quickshell-config`, `quickshell-network`, `quickshell-session`, `quickshell-wifi-vm`, `rd05-lab`, `rd05-release`, `rex-load-segments`, `rex-pam-runpath`, `rex-runs`, `rex-session`, `rex-ssh-guard`, `rex-terminfo`, `rex-tui`, `sanctum-invariants`, `sanctum-media-invariants`, `sanctum-media-vm`, `sanctum-ttyd-vm`, `skinem-credentials`, `skinem-gateway`, `skinem-invariants`, `skinem-probes`, `tai-lung`, `tai-lung-disko`, `tai-lung-invariants`, `tai-lung-kuma`, `tai-lung-media-extras`, `tai-lung-media-preferences`, `tai-lung-music-fetch`, `tai-lung-settings`, `tai-lung-toplevel`, `tai-lung-yandex-music`, `trackfs`, `tuicr-agent-review`, `umbriel-session-vm`, `updaterr`, `wsl-network`, `zsh-history`
+`aku`, `bat-integrations`, `bat-theme`, `deploy-activate`, `deploy-schema`, `documentation`, `gru`, `gru-browsec`, `gru-desktop`, `gru-disko`, `jj-prompt`, `kakoune-workflow`, `lich`, `navidrome-public`, `nixos-aggregate-base`, `nixos-aggregate-deploy-rs`, `nixos-aggregate-desktop`, `nixos-aggregate-general`, `nixos-aggregate-sanctum`, `nixos-inventory`, `openwrt-slade`, `pi-runtime`, `quickshell-config`, `quickshell-network`, `quickshell-session`, `quickshell-wifi-vm`, `rd05-lab`, `rd05-release`, `rex-load-segments`, `rex-pam-runpath`, `rex-runs`, `rex-session`, `rex-ssh-guard`, `rex-terminfo`, `rex-tui`, `sanctum-invariants`, `sanctum-media-invariants`, `sanctum-media-vm`, `sanctum-ttyd-vm`, `skinem-credentials`, `skinem-gateway`, `skinem-invariants`, `skinem-probes`, `tai-lung`, `tai-lung-disko`, `tai-lung-invariants`, `tai-lung-kuma`, `tai-lung-media-extras`, `tai-lung-media-preferences`, `tai-lung-music-fetch`, `tai-lung-settings`, `tai-lung-toplevel`, `tai-lung-yandex-music`, `trackfs`, `tuicr-agent-review`, `umbriel-session-vm`, `updaterr`, `wsl-network`, `zsh-history`
 
 ### Проверки модулей
 

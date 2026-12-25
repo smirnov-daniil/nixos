@@ -1,30 +1,35 @@
 {
   lib,
   plan,
+  config,
 }: let
-  ssid = "WiFi";
+  inherit (config.features) wifi firewall;
+  inherit (config.features.dns) domain;
   base = import ./_home.nix {
     inherit (plan) subnet dhcpStart dhcpLimit leaseHours;
-    wan = "dhcp";
-    dropWan = true;
-    country = "RU";
+    inherit domain;
+    inherit (config.networking) wan;
+    dropWan = firewall.wanPolicy == "DROP";
+    inherit (wifi) country;
     wifi5 = {
-      inherit ssid;
-      channel = 36;
+      inherit (wifi) ssid;
+      channel = wifi.channel5g;
     };
     wifi2 = {
-      inherit ssid;
-      channel = 6;
+      inherit (wifi) ssid;
+      channel = wifi.channel2g;
     };
   };
-  forward = port: ''
-    config redirect 'tai_lung_tcp_${toString port}'
-      option name 'Tai Lung TCP ${toString port}'
+  forward = name: port: let
+    label = lib.concatMapStringsSep " " (word: lib.toUpper (builtins.substring 0 1 word) + builtins.substring 1 (-1) word) (lib.splitString "-" name);
+  in ''
+    config redirect '${lib.replaceStrings ["-"] ["_"] name}_tcp_${toString port}'
+      option name '${label} TCP ${toString port}'
       option family 'ipv4'
       option src 'wan'
       option src_dport '${toString port}'
       option dest 'lan'
-      option dest_ip '${plan.hosts.tai-lung.ip}'
+      option dest_ip '${plan.hosts.${name}.ip}'
       option dest_port '${toString port}'
       option proto 'tcp'
       option target 'DNAT'
@@ -46,13 +51,13 @@
 in
   base
   // {
-    firewall = base.firewall + "\n" + lib.concatMapStringsSep "\n" forward [80 443];
+    firewall = base.firewall + "\n" + lib.concatStringsSep "\n" (lib.concatLists (lib.mapAttrsToList (name: rule: map (forward name) rule.tcp) firewall.forwards));
     dhcp =
       base.dhcp
       + ''
 
         config domain 'router'
-          option name '${plan.hostname}.lan'
+          option name '${plan.hostname}.${domain}'
           option ip '${plan.gateway}'
 
       ''

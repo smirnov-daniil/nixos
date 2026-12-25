@@ -22,7 +22,11 @@ class SladeTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.profile = Path(tmp.name)
+        self.profile = Path(tmp.name) / 'rd05-slade'
+        self.profile.mkdir()
+        lan = self.profile.parent / 'rd05-home-lan'
+        lan.mkdir()
+        (lan / 'firmware.pub').write_text('fixture')
         self.image = self.profile / 'signed.bin'
         self.image.write_bytes(b'fixture')
         self.digest = hashlib.sha256(self.image.read_bytes()).hexdigest().encode() + b' signed.bin'

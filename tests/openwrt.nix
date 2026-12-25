@@ -1,0 +1,43 @@
+{
+  self,
+  lib,
+  ...
+}: {
+  perSystem = {pkgs, ...}: let
+    inherit (self.openwrtConfigurations) slade;
+    evaluate = changes:
+      import ../openwrt {
+        inherit lib;
+        modules = with self.openwrtModules; [slade-hardware slade-configuration changes];
+      };
+    invalid = [
+      {hardware.device = lib.mkForce "other";}
+      {features.wifi.channel5g = lib.mkForce 6;}
+      {features.wifi.ssid = lib.mkForce "invalid'";}
+      {features.firewall.forwards.unknown.tcp = [10000];}
+      {features.firewall.forwards.gru.tcp = [80];}
+      {features.firewall.forwards.gru.tcp = [65536];}
+      {firmware.packages = lib.mkForce ["dropbear"];}
+    ];
+    changed = evaluate {
+      features.wifi.ssid = lib.mkForce "fixture";
+      features.firewall.forwards.gru.tcp = [10000];
+      features.dhcp.leaseHours = lib.mkForce 8;
+      features.dns.domain = lib.mkForce "house";
+      firmware.packages = ["kmod-wireguard"];
+    };
+  in {
+    checks.openwrt-slade = assert lib.all (changes: !(builtins.tryEval (evaluate changes)).success) invalid;
+    assert changed.config.firmware.extraPackages == ["kmod-wireguard"];
+    assert lib.hasInfix "option ssid 'fixture'" changed.profile.wireless;
+    assert lib.hasInfix "option domain 'house'" changed.profile.dhcp;
+    assert lib.hasInfix "option leasetime '8h'" changed.profile.dhcp;
+    assert lib.hasInfix "option dest_ip '${slade.plan.hosts.gru.ip}'" changed.profile.firewall;
+    assert lib.hasInfix "option dest_port '10000'" changed.profile.firewall;
+    assert changed.profile.network == slade.profile.network;
+      pkgs.runCommand "openwrt-slade-check" {} ''
+        test -f ${self.packages.${pkgs.stdenv.hostPlatform.system}.rd05-slade}/etc/config/firewall
+        touch "$out"
+      '';
+  };
+}

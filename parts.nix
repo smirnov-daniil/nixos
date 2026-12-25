@@ -6,6 +6,8 @@
 
   options = {
     flake = inputs.flake-parts.lib.mkSubmoduleOptions {
+      openwrtModules = inputs.nixpkgs.lib.mkOption {default = {};};
+      openwrtConfigurations = inputs.nixpkgs.lib.mkOption {default = {};};
       wrappersModules = inputs.nixpkgs.lib.mkOption {
         default = {};
       };

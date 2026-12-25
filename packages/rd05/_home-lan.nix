@@ -1,7 +1,9 @@
-{pkgs}: let
+{
+  pkgs,
+  host,
+}: let
   inherit (pkgs) lib;
-  plan = import ../../hosts/_home-lan.nix {inherit lib;};
-  profile = import ./_home-profile.nix {inherit lib plan;};
+  inherit (host) plan profile;
   files = {inherit (profile) network firewall dhcp;};
   fixture = {
     hostname = "router";
@@ -41,6 +43,12 @@ in
   assert lib.all (changes: !(builtins.tryEval (builtins.deepSeq (attempt changes) true)).success) invalid;
     pkgs.runCommand "rd05-home-lan" {nativeBuildInputs = [pkgs.uci];} ''
       mkdir -p "$out/etc/config" state
+      cp ${host.config.firmware.publicKey} "$out/firmware.pub"
+      cp ${pkgs.writeText "settings.json" (builtins.toJSON {
+        inherit (host.config.features.ssh) passwordAuthentication;
+        inherit (host.config.features.wifi) passwordSecret;
+        inherit (host.config.firmware) packages;
+      })} "$out/settings.json"
       cp ${pkgs.writeText "lan.json" (builtins.toJSON plan)} "$out/lan.json"
       ${lib.concatStringsSep "\n" (lib.mapAttrsToList (name: body: ''
           cp ${pkgs.writeText name body} "$out/etc/config/${name}"

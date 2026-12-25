@@ -1,5 +1,6 @@
 {
   dropWan ? false,
+  domain ? "lan",
   subnet ? 31,
   dhcpStart ? 100,
   dhcpLimit ? 150,
@@ -51,8 +52,8 @@ in
         option boguspriv '1'
         option rebind_protection '1'
         option localservice '1'
-        option domain 'lan'
-        option local '/lan/'
+        option domain '${domain}'
+        option local '/${domain}/'
         option leasefile '/tmp/dhcp.leases'
         option resolvfile '/tmp/resolv.conf.d/resolv.conf.auto'
 

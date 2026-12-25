@@ -1,18 +1,21 @@
 {
   pkgs,
+  host,
   downloads ? import ../_downloads.nix {inherit pkgs;},
   env ? import ../_build-env.nix {inherit pkgs;},
 }: let
+  inherit (host.config) firmware;
   source = import ../_source.nix {
     inherit pkgs;
-    firmwarePublicKey = pkgs.lib.removeSuffix "\n" (builtins.readFile ./firmware.pub);
+    inherit (firmware) extraPackages;
+    firmwarePublicKey = pkgs.lib.removeSuffix "\n" (builtins.readFile firmware.publicKey);
     chpasswd = true;
   };
   config = import ../_defconfig.nix {
     inherit pkgs source;
-    chpasswd = true;
+    inherit (firmware) configHash extraPackages;
   };
-  lab = import ../../../hosts/slade/_profile.nix {inherit pkgs;};
+  lab = import ../../../hosts/slade/_profile.nix {inherit pkgs host;};
   build = mode: import ../_firmware.nix {inherit pkgs downloads env source config lab mode;};
 in {
   inherit source config lab;

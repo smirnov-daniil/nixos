@@ -176,7 +176,11 @@ case "$command" in
       echo 'Choose an existing host with flake-host NAME or a devenv host profile.' >&2
       exit 2
     fi
-    build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host"
+    if [[ $host == slade ]]; then
+      build_output slade-firmware slade-firmware
+    else
+      build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host"
+    fi
     ;;
   upgrade)
     if [[ ${1:-} == slade ]]; then

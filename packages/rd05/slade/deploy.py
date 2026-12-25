@@ -60,7 +60,12 @@ exec nix shell --max-jobs 0 {source}#secretspec {source}#sops --command bash -s 
 
 def receiver(profile, mode):
     gateway = json.loads((profile.parent / 'rd05-home-lan/lan.json').read_text())['gateway']
+    settings = json.loads((profile.parent / 'rd05-home-lan/settings.json').read_text())
+    if settings['passwordSecret'] != 'wifi_psk':
+        raise ValueError('unsupported SecretSpec mapping')
     header = {'gateway': gateway, 'mode': mode, 'admin_digest': digest(profile / 'etc/dropbear/authorized_keys'),
+              'password_auth': 'on' if settings['passwordAuthentication'] else 'off',
+              'packages': ' '.join(settings['packages']),
               **{name: (profile / 'etc/config' / name).read_text() for name in ('wireless', 'dhcp', 'firewall')}}
     script = ''.join(f'{key}={shlex.quote(value)}\n' for key, value in header.items())
     return gateway, script + (here / 'apply.sh').read_text()
@@ -71,12 +76,14 @@ def expect(proc, message, timeout):
         raise RuntimeError('unexpected router state')
 
 
-def transaction(proc, get_credentials):
+def transaction(proc, get_credentials, reconnect=None):
     expect(proc, b'READY', 220)
     if get_credentials:
         proc.stdin.write(get_credentials())
         proc.stdin.flush()
         expect(proc, b'RADIOS_UP', 100)
+        if reconnect:
+            reconnect()
         proc.stdin.write(b'CONFIRM\n')
         proc.stdin.flush()
         expect(proc, b'CONFIRMED', 30)
@@ -91,7 +98,7 @@ def upgrade(gateway, profile, image, apply):
     checksum = hashlib.sha256(data).hexdigest()
     with tempfile.TemporaryDirectory() as tmp:
         public = Path(tmp) / 'firmware.pub'
-        public.write_bytes(b'untrusted comment: RD05 firmware\n' + (here / 'firmware.pub').read_bytes().strip() + b'\n')
+        public.write_bytes(b'untrusted comment: RD05 firmware\n' + (profile.parent / 'rd05-home-lan/firmware.pub').read_bytes().strip() + b'\n')
         verifier = root / '.devenv/builds/rd05-release/bin/rd05-release'
         verified = subprocess.check_output([verifier, 'verify', image.resolve(), '--public', public, '--profile', profile])
         if not verified.startswith(checksum.encode() + b' '):
@@ -161,7 +168,10 @@ def main():
     with subprocess.Popen(router_command(gateway, args.apply, bootstrap), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             proc.stdin.write(script.encode() + b'\nSLADE_END\n')
-            transaction(proc, (lambda: credentials(args.gru_secrets)) if args.apply else None)
+            def reconnect():
+                subprocess.run(router_command(gateway, True, 'test "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05'),
+                               stdin=subprocess.DEVNULL, check=True, timeout=180)
+            transaction(proc, (lambda: credentials(args.gru_secrets)) if args.apply else None, reconnect)
         finally:
             proc.stdin.close()
             if proc.poll() is None:

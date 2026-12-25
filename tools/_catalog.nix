@@ -32,6 +32,8 @@ in
     [
       "# Что экспортирует flake\n\n[Как пользоваться каталогом и обновлять его](README.md#каталог). Список описывает конфигурацию в репозитории, а не состояние работающих машин. Разделы Sanctum перечисляют включённые записи реестра, а не все службы systemd.\n"
       (section "nixosConfigurations" flake.nixosConfigurations)
+      (section "openwrtConfigurations" flake.openwrtConfigurations)
+      (section "openwrtModules" flake.openwrtModules)
       (section "deploy.nodes" flake.deploy.nodes)
       (section "nixosModules" flake.nixosModules)
       (section "wrappersModules" flake.wrappersModules)

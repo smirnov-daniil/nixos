@@ -2,6 +2,7 @@
   pkgs,
   firmwarePublicKey ? null,
   chpasswd ? false,
+  extraPackages ? [],
 }: let
   pins = import ./_pins.nix;
   feeds = import ./_feeds.nix {inherit pkgs;};
@@ -30,7 +31,7 @@ in
       ''}
       cp ${input "rd05.diffconfig"} .config
       chmod u+w .config
-      printf '\nCONFIG_PACKAGE_ucert=y\n' >> .config
+      printf '\nCONFIG_PACKAGE_ucert=y\n' >> .config${pkgs.lib.concatMapStrings (name: "\nprintf 'CONFIG_PACKAGE_${name}=y\\n' >> .config") extraPackages}
       (
         cd package/base-files/files
         ${pkgs.lib.optionalString (firmwarePublicKey != null) ''

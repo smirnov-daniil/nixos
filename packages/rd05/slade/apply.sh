@@ -6,7 +6,16 @@ export LC_ALL=C
 [ "$(uci -q get 'system.@system[0].hostname')" = slade ]
 [ "$(uci -q get network.lan.ipaddr)" = "$gateway" ]
 [ "$(sha256sum /rom/etc/dropbear/authorized_keys | cut -d' ' -f1)" = "$admin_digest" ]
-for name in wireless dhcp firewall; do
+for pkg in ${packages:?}; do
+  if [ ! -f "/rom/usr/lib/opkg/info/$pkg.control" ]; then
+    echo "Missing ROM package $pkg; rebuild and upgrade Slade first." >&2
+    exit 1
+  fi
+done
+[ "$(uci show dropbear | grep -c '=dropbear$')" = 1 ]
+[ "$(uci get dropbear.main)" = dropbear ]
+[ "$(sha256sum /etc/dropbear/authorized_keys | cut -d' ' -f1)" = "$admin_digest" ]
+for name in wireless dhcp firewall dropbear; do
   [ -f "/etc/config/$name" ] && [ ! -L "/etc/config/$name" ] || exit 1
   pending=$(uci changes "$name")
   [ -z "$pending" ]
@@ -32,12 +41,13 @@ printf '%s\n' "$hash" | grep -Eq '^[$]6[$][./A-Za-z0-9]{1,16}[$][./A-Za-z0-9]{86
 work=/tmp/slade-apply
 mkdir "$work"
 restore=
-dns_service() { /etc/init.d/dnsmasq "$@"; }
+service_action() { "/etc/init.d/$1" "$2"; }
 reload_config() {
   case "$1" in
     wireless) wifi reload ;;
     firewall) fw4 check && fw4 reload ;;
-    dhcp) dns_service restart ;;
+    dhcp) service_action dnsmasq restart ;;
+    dropbear) service_action dropbear reload ;;
   esac >/dev/null
 }
 cleanup() {
@@ -55,7 +65,7 @@ cleanup() {
     fi
     echo ROLLED_BACK
   fi
-  rm -f "$work"/old-* "$work/wireless" "$work/dhcp" "$work/firewall" "$work/delta/"* /etc/config/.slade-new
+  rm -f "$work"/old-* "$work/wireless" "$work/dhcp" "$work/firewall" "$work/dropbear" "$work/delta/"* /etc/config/.slade-new
   rm -f "$work/original" /etc/.slade-shadow "$work/etc/"* "$work/etc/.pwd.lock"
   rmdir "$work/delta" "$work/etc" "$work" 2>/dev/null || :
 }
@@ -77,7 +87,12 @@ stage() { uci -q -c "$work" -t "$work/delta" "$@"; }
 printf '%s' "$wireless" > "$work/wireless"
 printf '%s' "$dhcp" > "$work/dhcp"
 printf '%s' "$firewall" > "$work/firewall"
-for name in wireless dhcp firewall; do
+cp /etc/config/dropbear "$work/dropbear"
+for field in PasswordAuth RootPasswordAuth; do
+  stage set "dropbear.main.$field=${password_auth:?}"
+done
+stage commit dropbear
+for name in wireless dhcp firewall dropbear; do
   cp -p "/etc/config/$name" "$work/old-$name"
   stage export "$name" >/dev/null
 done
@@ -98,7 +113,7 @@ for i in 0 1; do
   [ "$(stage get wireless.default_radio$i.key)" = "$psk" ]
   [ "$(stage get wireless.default_radio$i.disabled)$(stage get wireless.radio$i.disabled)" = 00 ]
 done
-for name in firewall dhcp wireless; do
+for name in firewall dhcp wireless dropbear; do
   pending=$(uci changes "$name")
   [ -z "$pending" ]
   cmp -s "/etc/config/$name" "$work/old-$name"
@@ -111,7 +126,8 @@ for name in firewall dhcp wireless; do
   fi
 done
 ready() {
-  dns_service running >/dev/null || return 1
+  service_action dnsmasq running >/dev/null || return 1
+  service_action dropbear running >/dev/null || return 1
   for i in 0 1; do
     [ "$(ubus call network.wireless status | jsonfilter -e "@.radio$i.up")" = true ] || return 1
     [ -d "/sys/class/net/wlan$i" ] || return 1
@@ -124,7 +140,7 @@ until ready; do
   sleep 1
 done
 printf 'RADIOS_UP\n'
-IFS= read -r -t 45 response
+IFS= read -r -t 200 response
 [ "$response" = CONFIRM ]
 ready
 if [ "$change_hash" = 1 ]; then

@@ -61,7 +61,7 @@
       ];
     };
     inventory = assert lib.assertMsg (lib.allUnique keys) "NixOS modules must have distinct import keys.";
-    assert lib.assertMsg (hostNames == builtins.attrNames self.nixosConfigurations) "Host profiles must match nixosConfigurations";
+    assert lib.assertMsg (hostNames == lib.sort builtins.lessThan (builtins.attrNames self.nixosConfigurations ++ builtins.attrNames self.openwrtConfigurations)) "Host profiles must match NixOS and OpenWrt configurations";
     assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
     assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate entry in Sanctum serviceNames.";

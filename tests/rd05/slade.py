@@ -21,6 +21,8 @@ shadow.chmod(0o600)
 wireless = Path('/etc/config/wireless')
 for name in ('wireless', 'network', 'dhcp', 'firewall'):
     shutil.copyfile('/rom/etc/config/' + name, '/etc/config/' + name)
+shutil.copytree('/rom/etc/dropbear', '/etc/dropbear')
+Path('/etc/config/dropbear').write_text("config dropbear 'main'\n option PasswordAuth 'on'\n option Port '22'\n")
 Path('/etc/config/system').write_text("config system\n option hostname 'slade'\n")
 psk = " Slade ' $() \\ # ; `false` \" "
 hashed = '$6$fixture$' + 'a' * 86
@@ -48,12 +50,13 @@ wifi() { echo reload >> /tmp/reloads; }
 ubus() { echo true; }
 jsonfilter() { cat; }
 '''
-    script = script.replace('dns_service() { /etc/init.d/dnsmasq "$@"; }', 'dns_service() { echo "$1" >> /tmp/dns; }')
+    script = script.replace('service_action() { "/etc/init.d/$1" "$2"; }', 'service_action() { echo "$1 $2" >> /tmp/dns; }')
+    script = script.replace('/rom/usr/lib/opkg/info/$pkg.control', '/tmp/sysinfo/board_name')
     return subprocess.Popen(['ash', '-c', mocks + extra + '\n' + script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
 
 
 def snapshot():
-    return tuple(Path('/etc/config', name).read_bytes() for name in ('dhcp', 'firewall', 'wireless')) + (shadow.read_bytes(),)
+    return tuple(Path('/etc/config', name).read_bytes() for name in ('dhcp', 'firewall', 'wireless', 'dropbear')) + (shadow.read_bytes(),)
 
 
 def reject(data, extra='', rollback=True):
@@ -75,6 +78,23 @@ with start('check') as proc:
 assert snapshot() == initial
 reject(body, 'fw4() { if [ "$1" = check ] && ! grep -q obsolete /etc/config/firewall; then return 1; fi; }')
 reject(body, 'uci() { return 1; }', False)
+reject(body, 'service_action() { if [ "$1 $2" = "dropbear reload" ] && [ "$(uci get dropbear.main.PasswordAuth)" = off ]; then return 1; fi; }')
+
+
+def lost_connection():
+    raise ConnectionError('reconnect failed')
+
+
+with start() as proc:
+    try:
+        deploy.transaction(proc, lambda: body, lost_connection)
+    except ConnectionError:
+        pass
+    else:
+        raise AssertionError('missing SSH confirmation')
+    proc.stdin.close()
+    assert proc.wait(timeout=12) != 0
+assert snapshot() == initial
 reject(body, 'ubus() { echo false; }; sleep() { :; }')
 reject(body)
 reject(body + b'NO\n')
@@ -89,6 +109,9 @@ assert shadow.read_text().split(':')[1] == hashed
 assert wireless.stat().st_mode & 0o077 == 0
 for name in ('dhcp', 'firewall'):
     assert Path('/etc/config', name).read_bytes() == Path('/rom/etc/config', name).read_bytes()
+for field in ('PasswordAuth', 'RootPasswordAuth'):
+    assert subprocess.check_output(['uci', 'get', 'dropbear.main.' + field]).strip() == b'off'
+assert subprocess.check_output(['uci', 'get', 'dropbear.main.Port']).strip() == b'22'
 applied = snapshot()
 fw = Path('/tmp/fw').read_bytes()
 dns = Path('/tmp/dns').read_text().count('restart')
@@ -98,4 +121,4 @@ assert snapshot() == applied
 assert Path('/tmp/fw').read_bytes() == fw and Path('/tmp/dns').read_text().count('restart') == dns
 reject(deploy.payload('another fixture', hashed))
 assert snapshot() == applied
-print('Dual-band credentials, hash, unchanged repeat and rollback after rotation OK')
+print('Dual-band credentials, Dropbear rollback, reconnect failure, unchanged repeat and rotation OK')

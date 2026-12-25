@@ -57,7 +57,6 @@ in {
     names = (import ./tools/_sources.nix).hostNames ./.;
     hosts = lib.genAttrs names (host: {module.env.FLAKE_HOST = host;});
     other = {
-      slade.module.env.FLAKE_HOST = "slade";
       claude.module = import ./tools/_claude.nix;
       ci.module = {lib, ...}: {
         languages.nix.lsp.enable = false;
