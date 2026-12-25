@@ -24,7 +24,7 @@
 
 ## packages.x86_64-linux
 
-`bat`, `bat-man-pager`, `batfd`, `batgrep`, `batman`, `battail`, `batwatch`, `browsec`, `completions`, `deploy-rs`, `desktop`, `environment`, `fzf`, `fzf-files`, `fzf-history`, `ghostty`, `git`, `gru-icons`, `helix`, `jjui`, `jujutsu`, `kakoune`, `microbin-nord`, `nh`, `niri`, `nix-check-bin`, `oh-my-posh`, `pi`, `pi-unwrapped`, `quickshellWrapped`, `rd05-build-env`, `rd05-defconfig`, `rd05-downloads`, `rd05-firmware`, `rd05-lab`, `rd05-net-test`, `rd05-prepare`, `rd05-release`, `rd05-source`, `rex`, `rex-tui`, `sanctum-music`, `shell-completions`, `skinem-server`, `terminal`, `trackfs`, `tuicr`, `tuicr-agent-review`, `updaterr`, `zen-browser`, `zen-browser-plain`, `zsh`, `zsh-histdb`
+`bat`, `bat-man-pager`, `batfd`, `batgrep`, `batman`, `battail`, `batwatch`, `browsec`, `completions`, `deploy-rs`, `desktop`, `environment`, `fzf`, `fzf-files`, `fzf-history`, `ghostty`, `git`, `gru-icons`, `helix`, `jjui`, `jujutsu`, `kakoune`, `microbin-nord`, `nh`, `niri`, `nix-check-bin`, `oh-my-posh`, `pi`, `pi-unwrapped`, `quickshellWrapped`, `rd05-build-env`, `rd05-defconfig`, `rd05-downloads`, `rd05-firmware`, `rd05-home-example`, `rd05-lab`, `rd05-net-test`, `rd05-prepare`, `rd05-release`, `rd05-source`, `rex`, `rex-tui`, `sanctum-music`, `shell-completions`, `skinem-server`, `terminal`, `trackfs`, `tuicr`, `tuicr-agent-review`, `updaterr`, `zen-browser`, `zen-browser-plain`, `zsh`, `zsh-histdb`
 
 ## checks.x86_64-linux
 

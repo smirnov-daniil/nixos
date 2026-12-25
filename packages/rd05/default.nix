@@ -3,6 +3,7 @@
     profile = import ./_network.nix;
     overlay = import ./_overlay.nix {inherit pkgs;};
     lab = overlay (profile {});
+    homeExample = import ./_home-example.nix {inherit pkgs;};
     source = import ./_source.nix {inherit pkgs;};
     downloads = import ./_downloads.nix {inherit pkgs;};
     release = import ./_release.nix {inherit pkgs downloads;};
@@ -13,6 +14,7 @@
     packages =
       {
         rd05-lab = lab;
+        rd05-home-example = homeExample;
         rd05-source = source;
         rd05-downloads = downloads;
         rd05-defconfig = config;
@@ -20,7 +22,7 @@
       // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         rd05-build-env = env;
         rd05-release = release.package;
-        rd05-net-test = import ./_net-test.nix {inherit pkgs downloads lab;};
+        rd05-net-test = import ./_net-test.nix {inherit pkgs downloads lab homeExample;};
         rd05-prepare = firmware "prepare";
         rd05-firmware = firmware "world";
       };
