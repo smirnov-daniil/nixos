@@ -34,6 +34,7 @@ in {
       exec "$DEVENV_ROOT/.devenv/builds/rd05-net-test/bin/rd05-net-test"
     '';
     rd05-firmware.exec = command "build rd05-firmware";
+    slade-build.exec = command "build slade-firmware";
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
     flake-deploy.exec = command "deploy";

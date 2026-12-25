@@ -1,6 +1,7 @@
 {
   pkgs,
   firmwarePublicKey ? null,
+  chpasswd ? false,
 }: let
   pins = import ./_pins.nix;
   feeds = import ./_feeds.nix {inherit pkgs;};
@@ -23,6 +24,10 @@ in
         cp -R package scripts target "$out/"
       )
       sha256sum --quiet -c "$TMPDIR/files"
+      ${pkgs.lib.optionalString chpasswd ''
+        substituteInPlace package/utils/busybox/Config-defaults.in \
+          --replace-fail $'config BUSYBOX_DEFAULT_CHPASSWD\n\tbool\n\tdefault n' $'config BUSYBOX_DEFAULT_CHPASSWD\n\tbool\n\tdefault y'
+      ''}
       cp ${input "rd05.diffconfig"} .config
       chmod u+w .config
       printf '\nCONFIG_PACKAGE_ucert=y\n' >> .config

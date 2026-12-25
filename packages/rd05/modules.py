@@ -57,6 +57,9 @@ assert 'CONFIG_MODULE_STRIPPED=y' in config
 print('CONFIG_MODULE_STRIPPED=y: runtime vermagic check disabled')
 print(len(mods), 'MIPS32r2 LE modules, including rtl8192cd, vermagic', magic.pop().decode(), 'OpenWrt ABI', abi)
 if Path('/tmp/lab').is_dir():
-    for path in ['etc/config/' + p for p in ['network', 'dhcp', 'firewall', 'wireless']] + ['etc/uci-defaults/zz-rd05-lab']:
+    overlay = Path('/tmp/lab')
+    if (overlay / 'etc/uci-defaults/zz-slade').exists():
+        assert any(p.endswith('/chpasswd') for p in files)
+    for path in sorted(str(p.relative_to(overlay)) for p in overlay.rglob('*') if p.is_file()):
         assert unpack('-cat', path) == (Path('/tmp/lab') / path).read_bytes(), path
         print('SquashFS matches overlay:', path)

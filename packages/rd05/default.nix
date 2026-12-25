@@ -10,6 +10,7 @@
     release = import ./_release.nix {inherit pkgs downloads;};
     config = import ./_defconfig.nix {inherit pkgs source;};
     env = import ./_build-env.nix {inherit pkgs;};
+    slade = import ./slade/_build.nix {inherit pkgs downloads env;};
     firmware = mode: import ./_firmware.nix {inherit pkgs env source downloads config lab mode;};
   in {
     packages =
@@ -29,6 +30,8 @@
         rd05-build-env = env;
         rd05-release = release.package;
         rd05-net-test = import ./_net-test.nix {inherit pkgs downloads lab homeExample homeLan;};
+        slade-firmware = slade.world;
+        slade-prepare = slade.prepare;
         rd05-prepare = firmware "prepare";
         rd05-firmware = firmware "world";
       };
