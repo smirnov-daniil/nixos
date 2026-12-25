@@ -156,11 +156,18 @@ case "$command" in
     fi
     ;;
   build)
+    if [[ $# == 0 && ${FLAKE_HOST:-} =~ ^(tai-lung|slade)$ ]]; then
+      set -- "$FLAKE_HOST"
+    fi
     if [[ $# != 1 || ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
       echo 'Usage: flake-build <package-output>, e.g. environment' >&2
       exit 2
     fi
-    build_output "$1" "$1"
+    case "$1" in
+      slade) build_output slade-firmware slade-firmware ;;
+      tai-lung) build_output "nixosConfigurations.$1.config.system.build.toplevel" "host-$1" ;;
+      *) build_output "$1" "$1" ;;
+    esac
     ;;
   host)
     host=${1:-${FLAKE_HOST:-}}
@@ -170,6 +177,22 @@ case "$command" in
       exit 2
     fi
     build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host"
+    ;;
+  upgrade)
+    if [[ ${1:-} == slade ]]; then
+      shift
+    elif [[ ${FLAKE_HOST:-} != slade ]]; then
+      echo 'Only Slade supports flake-upgrade.' >&2
+      exit 2
+    fi
+    if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} || $# -lt 1 || $# -gt 2 || ! -f $1 || ( $# == 2 && $2 != --apply ) ]]; then
+      echo 'Outside CI use: flake-upgrade slade SIGNED_IMAGE [--apply]' >&2
+      exit 2
+    fi
+    build_output rd05-release rd05-release
+    build_output rd05-slade rd05-slade
+    build_output rd05-home-lan rd05-home-lan
+    exec python3 -I "$DEVENV_ROOT/packages/rd05/slade/deploy.py" upgrade "$@"
     ;;
   deploy|deploy-check|deploy-route)
     mode=auto
@@ -187,6 +210,28 @@ case "$command" in
       fi
     fi
     node=$(deployment_node "$@")
+    if [[ $node == slade ]]; then
+      if [[ $mode != auto ]]; then
+        echo 'Slade uses verified SSH through Gru, not Tai Lung route flags.' >&2
+        exit 2
+      fi
+      if [[ $command == deploy-check ]]; then
+        source=$(source_snapshot)
+        nix eval --raw "path:$source#rd05-slade.drvPath" --no-write-lock-file \
+          --option allow-import-from-derivation false "${skinem_input_flags[@]}"
+        echo
+        exit 0
+      fi
+      if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} ]]; then
+        echo 'Slade SSH is disabled in CI.' >&2
+        exit 2
+      fi
+      build_output rd05-slade rd05-slade
+      build_output rd05-home-lan rd05-home-lan
+      args=()
+      if [[ $command == deploy ]]; then args+=(--apply); fi
+      exec python3 -I "$DEVENV_ROOT/packages/rd05/slade/deploy.py" settings "${args[@]}"
+    fi
     if [[ $command == deploy ]]; then
       if [[ -n ${CI:-} || -n ${GITHUB_ACTIONS:-} ]]; then
         echo 'Deployment is disabled in CI.' >&2
@@ -208,7 +253,7 @@ case "$command" in
     fi
     ;;
   *)
-    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|test (--list|CHECK)|build PACKAGE|host HOST|deploy-check [NODE]|deploy-route [--ssh|--lan [IP]] [NODE]|deploy [--ssh|--lan [IP]] [NODE]}' >&2
+    echo 'Usage: bash tools/flake-dev.sh {format [--check]|eval|check|test (--list|CHECK)|build PACKAGE|host HOST|upgrade slade IMAGE [--apply]|deploy-check [NODE]|deploy-route [--ssh|--lan [IP]] [NODE]|deploy [--ssh|--lan [IP]] [NODE]}' >&2
     exit 2
     ;;
 esac

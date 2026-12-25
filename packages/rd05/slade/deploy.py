@@ -9,6 +9,7 @@ import select
 import shlex
 import subprocess
 import sys
+import tempfile
 
 
 here = Path(__file__).resolve().parent
@@ -83,16 +84,80 @@ def transaction(proc, get_credentials):
         raise RuntimeError('router command failed')
 
 
+def upgrade(gateway, profile, image, apply):
+    if not image.is_file() or image.stat().st_size > 0x820000:
+        raise ValueError('invalid image')
+    data = image.read_bytes()
+    checksum = hashlib.sha256(data).hexdigest()
+    with tempfile.TemporaryDirectory() as tmp:
+        public = Path(tmp) / 'firmware.pub'
+        public.write_bytes(b'untrusted comment: RD05 firmware\n' + (here / 'firmware.pub').read_bytes().strip() + b'\n')
+        verifier = root / '.devenv/builds/rd05-release/bin/rd05-release'
+        verified = subprocess.check_output([verifier, 'verify', image.resolve(), '--public', public, '--profile', profile])
+        if not verified.startswith(checksum.encode() + b' '):
+            raise ValueError('image changed')
+        trust = digest(public)
+    boot = 'cat /proc/sys/kernel/random/boot_id'
+    checks = f'''set -eu
+test "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05
+test "$(uci -q get 'system.@system[0].hostname')" = slade
+test "$(uci -q get network.lan.ipaddr)" = {gateway}
+test "$(sha256sum /rom/etc/rd05/firmware.pub | cut -d' ' -f1)" = {trust}
+test "$(sha256sum /rom/etc/dropbear/authorized_keys | cut -d' ' -f1)" = {digest(profile / 'etc/dropbear/authorized_keys')}
+grep -q ' 002f0000 00010000 "kernel"$' /proc/mtd
+grep -q ' 00530000 00010000 "rootfs"$' /proc/mtd
+grep -q ' 00780000 00010000 "rootfs_data"$' /proc/mtd
+'''
+    script = checks + f'''umask 077
+awk '$2=="/tmp" && $3=="tmpfs" {{ok=1}} END{{exit !ok}}' /proc/mounts
+awk '/MemAvailable:/ {{ok=$2>24576}} END{{exit !ok}}' /proc/meminfo
+test ! -e /tmp/slade-apply
+d=$(mktemp -d /tmp/slade-upgrade.XXXXXX)
+trap 'rm -f "$d/image.bin"; rmdir "$d"' EXIT
+cat > "$d/image.bin"
+test "$(sha256sum "$d/image.bin" | cut -d' ' -f1)" = {checksum}
+/sbin/sysupgrade -T -n "$d/image.bin" >&2
+{boot}
+'''
+    if apply:
+        script += 'exec /sbin/sysupgrade -n "$d/image.bin" >&2\n'
+    result = subprocess.run(router_command(gateway, apply, script), input=data, stdout=subprocess.PIPE, timeout=420)
+    previous = result.stdout.strip()
+    if not re.fullmatch(rb'[a-f0-9-]{36}', previous) or result.returncode not in ((0, 255) if apply else (0,)):
+        raise RuntimeError('upgrade validation failed')
+    if not apply:
+        print(f'Slade verified {checksum}; no installation requested')
+        return
+    print('Upgrade requested. After reboot, press Enter to verify Slade. Do not retry flashing on disconnect.', flush=True)
+    input()
+    for name in ('network', 'dhcp', 'wireless', 'firewall'):
+        checks += f"""test "$(sha256sum /rom/etc/config/{name} | cut -d' ' -f1)" = {digest(profile / 'etc/config' / name)}\n"""
+    current = subprocess.check_output(router_command(gateway, True, checks + boot), timeout=220).strip()
+    if not re.fullmatch(rb'[a-f0-9-]{36}', current) or current == previous:
+        raise RuntimeError('reboot not confirmed')
+    print('Slade reboot and ROM profile verified. Check live settings separately.')
+
+
 def main():
-    parser = argparse.ArgumentParser(description='Check Slade over SSH. Only --apply requests secrets and changes the device.')
-    parser.add_argument('--apply', action='store_true')
-    parser.add_argument('--gru-secrets', default='flake/hosts/slade/secrets', help='directory relative to the Gru home directory')
+    parser = argparse.ArgumentParser(description='Check Slade over SSH. Only --apply changes the device.')
+    commands = parser.add_subparsers(dest='action', required=True)
+    settings = commands.add_parser('settings', allow_abbrev=False)
+    settings.add_argument('--gru-secrets', default='flake/hosts/slade/secrets', help='directory relative to the Gru home directory')
+    firmware = commands.add_parser('upgrade', allow_abbrev=False)
+    firmware.add_argument('image', type=Path)
+    for command in (settings, firmware):
+        command.add_argument('--apply', action='store_true')
     args = parser.parse_args()
-    if args.apply and (os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS')):
+    if os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'):
         parser.error('deployment is disabled in CI')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     os.environ.update(SSH_ASKPASS=str(Path.home()/'.local/bin/agent-askpass'), SSH_ASKPASS_REQUIRE='force')
-    gateway, script = receiver(root / '.devenv/builds/rd05-slade', 'apply' if args.apply else 'check')
+    profile = root / '.devenv/builds/rd05-slade'
+    gateway, script = receiver(profile, 'apply' if args.apply else 'check')
+    if args.action == 'upgrade':
+        if args.apply and not sys.stdin.isatty():
+            parser.error('firmware installation requires an interactive terminal')
+        return upgrade(gateway, profile, args.image, args.apply)
     with subprocess.Popen(router_command(gateway, args.apply, bootstrap), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             proc.stdin.write(script.encode() + b'\nSLADE_END\n')
@@ -132,5 +197,5 @@ def router_command(gateway, wired, script):
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError):
-        sys.exit('Slade check or deployment failed. Check the SSH trust, profile and device state before retrying.')
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, KeyError, EOFError):
+        sys.exit('Slade operation not confirmed. Check SSH trust, the profile and device state before retrying.')

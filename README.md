@@ -46,7 +46,18 @@ The minimum supported devenv version is set in [devenv.yaml](devenv.yaml). Check
 
 See [Deploying Tai Lung from Gru](hosts/tai-lung/README.md) for normal deployment, first activation, recovery and direct LAN commands.
 
-Use the declared deploy-rs node, currently `tai-lung`. A host profile selects a target; it does not create a deployment node or enable SSH access.
+Select `tai-lung` (NixOS via deploy-rs) or `slade` (OpenWrt via Gru) by name or with `devenv --profile HOST`. A profile only selects a target. It does not enable SSH access.
+
+| Command | Tai Lung | Slade |
+| --- | --- | --- |
+| `flake-build HOST` | Build the NixOS system | Build the unsigned-for-release firmware locally (large build, use Gru) |
+| `flake-deploy-check HOST` | Evaluate the activation derivation | Evaluate the router profile derivation |
+| `flake-deploy-route HOST` | Probe the route | Check the installed Slade profile over SSH without requesting SOPS credentials |
+| `flake-deploy HOST` | Activate NixOS | Apply DHCP, DNS, firewall, port forwards, wireless and credentials, not firmware |
+
+Run these via `devenv shell`. Both deploy commands apply immediately. See [Slade deployment](packages/rd05/slade/deploy.py) and the RD05 section below for prerequisites. The following deploy-rs examples and routing options are specific to Tai Lung.
+
+For subsequent Slade releases only, run `devenv shell flake-upgrade slade SIGNED_IMAGE` to verify the signature, compare the embedded profile, and run `sysupgrade -T -n` in RAM. Supply a separately signed file, not the build output. Only `devenv shell -- flake-upgrade slade SIGNED_IMAGE --apply` requests a flash write, via Gru Ethernet, in an interactive terminal. This uses `sysupgrade -n` without a settings backup. Do not rely on preservation or erasure of the separate overlay. Keep recovery access and backups; there is no firmware rollback. After reboot, press Enter to check the boot ID and ROM settings over trusted SSH. If trust changes, verify the new key independently. Check live settings separately. Do not use this command for the first transition from Et3rix.
 
 ```bash
 # Local preflight only: evaluate the target and activation derivation, no SSH/build.

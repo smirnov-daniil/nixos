@@ -236,6 +236,27 @@ fi
             os.close(slave)
             os.close(master)
 
+    def test_slade_check_uses_only_the_local_profile(self):
+        result = self.run_command("deploy-check", FLAKE_HOST="slade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval"])
+        self.assertIn("path:/nix/store/fixture-source#rd05-slade.drvPath", self.calls()[-1])
+
+    def test_host_build_dispatch(self):
+        for host, output in [("slade", "slade-firmware"), ("tai-lung", "nixosConfigurations.tai-lung.config.system.build.toplevel")]:
+            result = self.run_command("build", host)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.calls()[-1][1], "path:/nix/store/fixture-source#" + output)
+
+    def test_slade_guards_before_build(self):
+        for args in [("deploy", "--lan", "slade"), ("deploy", "--ssh", "slade"),
+                     ("upgrade", "tai-lung", "image"), ("upgrade", "slade"),
+                     ("upgrade", "slade", "image", "--force"), ("deploy", "slade", "--apply")]:
+            self.assertEqual(self.run_command(*args).returncode, 2, args)
+        for args in [("deploy", "slade"), ("deploy-route", "slade"), ("upgrade", "slade", str(COMMAND), "--apply")]:
+            self.assertEqual(self.run_command(*args, CI="1").returncode, 2, args)
+        self.assertFalse(self.log.exists())
+
     def test_deploy_check_only_evaluates_the_selected_activation(self):
         result = self.run_command("deploy-check", FLAKE_HOST="tai-lung")
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -39,7 +39,7 @@ in {
       set -eu
       flake-build rd05-slade
       flake-build rd05-home-lan
-      exec python3 -I "$DEVENV_ROOT/packages/rd05/slade/deploy.py" "$@"
+      exec python3 -I "$DEVENV_ROOT/packages/rd05/slade/deploy.py" settings "$@"
     '';
     slade-deploy-test.exec = ''
       set -eu
@@ -49,6 +49,7 @@ in {
     flake-host.exec = command "host";
     flake-deploy-check.exec = command "deploy-check";
     flake-deploy.exec = command "deploy";
+    flake-upgrade.exec = command "upgrade";
     flake-deploy-route.exec = command "deploy-route";
   };
 
@@ -56,6 +57,7 @@ in {
     names = (import ./tools/_sources.nix).hostNames ./.;
     hosts = lib.genAttrs names (host: {module.env.FLAKE_HOST = host;});
     other = {
+      slade.module.env.FLAKE_HOST = "slade";
       claude.module = import ./tools/_claude.nix;
       ci.module = {lib, ...}: {
         languages.nix.lsp.enable = false;
@@ -101,6 +103,6 @@ in {
   enterShell = ''
     echo 'flake: flake-fmt | flake-eval | flake-build PACKAGE | flake-host HOST' >&2
     echo 'Tests: devenv test | flake-test --list | flake-test CHECK | devenv --profile full test' >&2
-    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (no confirmation prompt)' >&2
+    echo 'Deploy: flake-deploy-check NODE (local); flake-deploy NODE (applies immediately); flake-upgrade slade IMAGE [--apply]' >&2
   '';
 }

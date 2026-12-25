@@ -6,7 +6,10 @@ reject() {
     exit 1
   fi
 }
-mkdir -p root/etc/rd05
+mkdir -p root/etc/{rd05,config,dropbear,uci-defaults}
+for item in config/{network,dhcp,wireless,firewall} dropbear/authorized_keys uci-defaults/{zz-rd05-lab,zz-slade}; do
+  printf '%s\n' "$item" > "root/etc/$item"
+done
 usign -G -s signer -p trusted.pub
 usign -G -s other -p other.pub
 cp trusted.pub root/etc/rd05/firmware.pub
@@ -36,6 +39,9 @@ chmod 600 signer
 "${sign[@]}" --public trusted.pub --secret signer --sha256 "$hash"
 reject "${sign[@]}" --public trusted.pub --secret signer --sha256 "$hash"
 rd05-release verify release.bin --public trusted.pub
+rd05-release verify release.bin --public trusted.pub --profile root
+printf 'changed\n' >> root/etc/config/firewall
+reject rd05-release verify release.bin --public trusted.pub --profile root
 reject rd05-release verify release.bin --public other.pub
 reject rd05-release verify payload --public trusted.pub
 fwtool -T -s /dev/null release.bin | cmp - payload

@@ -57,6 +57,11 @@ def release(args, work):
     if args.action == 'verify':
         verify(data, public, work)
         inspect_image(work / 'payload', public)
+        if args.profile:
+            for name in ('config/network', 'config/firewall', 'config/dhcp', 'config/wireless',
+                         'dropbear/authorized_keys', 'uci-defaults/zz-slade', 'uci-defaults/zz-rd05-lab'):
+                embedded = run('unsquashfs', '-processors', '1', '-offset', '3080192', '-cat', work / 'payload', 'etc/' + name)
+                require(embedded == (args.profile / 'etc' / name).read_bytes(), 'profile mismatch: ' + name)
     else:
         require(hashlib.sha256(data).hexdigest() == args.sha256, 'unexpected input SHA-256')
         info = args.secret.lstat()
@@ -91,7 +96,9 @@ for action in ('verify', 'sign'):
     command = commands.add_parser(action)
     command.add_argument('image', type=Path)
     command.add_argument('--public', required=True, type=Path)
-    if action == 'sign':
+    if action == 'verify':
+        command.add_argument('--profile', type=Path)
+    else:
         command.add_argument('--secret', required=True, type=Path)
         command.add_argument('--sha256', required=True)
         command.add_argument('--output', required=True, type=Path)
