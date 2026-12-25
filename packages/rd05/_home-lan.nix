@@ -1,24 +1,8 @@
 {pkgs}: let
   inherit (pkgs) lib;
   plan = import ../../hosts/_home-lan.nix {inherit lib;};
-  base = import ./_network.nix {inherit (plan) subnet dhcpStart dhcpLimit leaseHours;};
-  reservations = lib.concatStringsSep "\n" (lib.mapAttrsToList (name: host: ''
-      config host 'lease_${builtins.replaceStrings ["-"] ["_"] name}'
-        option name '${name}'
-        option mac '${host.mac}'
-        option ip '${host.ip}'
-        option dns '1'
-        option broadcast '${
-        if host.broadcast
-        then "1"
-        else "0"
-      }'
-    '')
-    plan.hosts);
-  files = {
-    inherit (base) network firewall;
-    dhcp = base.dhcp + "\n" + reservations;
-  };
+  profile = import ./_home-profile.nix {inherit lib plan;};
+  files = {inherit (profile) network firewall dhcp;};
   fixture = {
     subnet = 31;
     dhcpStart = 6;
