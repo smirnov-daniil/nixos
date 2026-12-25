@@ -8,6 +8,16 @@
   node = self.nixosConfigurations.tai-lung;
   bindings = (import ../hosts/_secrets.nix).tai-lung;
   provider = bindings.pecunia.fetch.PROVERKACHEKA_TOKEN;
+  intake = role: let
+    unit = "pecunia-${role}";
+    service = node.config.systemd.services.${unit}.serviceConfig;
+    credentials = lib.mapAttrsToList (id: key: let
+      secret = node.config.sops.secrets.${key};
+    in
+      assert secret.restartUnits == ["${unit}.service"]; "${id}:${secret.path}")
+    bindings.pecunia.${role};
+  in
+    service.User == unit && service.LoadCredential == credentials;
   deploy = self.deploy.nodes.tai-lung or null;
   target = node.config.features.deploy-rs.server;
   deployment = config: let
@@ -149,6 +159,11 @@ in
   assert custom.sanctum.skinem.secrets.TELEGRAM_BOT_TOKEN != bindings.pecunia.bot.TELEGRAM_BOT_TOKEN;
   assert lib.elem "PROVERKACHEKA_TOKEN:${custom.sops.secrets.${provider}.path}" custom.systemd.services.skinem-server.serviceConfig.LoadCredential;
   assert !(node.config.systemd.services.pecunia.serviceConfig ? LoadCredential);
+  assert intake "api" && intake "bot";
+  assert node.config.systemd.services.pecunia-api.serviceConfig.IPAddressDeny == "any";
+  assert lib.hasSuffix " serve --https=9444 http://127.0.0.1:5018" node.config.systemd.services.pecunia-https.serviceConfig.ExecStart;
+  assert !(reduced.systemd.services ? pecunia-https);
+  assert !lib.elem 5018 node.config.networking.firewall.allowedTCPPorts;
   assert deploy.hostname == "tai-lung" && deploy.profiles.system.user == "root";
   assert deploy.interactiveSudo == !target.enable;
   assert (deployment reduced).sshUser == reduced.preferences.user.name;

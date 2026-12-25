@@ -4,7 +4,7 @@
 
 ## С чего начать
 
-Понадобятся Nix с поддержкой flakes и [devenv](../README.md#development-environment). Если доступа к закрытым исходникам нет, начни с `devenv --profile ci test`. Для полного вычисления flake нужны закреплённые версии `skinem` и `browsec-headless` в Nix store либо доступ к их репозиториям. [Как устроены входы и CI](../README.md#github-actions).
+Понадобятся Nix с поддержкой flakes и [devenv](../README.md#development-environment). Если доступа к закрытым исходникам нет, начни с `devenv --profile ci test`. Для полного вычисления flake нужны закреплённые версии `skinem`, `browsec-headless` и `pecunia` в Nix store либо доступ к их репозиториям. [Как устроены входы и CI](../README.md#github-actions).
 
 | Задача | Команда |
 | --- | --- |

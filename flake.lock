@@ -434,6 +434,27 @@
         "url": "https://github.com/NixOS/nixpkgs/archive/3ec636362e1816bc2f0888fa0fa2c69f1bc9e504.tar.gz"
       }
     },
+    "pecunia": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798199772,
+        "narHash": "sha256-buU1WnQ7QQsKv8oUqoChNw+zLl6m3cLcy7qlTH+yp14=",
+        "ref": "master",
+        "rev": "9f6263cb292f310dfa117ed91cf5e8ae29538d37",
+        "revCount": 5,
+        "type": "git",
+        "url": "ssh://git@github.com/smirnov-daniil/pecunia.git"
+      },
+      "original": {
+        "ref": "master",
+        "type": "git",
+        "url": "ssh://git@github.com/smirnov-daniil/pecunia.git"
+      }
+    },
     "pi": {
       "inputs": {
         "bun2nix": "bun2nix",
@@ -488,6 +509,7 @@
         "nixflix": "nixflix",
         "nixos-wsl": "nixos-wsl",
         "nixpkgs": "nixpkgs_2",
+        "pecunia": "pecunia",
         "pi": "pi",
         "rex": "rex",
         "skinem": "skinem",

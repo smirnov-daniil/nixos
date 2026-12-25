@@ -122,7 +122,7 @@ The six services lose public internet access **as soon as this configuration is 
 
 The pinned client fetches the official [Desktop 1.5.3 package](https://github.com/brwinfo/desktop-release/releases/tag/v1.5.3) and checks the SHA-256 of both the download and `app.asar`. The system closure includes the public profile without installing Electron. Do not copy a Desktop session, account or key to the server.
 
-Check SSH read access to the pinned revisions of both private inputs. From the repository root on Gru, run `sops edit hosts/tai-lung/secrets/secrets.yaml` in a private terminal. Remove the obsolete top-level `xray` entry if present. Add the Premium credentials as **one JSON string** under `browsec/credentials`, not two separate YAML fields:
+Check SSH read access to the pinned revisions of all private inputs. From the repository root on Gru, run `sops edit hosts/tai-lung/secrets/secrets.yaml` in a private terminal. Remove the obsolete top-level `xray` entry if present. Add the Premium credentials as **one JSON string** under `browsec/credentials`, not two separate YAML fields:
 
 ```yaml
 browsec:
@@ -248,6 +248,12 @@ For releases whose manually split tracks must be kept, put a JSON object in `man
 Add only verified relative album paths to `sanctum.media.trackfs.mappedAlbums` in [the host configuration](../hosts/tai-lung/configuration.nix). Both TrackFS and the read-only mounts in Lidarr use that selection. A malformed, missing or unselected catalog is logged and skipped. Its original CUE image stays visible if readable. Change `sanctum.media.trackfs.folder` if the default `CUE Albums` name already contains other files. Keep the artist root writable for ordinary imports and disable automatic retagging or upgrades for virtual albums. Rescan the artist and check the track associations before removing any files.
 
 ## Pecunia
+
+The standalone module defaults to Fava only when enabled. Tai Lung also enables `sanctum.pecunia.api` and `sanctum.pecunia.bot`. Both run even without a ledger. They share the unencrypted SQLite archive in `/var/lib/pecunia-inbox` (root:pecunia-inbox, 2770, database 0660). Stop both writers before backing up the directory. Neither imports drafts into the ledger or requests receipt details online. Do not copy the archive into the flake.
+
+`pecunia-api` binds to `127.0.0.1:5018` and only receives the API token. `pecunia-bot` uses outbound Telegram long polling with a dedicated bot token and numeric personal user ID. Remove any webhook on that bot before starting it. Both use `LoadCredential` under separate users. Fava has neither inbox access nor credentials.
+
+For [iPhone shortcuts](../packages/pecunia/README.md), enable MagicDNS and HTTPS certificates in the tailnet, allow the phone to reach Tai Lung on TCP 9444 and check that this Serve port is unused. Public certificate logs can reveal the machine DNS name. With Tailscale enabled, `pecunia-https` runs foreground Tailscale Serve on port 9444, without Funnel or nginx. Set `sanctum.pecunia.api.tailnetPort = null` to keep only loopback. After activation check `systemctl is-active pecunia-api pecunia-bot pecunia-https` and confirm `tailscale serve status` shows the expected tailnet-only URL and backend. An unauthenticated request to `/v1/receipts` should return 401.
 
 [Tai Lung](../hosts/tai-lung/configuration.nix) enables [Pecunia](features/sanctum/pecunia/default.nix). Other hosts default to off. Fava runs read-only on 127.0.0.1:5017 (`sanctum.pecunia.port`). There is no nginx route or firewall opening. Local processes on the host can read the reports without authentication. Use only on a trusted host.
 

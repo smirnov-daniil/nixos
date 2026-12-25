@@ -1,12 +1,16 @@
 import ../_service.nix "pecunia" ({
   cfg,
+  config,
+  inputs,
   lib,
   pkgs,
+  self,
   ...
 }: let
   ledger = "/var/lib/pecunia/main.beancount";
 in {
-  description = "Read-only Fava for the Pecunia ledger";
+  imports = [inputs.sops-nix.nixosModules.default (import ./_intake.nix {inherit self;})];
+  description = "Read-only Fava and optional Pecunia receipt intake";
   options.port = lib.mkOption {
     type = lib.types.ints.between 1 65535;
     default = 5017;

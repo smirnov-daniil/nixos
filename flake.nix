@@ -7,6 +7,10 @@
       url = "git+ssh://git@github.com/smirnov-daniil/browsec-headless.git?ref=master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    pecunia = {
+      url = "git+ssh://git@github.com/smirnov-daniil/pecunia.git?ref=master";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     skinem.url = "git+ssh://git@github.com/smirnov-daniil/tributum.git?ref=master";
     flake-parts.url = "github:hercules-ci/flake-parts";
     deploy-rs = {
