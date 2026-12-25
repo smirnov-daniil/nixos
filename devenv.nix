@@ -23,6 +23,11 @@ in {
     flake-test.exec = command "test";
     flake-build.exec = command "build";
     rd05-prepare.exec = command "build rd05-prepare";
+    rd05-deploy-preview.exec = ''
+      set -eu
+      flake-build rd05-deploy-preview "$@"
+      exec jq . "$DEVENV_ROOT/.devenv/builds/rd05-deploy-preview"
+    '';
     rd05-net-test.exec = ''
       set -eu
       flake-build rd05-net-test "$@"

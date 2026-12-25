@@ -15,6 +15,9 @@
       {
         rd05-lab = lab;
         rd05-home-example = homeExample;
+        rd05-deploy-preview = pkgs.runCommand "rd05-deploy-preview.json" {nativeBuildInputs = [pkgs.uci pkgs.python3];} ''
+          python3 -I ${./deploy-preview.py} ${lab} ${homeExample} > "$out"
+        '';
         rd05-source = source;
         rd05-downloads = downloads;
         rd05-defconfig = config;
