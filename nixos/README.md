@@ -39,6 +39,12 @@ sudo -n systemctl restart radarr.service
 
 [The allowlist](../hosts/tai-lung/_operator.nix) grants start, stop, restart and log access for enabled Sanctum units. Use full unit names, including `cockpit.socket` for Cockpit and `seerr.service` for Jellyseerr. Feishin is static content served by nginx. When adding a service, review its privileges and logs before adding its unit. Logs can contain sensitive data. Stopping nginx cuts off public SSH and web access; restarting ttyd disconnects browser sessions. Keep a direct administrative SSH session available. Rex, SOPS and system administration remain with `server`.
 
+## Host secrets
+
+[Host bindings](../hosts/_secrets.nix) map host-specific settings to SOPS key names, never values. Keep each encrypted file and its recipient policy under the owning host's `secrets/` directory. A recipient can decrypt the entire file. Do not combine Gru and Tai Lung files or add recipients just to reuse a key name. Service modules still own their default keys, credential delivery and restart policy.
+
+On Tai Lung, Skinem and the Pecunia fetch binding share `shared/proverkacheka/token`. Each bot has its own token under `<service>/telegram/bot-token`. Pecunia uses `shared/telegram/owner-id` for its private chat allowlist and `pecunia/api-token` for HTTP authentication. Do not use the notification chat ID as an authorization rule. The bindings alone do not start a bot or API, install their secrets or grant Fava credentials.
+
 ## Sanctum access and services
 
 `sanctum-ttyd` opens a shell as `sanctum.terminalUser` at `terminal.<domain>`. nginx checks HTTP Basic credentials before connecting to the private Unix socket. The `ttyd-auth` unit reads the `ttyd` SOPS secret and writes a password hash under `/run`. Rotate the password after upgrading from the old CLI authentication setup. Old process logs may contain reusable credentials. `sanctum-cockpit` uses PAM and listens on port 9090 by default. Its module leaves the firewall closed on that port. Tai Lung publishes Cockpit publicly but restricts [ttyd](#tai-lung-operator) to private networks. The nginx access list does not restrict direct connections to a backend port. Tai Lung enables the hardware watchdog and reboot on kernel panic.

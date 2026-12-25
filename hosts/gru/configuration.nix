@@ -8,7 +8,9 @@
     config,
     lib,
     ...
-  }: {
+  }: let
+    secrets = (import ../_secrets.nix).gru;
+  in {
     imports = [
       self.nixosModules.base
       self.nixosModules.general
@@ -49,11 +51,11 @@
     features.display-mirror.enable = lib.mkDefault (lib.elem "niri" config.desktop-session.compositors);
     features.deploy-rs.initiator.enable = true;
     sops = {
-      secrets."browsec/credentials" = {
+      secrets.${secrets.browsec} = {
         owner = "root";
         restartUnits = ["browsec-headless.service"];
       };
-      defaultSopsFile = ./secrets/secrets.yaml;
+      defaultSopsFile = secrets.file;
       defaultSopsFormat = "yaml";
       age.keyFile = "${config.users.users.${config.preferences.user.name}.home}/.config/sops/age/keys.txt";
     };
@@ -66,7 +68,7 @@
           user = config.preferences.user.name;
         };
         auth = {
-          credentialsFile = config.sops.secrets."browsec/credentials".path;
+          credentialsFile = config.sops.secrets.${secrets.browsec}.path;
           sourceCountry = "ru";
           autoLogin = true;
           autoRelogin = true;
@@ -131,6 +133,6 @@
 
     xdg.portal.extraPortals = [pkgs.xdg-desktop-portal-gtk];
     xdg.portal.enable = true;
-    features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
+    features.wireguard.interfaces.wg0.envSecret = secrets.wg0;
   };
 }

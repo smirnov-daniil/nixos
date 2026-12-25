@@ -42,9 +42,9 @@ The `secrets` mapping contains SOPS key names, never plaintext values. For a bot
 sanctum.skinem = {
   enable = true;
   secrets = {
-    TELEGRAM_BOT_TOKEN = "skinem/bot-token";
-    WEBHOOK_SECRET = "skinem/webhook-secret";
-    TELEGRAM_GROUPS_SECRET = "skinem/groups-secret";
+    TELEGRAM_BOT_TOKEN = "skinem/telegram/bot-token";
+    WEBHOOK_SECRET = "skinem/telegram/webhook-secret";
+    TELEGRAM_GROUPS_SECRET = "skinem/telegram/groups-secret";
   };
   environment.SKINEM_TELEGRAM_GROUPS = "1";
 };

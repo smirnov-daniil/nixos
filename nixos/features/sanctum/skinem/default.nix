@@ -139,7 +139,7 @@ in {
     secrets = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = {};
-      example = {TELEGRAM_BOT_TOKEN = "skinem/bot-token";};
+      example = {TELEGRAM_BOT_TOKEN = "skinem/telegram/bot-token";};
       description = "Environment variable -> SOPS key in the host's secrets file. Values are key names, never secrets.";
     };
     environment = lib.mkOption {

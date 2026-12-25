@@ -6,6 +6,8 @@
   pkgs,
 }: let
   node = self.nixosConfigurations.tai-lung;
+  bindings = (import ../hosts/_secrets.nix).tai-lung;
+  provider = bindings.pecunia.fetch.PROVERKACHEKA_TOKEN;
   deploy = self.deploy.nodes.tai-lung or null;
   target = node.config.features.deploy-rs.server;
   deployment = config: let
@@ -143,6 +145,10 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
+  assert custom.sanctum.skinem.secrets.PROVERKACHEKA_TOKEN == provider;
+  assert custom.sanctum.skinem.secrets.TELEGRAM_BOT_TOKEN != bindings.pecunia.bot.TELEGRAM_BOT_TOKEN;
+  assert lib.elem "PROVERKACHEKA_TOKEN:${custom.sops.secrets.${provider}.path}" custom.systemd.services.skinem-server.serviceConfig.LoadCredential;
+  assert !(node.config.systemd.services.pecunia.serviceConfig ? LoadCredential);
   assert deploy.hostname == "tai-lung" && deploy.profiles.system.user == "root";
   assert deploy.interactiveSudo == !target.enable;
   assert (deployment reduced).sshUser == reduced.preferences.user.name;

@@ -14,15 +14,8 @@
     volumes = import ./_volumes.nix {inherit lib;};
     inherit (config.sanctum) homepage media;
     widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;
-    widgetKeys = [
-      "JELLYFIN_KEY"
-      "SEERR_KEY"
-      "SONARR_KEY"
-      "RADARR_KEY"
-      "PROWLARR_KEY"
-      "QBITTORRENT_USERNAME"
-      "QBITTORRENT_PASSWORD"
-    ];
+    secrets = (import ../_secrets.nix).tai-lung;
+    widgetKeys = secrets.homepage;
     admin = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
@@ -152,7 +145,7 @@
     nixpkgs.overlays = [inputs.nix-minecraft.overlay];
 
     sops = {
-      defaultSopsFile = ./secrets/secrets.yaml;
+      defaultSopsFile = secrets.file;
       defaultSopsFormat = "yaml";
       secrets = lib.mkIf widgets (lib.genAttrs (map (key: "homepage/${key}") widgetKeys) (_: {
         restartUnits = ["homepage-dashboard.service"];
@@ -340,14 +333,7 @@
       skinem =
         public
         // {
-          secrets = {
-            TELEGRAM_BOT_TOKEN = "skinem/bot-token";
-            WEBHOOK_SECRET = "skinem/webhook-secret";
-            TELEGRAM_GROUPS_SECRET = "skinem/groups-secret";
-            TELEGRAM_LOGIN_CLIENT_SECRET = "skinem/login-client-secret";
-            TELEGRAM_LOGIN_SUBJECT_SECRET = "skinem/login-subject-secret";
-            PROVERKACHEKA_TOKEN = "skinem/proverkacheka-token";
-          };
+          secrets = secrets.skinem;
           environment = let
             relay = "https://skinem-telegram-relay.danogun.workers.dev";
           in {
