@@ -20,6 +20,7 @@
       // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") {
         rd05-build-env = env;
         rd05-release = release.package;
+        rd05-net-test = import ./_net-test.nix {inherit pkgs downloads lab;};
         rd05-prepare = firmware "prepare";
         rd05-firmware = firmware "world";
       };
