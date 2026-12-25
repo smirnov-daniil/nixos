@@ -17,6 +17,7 @@
         rd05-lab = lab;
         rd05-home-example = homeExample;
         rd05-home-lan = homeLan;
+        rd05-slade = import ../../hosts/slade/_profile.nix {inherit pkgs;};
         rd05-deploy-preview = pkgs.runCommand "rd05-deploy-preview.json" {nativeBuildInputs = [pkgs.uci pkgs.python3];} ''
           python3 -I ${./deploy-preview.py} ${lab} ${homeExample} > "$out"
         '';

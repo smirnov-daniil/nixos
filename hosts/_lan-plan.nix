@@ -1,4 +1,5 @@
 {lib}: {
+  hostname,
   subnet,
   dhcpStart,
   dhcpLimit,
@@ -26,12 +27,13 @@
   values = builtins.attrValues devices;
   addresses = [spare] ++ map (h: h.address) values;
 in
+  assert builtins.match "[a-z]([a-z0-9-]{0,61}[a-z0-9])?" hostname != null && !(builtins.hasAttr hostname hosts);
   assert inRange 0 255 subnet;
   assert inRange 2 254 dhcpStart && inRange 1 (255 - dhcpStart) dhcpLimit;
   assert inRange 1 168 leaseHours;
   assert lib.allUnique addresses && lib.allUnique (map (h: h.mac) values);
   assert builtins.all (n: inRange 2 254 n && !(inRange dhcpStart (dhcpStart + dhcpLimit - 1) n)) addresses; {
-    inherit subnet dhcpStart dhcpLimit leaseHours;
+    inherit hostname subnet dhcpStart dhcpLimit leaseHours;
     gateway = ip 1;
     cidr = "${ip 0}/24";
     spare = ip spare;

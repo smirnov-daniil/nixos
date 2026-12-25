@@ -32,5 +32,14 @@
 in
   base
   // {
-    dhcp = base.dhcp + "\n" + reservations;
+    dhcp =
+      base.dhcp
+      + ''
+
+        config domain 'router'
+          option name '${plan.hostname}.lan'
+          option ip '${plan.gateway}'
+
+      ''
+      + reservations;
   }

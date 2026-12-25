@@ -120,7 +120,9 @@ def reservations(plan):
     assert len(sections) == len(plan['hosts'])
     options = ['--domain=' + domain, '--dhcp-broadcast=tag:needs-broadcast']
     names = set()
-    records = []
+    router_name = uci('dhcp.router.name')
+    assert router_name == plan['hostname'] + '.' + domain and uci('dhcp.router.ip') == lan
+    records = [f'{lan} {router_name}\n']
     for section in sections:
         name = uci(section + '.name')
         names.add(name)
@@ -223,7 +225,7 @@ with ExitStack() as stack:
             dns.settimeout(3)
             dns.connect((lan, 53))
             if plan:
-                for name, host in plan['hosts'].items():
+                for name, host in {**plan['hosts'], plan['hostname']: {'ip': lan}}.items():
                     query = bytes([len(name)]) + name.encode() + b'\x03lan\0\0\1\0\1'
                     dns.send(bytes.fromhex('123601000001000000000000') + query)
                     answer = dns.recv(1500)

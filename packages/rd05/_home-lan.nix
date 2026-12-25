@@ -4,6 +4,7 @@
   profile = import ./_home-profile.nix {inherit lib plan;};
   files = {inherit (profile) network firewall dhcp;};
   fixture = {
+    hostname = "router";
     subnet = 31;
     dhcpStart = 6;
     dhcpLimit = 249;
