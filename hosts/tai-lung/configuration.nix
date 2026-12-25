@@ -10,6 +10,7 @@
     ...
   }: let
     lan = "enp3s0";
+    homeLan = import ../_home-lan.nix {inherit lib;};
     volumes = import ./_volumes.nix {inherit lib;};
     inherit (config.sanctum) homepage media;
     widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;
@@ -65,7 +66,7 @@
       authorizedKeys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqwq7Aq3n+AXuYS6IuSqCGGbA3NBJLd5vCziypDb1nH deploy@gru"
       ];
-      lanNetworks = ["192.168.31.0/24"];
+      lanNetworks = [homeLan.cidr];
     };
     users.users.operator.openssh.authorizedKeys.keys = [];
     users.users.${admin} = {
@@ -272,7 +273,7 @@
         enable = lib.mkDefault (media.enable && media.browsec.enable && media.yandexMusic.enable);
         albumUid = 951;
         soulUid = 952;
-        allowedNetworks = ["192.168.31.1/32"];
+        allowedNetworks = ["${homeLan.gateway}/32"];
         indexers = lib.concatLists (builtins.attrValues musicIndexers);
         maxAlbums = 5;
         maxTracks = 20;
@@ -288,7 +289,7 @@
       media.browsec = {
         enable = mediaEnabled;
         operators = [admin];
-        noProxy = ["192.168.31.70"];
+        noProxy = [homeLan.hosts.tai-lung.ip];
       };
       media.trackfs = {
         enable = true;

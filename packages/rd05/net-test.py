@@ -6,6 +6,7 @@ from contextlib import contextmanager, ExitStack
 from pathlib import Path
 import socket
 import struct
+import sys
 import subprocess
 import time
 
@@ -58,10 +59,10 @@ def dnsmasq(stack, name, device, start, end, lease, *options):
         time.sleep(0.05)
 
 
-def dhcp(device, server):
+def dhcp(device, server, *, force_broadcast=False):
     mac = bytes.fromhex(json.loads(run('ip', '-j', 'link', 'show', device))[0]['address'].replace(':', ''))
     xid = os.urandom(4)
-    header = struct.pack('!BBBB4sHH16x16s192x4s', 1, 1, 6, 0, xid, 0, 0x8000, mac, bytes.fromhex('63825363'))
+    header = struct.pack('!BBBB4sHH16x16s192x4s', 1, 1, 6, 0, xid, 0, 0 if force_broadcast else 0x8000, mac, bytes.fromhex('63825363'))
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, device.encode() + b'\0')
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -85,6 +86,8 @@ def exchange(sock, incoming, xid, mac, header, server, device):
                 reply = packet[offset+8:]
                 assert packet[12:16] == socket.inet_aton(server)
                 assert reply[4:8] == xid and reply[28:34] == mac
+                if header[10:12] == b'\0\0':
+                    assert packet[16:20] == b'\xff' * 4
                 break
         attrs = {}
         pos = 240
@@ -107,6 +110,42 @@ def exchange(sock, incoming, xid, mac, header, server, device):
     ip('route', 'add', 'default', 'via', server)
     print(f'{device}: DHCP {address}, gateway and DNS {server}', flush=True)
     return address, int.from_bytes(attrs[51], 'big')
+
+
+def reservations(plan):
+    domain = uci('dhcp.resolver.domain')
+    assert domain == 'lan' and plan['gateway'] == lan and plan['cidr'] == str(subnet)
+    assert ipaddress.ip_address(plan['spare']) < first
+    sections = [line.split('=')[0] for line in run('uci', 'show', 'dhcp').splitlines() if line.endswith('=host')]
+    assert len(sections) == len(plan['hosts'])
+    options = ['--domain=' + domain, '--dhcp-broadcast=tag:needs-broadcast']
+    names = set()
+    records = []
+    for section in sections:
+        name = uci(section + '.name')
+        names.add(name)
+        host = plan['hosts'][name]
+        assert uci(section + '.mac') == host['mac'] and uci(section + '.ip') == host['ip']
+        assert uci(section + '.dns') == '1'
+        assert uci(section + '.broadcast') == str(int(host['broadcast']))
+        tag = ',set:needs-broadcast' if host['broadcast'] else ''
+        options.append(f"--dhcp-host={host['mac']}{tag},{host['ip']},{name}")
+        records.append(f"{host['ip']} {name}.{domain}\n")
+    assert names == set(plan['hosts'])
+    Path('/tmp/static.hosts').write_text(''.join(records))
+    return options + ['--addn-hosts=/tmp/static.hosts']
+
+
+def check_reservations(hosts):
+    for index, (name, host) in enumerate(hosts.items()):
+        port = f'client{index}'
+        fd = peer(port)
+        ip('link', 'set', port, 'master', bridge)
+        with network(fd):
+            ip('link', 'set', 'edge', 'address', host['mac'])
+            assigned, _ = dhcp('edge', lan, force_broadcast=host['broadcast'])
+            assert assigned == host['ip']
+            print(f'{name}.lan: reserved DHCP address verified', flush=True)
 
 
 def listen(stack, address):
@@ -171,7 +210,10 @@ with ExitStack() as stack:
     assert dhcp(outside, upstream)[0] == wan
     ip('addr', 'add', lan + '/24', 'dev', bridge)
     run('nft', '-f', '-', input=rules)
-    dnsmasq(stack, 'lan', bridge, first, last, lease, '--server=' + upstream, '--stop-dns-rebind')
+    plan_path = Path(sys.argv[1]) / 'lan.json'
+    plan = json.loads(plan_path.read_text()) if plan_path.exists() else None
+    options = reservations(plan) if plan else []
+    dnsmasq(stack, 'lan', bridge, first, last, lease, '--server=' + upstream, '--stop-dns-rebind', *options)
     admin = listen(stack, '0.0.0.0')
     with network(client):
         address, duration = dhcp('edge', lan)
@@ -180,6 +222,12 @@ with ExitStack() as stack:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as dns:
             dns.settimeout(3)
             dns.connect((lan, 53))
+            if plan:
+                for name, host in plan['hosts'].items():
+                    query = bytes([len(name)]) + name.encode() + b'\x03lan\0\0\1\0\1'
+                    dns.send(bytes.fromhex('123601000001000000000000') + query)
+                    answer = dns.recv(1500)
+                    assert answer[6:8] == b'\0\1' and answer.endswith(socket.inet_aton(host['ip']))
             dns.send(bytes.fromhex('123401000001000000000000') + b'\x05probe\x04test\0\0\1\0\1')
             answer = dns.recv(1500)
             assert answer[:2] == b'\x12\x34' and answer[6:8] == b'\0\1' and answer.endswith(socket.inet_aton('1.1.1.1'))
@@ -189,6 +237,8 @@ with ExitStack() as stack:
         connect(external, wan)
         connect(admin, address, lan)
     connect(internal, lan)
+    if plan:
+        check_reservations(plan['hosts'])
     with network(provider):
         ip('route', 'add', str(subnet), 'via', wan)
         rejected(internal)
