@@ -1,0 +1,96 @@
+{self, ...}: {
+  perSystem = {
+    lib,
+    pkgs,
+    ...
+  }: let
+    inherit (self.nixosModules) mesh mesh-tailscale;
+    inherit (self.nixosConfigurations) gru tai-lung;
+    tailnet = name: {
+      interface = "tailscale0";
+      prefixes = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+      endpoint = name;
+    };
+    alternate = {
+      interface = "private-test";
+      prefixes = ["10.17.0.0/16" "fd43:1::/48"];
+      endpoint = "peer.example.test";
+    };
+    provider = link: {
+      imports = [mesh];
+      features.mesh = {inherit link;};
+    };
+    replace = host: modules:
+      (host.extendModules {
+        modules = [{disabledModules = [mesh-tailscale];}] ++ modules;
+      }).config;
+    portOnly = (gru.extendModules {modules = [{services.tailscale.openFirewall = true;}];}).config;
+    other = replace tai-lung [(provider alternate)];
+    untrusted = replace gru [(provider alternate)];
+    off = replace gru [mesh {features.mesh.trustInterface = true;}];
+    wg = cfg:
+      cfg.networking.networkmanager.ensureProfiles.profiles ? wg0
+      && !lib.elem "wg0" cfg.networking.firewall.trustedInterfaces;
+    noTailnet = cfg:
+      !cfg.services.tailscale.enable
+      && !(cfg.systemd.services ? tailscaled)
+      && !lib.elem "tailscale0" cfg.networking.firewall.trustedInterfaces
+      && !lib.elem cfg.services.tailscale.port cfg.networking.firewall.allowedUDPPorts;
+    accepts = modules: let
+      cfg =
+        (lib.evalModules {
+          modules = [mesh {options.networking.firewall.trustedInterfaces = lib.mkOption {type = lib.types.listOf lib.types.str;};}] ++ modules;
+        }).config;
+    in
+      (builtins.tryEval (builtins.deepSeq cfg.features.mesh.link true)).success;
+    rejects = link: !(accepts [(provider link)]);
+    trusted = cfg: cfg.networking.firewall.trustedInterfaces;
+    host = gru.config;
+    server = tai-lung.config;
+  in {
+    checks.nixos-enabled-mesh = assert host.features.mesh.link == tailnet "gru" && wg host;
+    assert host.services.tailscale.useRoutingFeatures == "client" && !host.services.tailscale.openFirewall;
+    assert trusted host == ["lo"] && !lib.elem host.services.tailscale.port host.networking.firewall.allowedUDPPorts;
+    assert portOnly.features.mesh.link == tailnet "gru" && trusted portOnly == ["lo"];
+    assert lib.elem portOnly.services.tailscale.port portOnly.networking.firewall.allowedUDPPorts;
+    assert server.features.mesh.link == tailnet "tai-lung";
+    assert server.services.tailscale.useRoutingFeatures == "none" && server.services.tailscale.openFirewall;
+    assert server.services.tailscale.extraSetFlags == ["--ssh=false" "--accept-dns=false"];
+    assert trusted server == ["tailscale0" "lo"] && lib.elem server.services.tailscale.port server.networking.firewall.allowedUDPPorts;
+    assert noTailnet off && off.features.mesh.link == null && wg off && trusted off == ["lo"];
+    assert noTailnet untrusted && untrusted.features.mesh.link == alternate && wg untrusted && trusted untrusted == ["lo"];
+    assert noTailnet other && other.features.mesh.link == alternate && trusted other == [alternate.interface "lo"];
+    assert accepts [(provider alternate)];
+    assert accepts [(provider (alternate // {endpoint = "10.17.0.2";}))];
+    assert accepts [(provider ((tailnet "100.127.255.254") // {interface = "tun3";}))];
+    assert rejects (tailnet "100.128.0.1");
+    assert !(accepts [(provider alternate) (provider (tailnet "old"))]);
+    assert lib.all (key: rejects (removeAttrs alternate [key])) (builtins.attrNames alternate);
+    assert lib.all (interface: rejects (alternate // {inherit interface;})) ["" "lo" "tun*" "userspace-networking"];
+    assert lib.all (endpoint: rejects (alternate // {inherit endpoint;})) ["" "-oProxy" "host name" "peer..example" "10.0.0.300" "0.0.0.0" "127.0.0.1" "8.8.8.8" "10.18.0.1"];
+    assert lib.all (endpoint: rejects (alternate // {inherit endpoint;})) [
+      "0x7f000001"
+      "0X7F.0.0.1"
+      "0x7f.0x0.0x0.0x1"
+      "10.17.0.0x01"
+      "0177.1"
+      "2130706433"
+    ];
+    assert accepts [(provider (alternate // {endpoint = "0x7f.example.test";}))];
+    assert lib.all (prefixes: rejects (alternate // {inherit prefixes;})) [
+      []
+      ["10.17.0.0/16"]
+      ["10.17.0.0/16" "10.18.0.0/16"]
+      ["10.17.0.0/16" "::/0"]
+      ["0.0.0.0/0" "fd43:1::/48"]
+      ["10.0.0.0/7" "fd43:1::/48"]
+      ["10.0.0.300/16" "fd43:1::/48"]
+      ["10.17.0.0/16" "fd43:1::/129"]
+      ["10.17.0.1/16" "fd43:1::/48"]
+      ["10.17.0.0/16" "fd43:1::1/48"]
+    ];
+      builtins.deepSeq (map (cfg: cfg.system.build.toplevel.drvPath) [off untrusted other]) (
+        pkgs.runCommand "nixos-enabled-mesh" {} "touch $out"
+      );
+  };
+}

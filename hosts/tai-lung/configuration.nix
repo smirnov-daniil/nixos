@@ -43,6 +43,7 @@
       # self.nixosModules.general
       self.nixosModules.intel
       self.nixosModules.net
+      self.nixosModules.mesh-tailscale
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media-browsec
@@ -116,8 +117,8 @@
       };
     };
 
+    features.mesh.trustInterface = true;
     services.tailscale = {
-      enable = true;
       openFirewall = true;
       useRoutingFeatures = "none";
       # Tailscale SSH intercepts port 22 before OpenSSH can enforce the deploy key and source limits.
@@ -138,7 +139,6 @@
         enable = true;
         allowedTCPPorts = [1234];
         allowedUDPPorts = [500 4500 1701];
-        trustedInterfaces = lib.optional config.services.tailscale.enable config.services.tailscale.interfaceName;
         checkReversePath = "loose";
       };
       interfaces = {

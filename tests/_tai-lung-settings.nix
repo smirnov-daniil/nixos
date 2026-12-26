@@ -73,6 +73,7 @@
     services.tailscale = {
       enable = mkForce true;
       interfaceName = mkForce "tail-test";
+      openFirewall = mkForce false;
     };
     services.flaresolverr.enable = mkForce true;
     sanctum = {
@@ -160,6 +161,9 @@
     assert !lib.hasInfix "systemctl restart sshd.service" cfg.security.sudo.configFile;
     assert valid cfg;
     assert lib.elem services.tailscale.interfaceName trustedInterfaces == services.tailscale.enable;
+    assert (cfg.features.mesh.link != null) == services.tailscale.enable;
+    assert !services.tailscale.enable || (cfg.features.mesh.link.interface == services.tailscale.interfaceName && cfg.features.mesh.link.endpoint == networking.hostName);
+    assert lib.elem services.tailscale.port networking.firewall.allowedUDPPorts == (services.tailscale.enable && services.tailscale.openFirewall);
     assert lib.all (port: lib.elem port allowedTCPPorts) services.openssh.ports;
     assert lib.all (service: exists service == sanctum.media.enable) ["jellyfin" "qbittorrent" "radarr" "updaterr"];
     assert lib.all (unit: enabled unit == sanctum.media.enable) ["jellyfin" "radarr" "flaresolverr" "browsec-guard" "updaterr" "jellystat"];

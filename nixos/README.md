@@ -39,6 +39,12 @@ With [mako selected](../README.md#desktop-sessions), the compositor starts one m
 
 The [idle timer](../packages/_desktop-idle.nix) requests the [Quickshell lock](../packages/_quickshell-lock.nix) after `desktop-session.idle.lockAfter` seconds (default 300). The lock command waits for confirmation from the compositor. The timer blanks the outputs after `blankAfter` seconds (default 600). Both intervals must be positive and blanking must come after locking.
 
+## Mesh connectivity
+
+[The mesh module](features/mesh.nix) leaves `features.mesh.link` at `null` without a provider. One provider supplies the interface, the node name or an IPv4 address in its network (`endpoint`) and two private prefixes (IPv4, including shared address space, then IPv6 ULA). Only `features.mesh.trustInterface` grants firewall trust. The [NetworkManager WireGuard profiles](features/wireguard.nix) never select a mesh or grant that trust.
+
+[The Tailscale adapter](features/mesh-tailscale.nix) enables the upstream service. It uses the final interface name, host name and [tailnet prefixes](../profiles/tailscale.nix). Disabling the service removes the link and its firewall trust. Gru uses client routing without trusting the tunnel. Tai Lung trusts the interface, opens the Tailscale UDP port separately and does not route traffic for other nodes. Switching the link alone does not grant SSH or web access through another provider.
+
 ## Tai Lung deployment access
 
 Tai Lung derives the LAN prefix from the [home LAN](../profiles/home-lan.nix). Its SSH access list includes both [tailnet prefixes](../profiles/tailscale.nix) only when Tailscale is enabled. These are separate from the private ranges used to check a direct LAN route.

@@ -21,6 +21,7 @@
       self.nixosModules.solaar
       inputs.browsec-headless.nixosModules.desktop
       self.nixosModules.wireguard
+      self.nixosModules.mesh-tailscale
       self.nixosModules.deploy-rs-initiator
       inputs.sops-nix.nixosModules.default
     ];
@@ -79,10 +80,7 @@
         "nvidia"
       ];
       # Reaches tai-lung over the tailnet; inbound ports at its ISP are filtered.
-      tailscale = {
-        enable = true;
-        useRoutingFeatures = "client";
-      };
+      tailscale.useRoutingFeatures = "client";
       fstrim.enable = true;
       fwupd.enable = true;
       thermald.enable = true;
