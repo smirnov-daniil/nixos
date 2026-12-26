@@ -1,29 +1,33 @@
 {lib}: let
-  common = {
-    terminal = ["Mod+Return"];
-    menu = ["Mod+D"];
-    launcher = ["Mod+S"];
-    history = ["Mod+N"];
-    clipboard = ["Mod+V"];
-    windows = ["Mod+Tab"];
-    session = ["Mod+Escape"];
-    microphone = ["Mod+Ctrl+V" "XF86AudioMicMute"];
-    screen = ["Mod+Ctrl+S"];
-    annotate = ["Mod+Shift+E"];
-    region = ["Mod+Shift+S"];
-    louder = ["XF86AudioRaiseVolume"];
-    quieter = ["XF86AudioLowerVolume"];
-    mute = ["XF86AudioMute"];
-    play = ["XF86AudioPlay" "XF86AudioPause"];
-    next = ["XF86AudioNext"];
-    previous = ["XF86AudioPrev"];
-    brighter = ["XF86MonBrightnessUp"];
-    dimmer = ["XF86MonBrightnessDown"];
-    control = [];
-    audio = [];
-    telegram = [];
-    browser = [];
-  };
+  command = name: keys: {inherit name keys;};
+  repeating = name: key: (command name [key]) // {repeat = true;};
+  item = name: keys: key: ru: desc: (command name keys) // {menu = {inherit key ru desc;};};
+  common = [
+    (command "terminal" ["Mod+Return"])
+    (command "menu" ["Mod+D"])
+    (command "launcher" ["Mod+S"])
+    (command "session" ["Mod+Escape"])
+    (command "microphone" ["Mod+Ctrl+V" "XF86AudioMicMute"])
+    (command "screen" ["Mod+Ctrl+S"])
+    (command "annotate" ["Mod+Shift+E"])
+    (command "region" ["Mod+Shift+S"])
+    (repeating "louder" "XF86AudioRaiseVolume")
+    (repeating "quieter" "XF86AudioLowerVolume")
+    (command "mute" ["XF86AudioMute"])
+    (command "play" ["XF86AudioPlay" "XF86AudioPause"])
+    (command "next" ["XF86AudioNext"])
+    (command "previous" ["XF86AudioPrev"])
+    (repeating "brighter" "XF86MonBrightnessUp")
+    (repeating "dimmer" "XF86MonBrightnessDown")
+    (item "control" [] "c" "с" "Control center")
+    (item "history" ["Mod+N"] "n" "т" "Notifications")
+    (item "clipboard" ["Mod+V"] "v" "м" "Clipboard")
+    (item "windows" ["Mod+Tab"] "w" "ц" "Windows")
+    (item "browser" [] "f" "а" null)
+    (item "telegram" [] "t" "е" "Telegram")
+    {webApps = true;}
+    (item "audio" [] "s" "ы" "Audio")
+  ];
   action = keys: niri: umbriel: {inherit keys niri umbriel;};
 
   # Named workspaces w0..w9, reachable with Mod+1..Mod+0.
@@ -63,7 +67,8 @@
       scrollUp = action ["Mod+Ctrl+WheelScrollUp"] {focus-workspace-up = {};} "workspace-previous";
       quit = action ["Mod+Shift+Escape"] null "session-quit";
     };
-  defaults = common // lib.mapAttrs (_: entry: entry.keys) native;
+  byName = builtins.listToAttrs (map (entry: lib.nameValuePair entry.name entry) (lib.filter (entry: entry ? keys) common));
+  defaults = lib.mapAttrs (_: entry: entry.keys) (byName // native);
   keyType = lib.types.strMatching "[a-zA-Z0-9_]+([+][a-zA-Z0-9_]+)*";
   canonical = modifier: key: let
     aliases = {
@@ -73,10 +78,15 @@
       control = "ctrl";
     };
     parts = lib.splitString "+" (lib.toLower key);
+    normalize = part: aliases.${part} or (lib.replaceStrings ["wheelscroll"] ["wheel"] part);
+    normalized = map normalize parts;
   in
-    lib.concatStringsSep "+" (lib.sort builtins.lessThan (map (s: aliases.${s} or s) parts));
+    assert lib.assertMsg (lib.allUnique normalized) "Repeated modifier in desktop shortcut: ${key}";
+      lib.concatStringsSep "+" (lib.sort builtins.lessThan normalized);
 in {
   inherit workspaceNames;
+  mirror.niri = "Mod+P";
+  menuItems = lib.filter (entry: entry ? menu || entry ? webApps) common;
   shortcuts = lib.mkOption {
     type = lib.types.submodule {
       options = lib.mapAttrs (_: keys:
@@ -106,7 +116,7 @@ in {
           then {spawn = commands.${name};}
           else {
             action = "spawn ${lib.escapeShellArgs commands.${name}}";
-            repeat = lib.elem name ["brighter" "dimmer" "louder" "quieter"];
+            repeat = byName.${name}.repeat or false;
           };
       in
         lib.optionals (keys != [] && value != null) (map (key: {

@@ -87,6 +87,9 @@
     foot = lib.getExe pkgs.foot;
     browser = lib.getExe pkgs.chromium;
   in {
+    checks.desktop-actions = import ./_desktop-actions.nix {
+      inherit self system pkgs lib variant primary both alternative;
+    };
     checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
       inherit pkgs;
       session = variant {
@@ -126,6 +129,18 @@
       shortcuts.menu = "Alt+Q";
     };
     assert failed {shortcuts.menu = "Mod+P";};
+    assert failed {shortcuts.menu = "Win+WheelDown";};
+    assert lib.all (ru:
+      failed {
+        webApps = [
+          {
+            key = "x";
+            inherit ru;
+            desc = "Web";
+            url = "https://web.example/";
+          }
+        ];
+      }) ["ц" "Ц" "ва"];
     assert failed {
       shortcuts.browser = "Mod+B";
       browserPackage = null;

@@ -51,6 +51,7 @@
         user-environment
         desktop
         desktop-session
+        browser
         zen-browser
         deploy-rs
         deploy-rs-initiator

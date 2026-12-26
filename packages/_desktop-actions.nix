@@ -14,7 +14,8 @@
   # fails when wireplumber's bin isn't in systemPackages.
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   playerctl = lib.getExe pkgs.playerctl;
-  browser = lib.getExe browserPackage;
+  inherit (import ./_desktop-keys.nix {inherit lib;}) menuItems;
+  browser = (import ./_desktop-roles.nix {inherit lib;}).browser browserPackage;
   ipc = target: [qs "ipc" "call" target "toggle"];
   commands =
     (import ./_screenshots.nix {inherit pkgs;})
@@ -43,28 +44,25 @@
     }
     // lib.optionalAttrs (telegramPackage != null) {telegram = [(lib.getExe telegramPackage)];}
     // lib.optionalAttrs (audioPackage != null) {audio = [(lib.getExe audioPackage)];}
-    // lib.optionalAttrs (browserPackage != null) {browser = [browser];};
-  item = key: ru: desc: name: {
-    inherit key ru desc;
-    argv = commands.${name};
-  };
-  browserName = lib.getName browserPackage;
-  entries =
-    [
-      (item "c" "с" "Control center" "control")
-      (item "n" "т" "Notifications" "history")
-      (item "v" "м" "Clipboard" "clipboard")
-      (item "w" "ц" "Windows" "windows")
-    ]
-    ++ lib.optional (browserPackage != null)
-    (item "f" "а" (lib.toUpper (lib.substring 0 1 browserName) + lib.substring 1 (-1) browserName) "browser")
-    ++ lib.optional (commands ? telegram) (item "t" "е" "Telegram" "telegram")
-    ++ lib.optionals (browserPackage != null) (map (app: {
-        inherit (app) key ru desc;
-        argv = [browser app.url];
+    // lib.optionalAttrs (browser != null) {browser = [browser.exe];};
+  entries = lib.concatMap (entry:
+    if entry ? webApps
+    then
+      lib.optionals (browser != null) (map (app: {
+          inherit (app) key ru desc;
+          argv = browser.open app.url;
+        })
+        webApps)
+    else
+      lib.optional (commands ? ${entry.name}) {
+        inherit (entry.menu) key ru;
+        desc =
+          if entry.name == "browser"
+          then browser.label
+          else entry.menu.desc;
+        argv = commands.${entry.name};
       })
-      webApps)
-    ++ lib.optional (commands ? audio) (item "s" "ы" "Audio" "audio");
+  menuItems;
   keys = lib.concatMap (entry: lib.unique [entry.key entry.ru]) entries;
   menu = assert lib.assertMsg (lib.allUnique keys) "desktop-session.webApps contains a duplicate or reserved menu key"; entries;
   fallback = self.mkWhichKeyExe pkgs (map (entry: {

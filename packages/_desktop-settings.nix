@@ -58,30 +58,37 @@ in {
   };
   terminalExecArgs = mkOption {
     type = types.listOf types.str;
-    default = ["-e"];
+    default = (import ./_desktop-roles.nix {inherit lib;}).terminalExecArgs;
   };
-  webApps = mkOption {
-    type = types.listOf (types.submodule {
-      options = {
-        key = mkOption {type = types.strMatching "[a-z0-9]";};
-        ru = mkOption {type = types.nonEmptyStr;};
-        desc = mkOption {type = types.nonEmptyStr;};
-        url = mkOption {type = types.strMatching "https?://[^[:space:]]+";};
-      };
-    });
-    default = [
-      {
-        key = "d";
-        ru = "в";
-        desc = "Discord";
-        url = "https://discord.com/app";
-      }
-      {
-        key = "m";
-        ru = "ь";
-        desc = "YouTube Music";
-        url = "https://music.youtube.com";
-      }
-    ];
-  };
+  webApps = browser:
+    mkOption {
+      apply = apps:
+        if browser == null
+        then []
+        else apps;
+      type = types.listOf (types.submodule {
+        options = {
+          key = mkOption {type = types.strMatching "[a-z0-9]";};
+          ru = mkOption {
+            type = types.strMatching "([a-z0-9]|а|б|в|г|д|е|ё|ж|з|и|й|к|л|м|н|о|п|р|с|т|у|ф|х|ц|ч|ш|щ|ъ|ы|ь|э|ю|я)";
+          };
+          desc = mkOption {type = types.nonEmptyStr;};
+          url = mkOption {type = types.strMatching "https?://[^[:space:]]+";};
+        };
+      });
+      default = [
+        {
+          key = "d";
+          ru = "в";
+          desc = "Discord";
+          url = "https://discord.com/app";
+        }
+        {
+          key = "m";
+          ru = "ь";
+          desc = "YouTube Music";
+          url = "https://music.youtube.com";
+        }
+      ];
+    };
 }

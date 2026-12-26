@@ -20,8 +20,10 @@
       if config.features.apps.enable or false
       then config.features.apps.packages.telegram
       else null;
-    terminal = lib.getExe cfg.terminalPackage;
-    terminalCommand = [terminal] ++ cfg.terminalExecArgs;
+    roles = import ../../packages/_desktop-roles.nix {inherit lib;};
+    selected = roles.terminal (lib.getExe cfg.terminalPackage) cfg.terminalExecArgs;
+    terminal = selected.exe;
+    terminalCommand = selected.command;
     primary = builtins.head cfg.compositors;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
@@ -48,11 +50,12 @@
         '';
       };
   in {
-    imports = [self.nixosModules.preferences self.nixosModules.zen-browser self.nixosModules.appearance];
+    imports = [self.nixosModules.preferences self.nixosModules.browser self.nixosModules.appearance];
 
     options."desktop-session" = {
       inherit (keys) shortcuts;
-      inherit (shared) keyboard webApps terminalExecArgs audioPackage;
+      inherit (shared) keyboard terminalExecArgs audioPackage;
+      webApps = shared.webApps cfg.browserPackage;
       compositors = lib.mkOption {
         type = lib.types.addCheck (lib.types.nonEmptyListOf (lib.types.enum (builtins.attrNames startSession))) lib.allUnique;
         default = ["niri"];

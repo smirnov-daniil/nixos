@@ -10,7 +10,11 @@
     ...
   }: {
     # My primary flake terminal
-    packages.terminal = self'.packages.ghostty;
+    packages.terminal =
+      ((import ./_desktop-roles.nix {inherit lib;}).select {
+        inherit pkgs;
+        inherit (self') packages;
+      } {}).terminalPackage;
 
     packages.ghostty = let
       inherit (import ../lib/theme.nix self.theme) ansi hex;

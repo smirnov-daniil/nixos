@@ -11,6 +11,12 @@
     ...
   }: let
     selfpkgs = self.packages.${config.pkgs.stdenv.hostPlatform.system};
+    roles = import ./_desktop-roles.nix {inherit lib;};
+    defaults = roles.select {
+      inherit pkgs;
+      packages = selfpkgs;
+    } {};
+    terminal = roles.terminal config.terminal config.terminalExecArgs;
     keys = import ./_desktop-keys.nix {inherit lib;};
     shared = import ./_desktop-settings.nix {inherit lib pkgs;};
     desktop = import ./_desktop-actions.nix {
@@ -21,7 +27,8 @@
   in {
     options = {
       inherit (keys) shortcuts;
-      inherit (shared) cursor keyboard webApps terminalExecArgs audioPackage;
+      inherit (shared) cursor keyboard terminalExecArgs audioPackage;
+      webApps = shared.webApps config.browserPackage;
       telegramPackage = shared.apps.telegram;
       extraBinds = lib.mkOption {
         type = lib.types.attrsOf lib.types.anything;
@@ -33,12 +40,12 @@
       };
       browserPackage = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
-        default = selfpkgs.zen-browser-plain;
+        default = defaults.browserPackage;
       };
       quickshell = lib.mkOption {
         type = lib.types.package;
         default = selfpkgs.quickshellWrapped.override {
-          terminalCommand = [config.terminal] ++ config.terminalExecArgs;
+          terminalCommand = terminal.command;
         };
       };
     };

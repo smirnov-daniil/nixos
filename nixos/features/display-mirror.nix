@@ -89,7 +89,7 @@
 
       shortcut = lib.mkOption {
         type = lib.types.nullOr lib.types.nonEmptyStr;
-        default = "Mod+P";
+        default = (import ../../packages/_desktop-keys.nix {inherit lib;}).mirror.niri;
       };
       internalOutput = lib.mkOption {
         type = lib.types.str;
