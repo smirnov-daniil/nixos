@@ -10,7 +10,7 @@
     firmware = {
       packages = ["dnsmasq" "dropbear" "firewall4" "luci" "ucert"];
       publicKey = ../../packages/rd05/slade/firmware.pub;
-      configHash = "d5ced88ba6b330dc8380e437a1208d418fdee63900204983c1929bbe3787b4ed";
+      configHash = "7665d5377e6bd076f59325d0dbfc53253925c054b8564e2c75c4a2bd6c9d0072";
     };
     features = {
       wifi = {

@@ -60,6 +60,9 @@ if Path('/tmp/lab').is_dir():
     overlay = Path('/tmp/lab')
     if (overlay / 'etc/uci-defaults/zz-slade').exists():
         assert any(p.endswith('/chpasswd') for p in files)
+        assert 'CONFIG_DROPBEAR_ED25519=y' in (base / '.config').read_text().splitlines()
+        assert b'ssh-ed25519' in unpack('-cat', 'usr/sbin/dropbear')
+        assert (overlay / 'etc/dropbear/authorized_keys').read_bytes().startswith(b'ssh-ed25519 ')
     for path in sorted(str(p.relative_to(overlay)) for p in overlay.rglob('*') if p.is_file()):
         assert unpack('-cat', path) == (Path('/tmp/lab') / path).read_bytes(), path
         print('SquashFS matches overlay:', path)

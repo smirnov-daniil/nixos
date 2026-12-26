@@ -10,6 +10,7 @@
     inherit (firmware) extraPackages;
     firmwarePublicKey = pkgs.lib.removeSuffix "\n" (builtins.readFile firmware.publicKey);
     chpasswd = true;
+    ed25519 = true;
   };
   config = import ../_defconfig.nix {
     inherit pkgs source;

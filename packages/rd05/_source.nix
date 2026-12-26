@@ -2,6 +2,7 @@
   pkgs,
   firmwarePublicKey ? null,
   chpasswd ? false,
+  ed25519 ? false,
   extraPackages ? [],
 }: let
   pins = import ./_pins.nix;
@@ -31,7 +32,7 @@ in
       ''}
       cp ${input "rd05.diffconfig"} .config
       chmod u+w .config
-      printf '\nCONFIG_PACKAGE_ucert=y\n' >> .config${pkgs.lib.concatMapStrings (name: "\nprintf 'CONFIG_PACKAGE_${name}=y\\n' >> .config") extraPackages}
+      printf '\nCONFIG_PACKAGE_ucert=y${pkgs.lib.optionalString ed25519 "\\nCONFIG_DROPBEAR_ED25519=y"}\n' >> .config${pkgs.lib.concatMapStrings (name: "\nprintf 'CONFIG_PACKAGE_${name}=y\\n' >> .config") extraPackages}
       (
         cd package/base-files/files
         ${pkgs.lib.optionalString (firmwarePublicKey != null) ''
