@@ -113,7 +113,7 @@
           enable = true;
           # The setuid pkexec wrapper became opt-in in nixpkgs; without it the
           # only pkexec on PATH is the plain non-setuid binary, exiting 127.
-          enablePkexecWrapper = true;
+          enablePkexecWrapper = lib.mkDefault true;
         };
         soteria.enable = true;
       };

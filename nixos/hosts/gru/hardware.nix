@@ -3,6 +3,7 @@
     config,
     lib,
     modulesPath,
+    pkgs,
     ...
   }: {
     imports = [
@@ -11,7 +12,48 @@
       ./_disko.nix
     ];
 
+    services.xserver.videoDrivers = ["modesetting" "nvidia"];
+    hardware.graphics.enable = true;
+
+    hardware.nvidia = {
+      open = false;
+      package = config.boot.kernelPackages.nvidiaPackages.production;
+      modesetting.enable = true;
+
+      powerManagement = {
+        enable = true;
+        finegrained = true;
+      };
+      dynamicBoost.enable = true;
+      nvidiaSettings = true;
+
+      prime = {
+        offload = {
+          enable = true;
+          enableOffloadCmd = true;
+        };
+        sync.enable = lib.mkDefault false;
+        intelBusId = "PCI:0:2:0";
+        nvidiaBusId = "PCI:1:0:0";
+      };
+    };
+
     boot = {
+      kernelPackages = pkgs.linuxPackages_latest;
+
+      loader = {
+        limine = {
+          enable = true;
+          efiSupport = true;
+          biosSupport = false;
+          efiInstallAsRemovable = false;
+          enableEditor = false;
+          maxGenerations = 10;
+        };
+        efi.canTouchEfiVariables = true; # let NixOS add a boot entry
+      };
+
+      supportedFilesystems.ntfs = true;
       initrd.availableKernelModules = [
         "xhci_pci"
         "thunderbolt"

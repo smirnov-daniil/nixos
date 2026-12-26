@@ -293,7 +293,9 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Desktop sessions
 
-Choose the sessions in one place. The first is the default. Gru ships with Niri and greetd. In a host using the `desktop` module, this example offers Umbriel too.
+[Gru](hosts/gru/default.nix) starts Niri through greetd. Set `sessions = ["umbriel" "niri"];` to install both and make Umbriel the default. Set `sessions = ["umbriel"];` to drop Niri, its render device, kanshi and the mirror shortcut. Select `roles.terminal` (`"ghostty"` or `"foot"`), `roles.browser` (`"zen"`, `"chromium"` or `null`) and `roles.notifications` (`"quickshell"` or `"mako"`) for all installed sessions.
+
+If importing the NixOS `desktop` module directly, use its options instead of the host data format:
 
 ```nix
 desktop-session = {
@@ -306,7 +308,7 @@ desktop-session = {
 };
 ```
 
-Press F2 in tuigreet to pick another installed session. Set `loginManager = "ly"` to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
+Press F2 in tuigreet to pick another installed session. Set `settings.desktop-session.loginManager = "ly";` on Gru to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
 
 The [terminal and browser adapters](packages/_desktop-roles.nix) select Ghostty or Foot and Zen, Chromium or no browser. The terminal shortcut runs the executable alone. Quickshell adds `terminalExecArgs` (default `["-e"]`) before a terminal application's arguments. `browserPackage = null` omits the browser package, `BROWSER` and web apps. `programs.zen-browser.package` is an alias for the same option.
 
@@ -430,7 +432,7 @@ Under `nixos/hosts/example/`, create three files. Separate files give each expor
 }
 ```
 
-The [NixOS adapter](nixos/hosts/_configuration.nix) derives `networking.hostName` from the directory. It accepts known `profiles` and `modules`, checks each source's `settings` separately and rejects duplicate settings. A host can replace a profile's `roles.shell` with `"bash"`; two profiles cannot define the same role. Profiles cannot set `local`, import other profiles or grant groups. See [Aku](hosts/aku/default.nix) for WSL and Incus, and [the access rules](nixos/README.md#host-profiles) before adding a host.
+The [NixOS adapter](nixos/hosts/_configuration.nix) derives `networking.hostName` from the directory. It accepts known `profiles` and `modules`, checks each source's `settings` separately and rejects duplicate settings. A host can replace a profile's `roles.shell` with `"bash"`; two profiles cannot define the same role. Profiles cannot set `local`, import other profiles or grant groups. See [Aku](hosts/aku/default.nix) for WSL and Incus, [Gru](hosts/gru/default.nix) for desktop roles and [the access rules](nixos/README.md#host-profiles) before adding a host.
 
 Wrap generated hardware configuration as another flake-parts module in `hardware.nix`:
 

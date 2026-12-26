@@ -21,6 +21,10 @@ On WSL, set `local.wheel = true` explicitly. The upstream module already grants 
 
 [Lich](../hosts/lich/default.nix) also selects `system`, `personal` and WSL. Its [wsl-no-wifi](features/wsl-no-wifi.nix) module keeps Wi-Fi unmanaged in NetworkManager and forces both wireless and iwd off. This is not a WSL default: Aku keeps iwd. Lich has no Incus administrator or deploy client. Its [hardware module](hosts/lich/hardware.nix) mounts `/mnt/z` before binding `/mnt/z/workspace` at `/workspace`.
 
+[Gru](../hosts/gru/default.nix) uses the same system and personal profiles as Aku and Lich. Its `desktop` entry selects [desktop-components](features/desktop-components.nix) without setting NetworkManager or the time zone again. The standalone `desktop` module still enables NetworkManager and sets Moscow time. Gru must choose `local.polkitExec` explicitly. Setting it to `false` disables the setuid pkexec wrapper but keeps polkit and its authentication agent.
+
+The [Gru adapter](hosts/gru/_configuration.nix) selects the render device and defaults to mirroring support only when Niri is installed. It maps `local.tunnels` to WireGuard profiles independently of `roles.mesh`. Setting that role to `null` removes Tailscale, not `wg0`. The [Solaar rule](hosts/gru/_solaar.nix) sends the mouse to slot `to` when the keyboard leaves slot `from`. It assumes exactly two paired machines. [Hardware](hosts/gru/hardware.nix) owns PRIME, boot and the Disko import. Run `devenv shell flake-test gru-host-data` for alternative sessions and roles and `devenv shell flake-test gru-disko` for hardware.
+
 ### Login shell
 
 Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. This overrides the profile or host's `roles.editor`. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.
@@ -105,9 +109,9 @@ Tai Lung imports [`rex-session`](features/rex-session.nix) and sets `features.re
 
 ## Browsec on Gru
 
-[Gru](../hosts/gru/configuration.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `preferences.user.name`. Other accounts keep their normal routes.
+[Gru](../hosts/gru/default.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `preferences.user.name`. Other accounts keep their normal routes.
 
-The [Gru adapter](hosts/gru/_bypass.nix) selects the upstream desktop module before NixOS evaluation. Choose `bypass null` instead of `bypass "browsec-desktop"` to omit the client, routing services and credential binding. WireGuard and the mesh remain independent. Quickshell shows the controls only when both `/etc/browsec-desktop.json` and the `browsec` command are present. Switching off interception in the panel leaves the client installed.
+The [Gru adapter](hosts/gru/_bypass.nix) selects the upstream desktop module before NixOS evaluation. Set `roles.bypass = null;` instead of selecting `"browsec-desktop"` to omit the client, routing services and credential binding. WireGuard and the mesh remain independent. Quickshell shows the controls only when both `/etc/browsec-desktop.json` and the `browsec` command are present. Switching off interception in the panel leaves the client installed.
 
 The [standalone GUI](features/browsec.nix) is not part of this selection. Only members of `browsec-browbox` can invoke its root-owned helper with `cap_net_admin` and `cap_net_raw`. The helper does not use setuid or sudo. Gru grants no such access.
 

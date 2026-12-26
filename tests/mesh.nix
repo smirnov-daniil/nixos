@@ -1,11 +1,26 @@
-{self, ...}: {
+{
+  self,
+  inputs,
+  ...
+}: {
   perSystem = {
     lib,
     pkgs,
     ...
   }: let
     inherit (self.nixosModules) mesh mesh-tailscale;
-    inherit (self.nixosConfigurations) gru tai-lung;
+    inherit (self.nixosConfigurations) tai-lung;
+    inherit (import ./_gru.nix {inherit lib self inputs;}) data variant;
+    actual = self.nixosConfigurations.gru;
+    gru =
+      if data.roles.mesh == "tailscale" && data.local.meshRouting == "client" && data.local.tunnels or [] == ["wg0"]
+      then actual
+      else
+        variant {
+          roles.mesh = "tailscale";
+          local.meshRouting = "client";
+          local.tunnels = ["wg0"];
+        };
     tailnet = name: {
       interface = "tailscale0";
       prefixes = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
@@ -48,7 +63,8 @@
     host = gru.config;
     server = tai-lung.config;
   in {
-    checks.nixos-enabled-mesh = assert host.features.mesh.link == tailnet "gru" && wg host;
+    checks.nixos-enabled-mesh = assert actual.config.services.tailscale.enable == (data.roles.mesh == "tailscale");
+    assert host.features.mesh.link == tailnet "gru" && wg host;
     assert host.services.tailscale.useRoutingFeatures == "client" && !host.services.tailscale.openFirewall;
     assert trusted host == ["lo"] && !lib.elem host.services.tailscale.port host.networking.firewall.allowedUDPPorts;
     assert portOnly.features.mesh.link == tailnet "gru" && trusted portOnly == ["lo"];

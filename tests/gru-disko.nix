@@ -12,6 +12,8 @@
     partitions = disk.content.partitions;
     fs = host.fileSystems;
     limine = host.boot.loader.limine;
+    inherit (host.hardware) nvidia;
+    inherit (nvidia) prime;
   in {
     checks.gru-disko = assert host.disko.enableConfig && host.disko.rootMountPoint == "/mnt/disko-gru";
     assert builtins.attrNames disks == ["system"] && disk.device == "/dev/disk/by-id/nvme-eui.0000000001000000e4d25c08cac55501";
@@ -31,7 +33,15 @@
         size = 8192;
       }
     ];
-    assert host.zramSwap.enable;
+    assert host.zramSwap.enable == ((import ../hosts/gru).settings.zramSwap.enable or false);
+    assert host.boot.loader.efi.canTouchEfiVariables;
+    assert !limine.enableEditor && !limine.efiInstallAsRemovable && limine.maxGenerations == 10;
+    assert host.boot.kernelPackages.kernel == node.pkgs.linuxPackages_latest.kernel;
+    assert host.services.xserver.videoDrivers == ["modesetting" "nvidia"];
+    assert host.hardware.graphics.enable && !nvidia.open && nvidia.package == host.boot.kernelPackages.nvidiaPackages.production;
+    assert nvidia.modesetting.enable && nvidia.powerManagement.enable && nvidia.powerManagement.finegrained && nvidia.dynamicBoost.enable;
+    assert prime.intelBusId == "PCI:0:2:0" && prime.nvidiaBusId == "PCI:1:0:0";
+    assert prime.offload.enable && prime.offload.enableOffloadCmd && !prime.sync.enable;
     assert limine.enable && limine.efiSupport && !limine.biosSupport;
       pkgs.runCommand "gru-disko" {} "touch $out";
   };

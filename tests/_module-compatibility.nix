@@ -101,6 +101,7 @@
     }).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
+  desktop = (evaluate modules.desktop).config;
   services = configured.systemd.user.services;
   graphics = configured.hardware.graphics;
   hybrid = packages: packages.intel-vaapi-driver.override {enableHybridCodec = true;};
@@ -128,6 +129,8 @@ in
   }
   == pkgs.nh;
   assert !(lib.elem "extra" configured.users.users.bob.extraGroups);
+  assert desktop.time.timeZone == "Europe/Moscow" && desktop.networking.networkmanager.enable;
+  assert desktop.security.polkit.enablePkexecWrapper && desktop.security.wrappers.pkexec.enable && desktop.security.wrappers.pkexec.setuid;
   assert general.programs.nh.enable && general.programs.nh.clean.enable;
   assert general.programs.nh.clean.extraArgs == "--keep 5 --keep-since 7d";
   assert general.programs.nh.package == self.packages.${pkgs.stdenv.hostPlatform.system}.nh;

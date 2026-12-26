@@ -11,6 +11,8 @@
   }: let
     node = self.nixosConfigurations.gru;
     gru = node.config;
+    data = import ../hosts/gru;
+    meshEnabled = data.roles.mesh == "tailscale";
     browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     alternate = {
       environment.systemPackages = [pkgs.hello];
@@ -94,7 +96,7 @@
       assert lib.elem client.package cfg.environment.systemPackages && !lib.elem self.packages.${system}.browsec cfg.environment.systemPackages; true;
     checkSelection = cfg:
       if cfg.services.browsec-headless.desktop.enable or false
-      then checkDesktop cfg "browsec/credentials" "ru"
+      then checkDesktop cfg "browsec/credentials" data.local.bypassSource
       else noBrowsec cfg;
     check = let
       user = gru.preferences.user.name;
@@ -106,6 +108,7 @@
     in
       assert !(builtins.tryEval (bypass "unknown")).success;
       assert lib.all noBrowsec [off unbound none other];
+      assert (gru.services.browsec-headless.desktop.enable or false) == (data.roles.bypass == "browsec-desktop");
       assert lib.all checkSelection [gru off none];
       assert !(other ? sops) && !(other.services ? browsec-headless);
       assert !(none ? sops) && !(none.services ? browsec-headless);
@@ -113,14 +116,14 @@
       assert !lib.elem pkgs.hello none.environment.systemPackages && !(none.systemd.services ? test-routing);
       assert !(off.services.browsec-headless.enable or false) && (off.services.browsec-headless.auth.credentialsFile or null) == null;
       assert !lib.elem "browsec-desktop" off.users.users.${user}.extraGroups;
-      assert off.services.tailscale.enable && off.networking.networkmanager.ensureProfiles.profiles ? wg0;
+      assert off.services.tailscale.enable == meshEnabled;
+      assert (off.networking.networkmanager.ensureProfiles.profiles ? wg0) == lib.elem "wg0" (data.local.tunnels or []);
       assert off.desktop-session.quickshellPackage == gru.desktop-session.quickshellPackage;
       assert lib.all (cfg: builtins.isString cfg.system.build.toplevel.drvPath) [off none other];
       assert checkDesktop alice "test-routing" "de";
       assert alice.services.browsec-headless.desktop.user == "alice";
       assert gru.sops.age.keyFile == "${gru.users.users.${user}.home}/.config/sops/age/keys.txt";
-      assert lib.elem gru.features.deploy-rs.initiator.package gru.environment.systemPackages;
-      assert gru.services.tailscale.enable && gru.features.deploy-rs.initiator.enable && gru.networking.networkmanager.enable;
+      assert gru.services.tailscale.enable == meshEnabled && gru.networking.networkmanager.enable;
         pkgs.runCommand "gru-browsec" {} ''
           test -x ${lib.getExe client.package}
           test -s ${client.profile}
