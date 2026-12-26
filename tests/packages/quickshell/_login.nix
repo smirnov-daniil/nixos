@@ -2,7 +2,7 @@
   pkgs,
   desktopSession,
 }: let
-  node = compositors: {
+  node = notifications: compositors: {
     pkgs,
     config,
     lib,
@@ -15,7 +15,7 @@
       memorySize = 3072;
     };
     desktop-session = {
-      inherit compositors;
+      inherit compositors notifications;
       terminalPackage = pkgs.foot;
       browserPackage = null;
     };
@@ -25,7 +25,7 @@
       linger = true;
       extraGroups = ["video"];
     };
-    environment.systemPackages = with pkgs; [python3 wl-clipboard cliphist];
+    environment.systemPackages = with pkgs; [python3 wl-clipboard cliphist libnotify];
     environment.etc."session-panel".source = lib.getExe config.desktop-session.quickshellPackage;
     environment.etc."probe-session.py".source = ./probe_session.py;
     environment.sessionVariables = {
@@ -45,8 +45,10 @@ in
     name = "desktop-login";
     qemu.forceAccel = true;
     nodes = {
-      nirifirst = node ["niri" "umbriel"];
-      umbrielfirst = node ["umbriel" "niri"];
+      nirifirst = node "quickshell" ["niri" "umbriel"];
+      umbrielfirst = node "quickshell" ["umbriel" "niri"];
+      makoniri = node "mako" ["niri" "umbriel"];
+      makoumbriel = node "mako" ["umbriel" "niri"];
     };
     testScript = builtins.readFile ./desktop_login.py;
   }

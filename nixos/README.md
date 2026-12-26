@@ -35,6 +35,10 @@ The [desktop-session module](features/desktop-session.nix) selects the first ent
 
 Add commands or packages to `desktop-session.autostart` for both sessions. Use `desktop-session.niri.autostart` and `desktop-session.niri.binds` for Niri only. [Display mirroring](features/display-mirror.nix) uses these for kanshi and the monitor shortcut. Set `desktop-session.niri.renderDrmDevice` to select the Niri render device. The former `preferences.autostart` and `preferences.niri` options remain aliases.
 
+With [mako selected](../README.md#desktop-sessions), the compositor starts one mako process alongside the panel. Do not start a second notification server in `autostart`. Quickshell still provides the lock screen and sends battery alerts through D-Bus.
+
+The [idle timer](../packages/_desktop-idle.nix) requests the [Quickshell lock](../packages/_quickshell-lock.nix) after `desktop-session.idle.lockAfter` seconds (default 300). The lock command waits for confirmation from the compositor. The timer blanks the outputs after `blankAfter` seconds (default 600). Both intervals must be positive and blanking must come after locking.
+
 ## Tai Lung deployment access
 
 Tai Lung derives the LAN prefix from the [home LAN](../profiles/home-lan.nix). Its SSH access list includes both [tailnet prefixes](../profiles/tailscale.nix) only when Tailscale is enabled. These are separate from the private ranges used to check a direct LAN route.

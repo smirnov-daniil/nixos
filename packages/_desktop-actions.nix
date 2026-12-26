@@ -22,7 +22,6 @@
     // {
       terminal = [terminal];
       launcher = ipc "launcher";
-      history = ipc "history";
       clipboard = ipc "clipboard";
       windows = ipc "windows";
       session = ipc "session";
@@ -42,6 +41,7 @@
         ''))
       ];
     }
+    // lib.optionalAttrs (!(quickshell ? notificationDaemon)) {history = ipc "history";}
     // lib.optionalAttrs (telegramPackage != null) {telegram = [(lib.getExe telegramPackage)];}
     // lib.optionalAttrs (audioPackage != null) {audio = [(lib.getExe audioPackage)];}
     // lib.optionalAttrs (browser != null) {browser = [browser.exe];};
@@ -79,7 +79,7 @@
   };
 in {
   inherit commands menu;
-  startup = [quickshell clipboardWatcher];
+  startup = lib.optional (quickshell ? notificationDaemon) quickshell.notificationDaemon ++ [quickshell clipboardWatcher];
   startCommands = map (entry:
     if lib.isDerivation entry
     then lib.getExe entry

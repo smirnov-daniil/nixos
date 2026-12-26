@@ -10,11 +10,15 @@
     ...
   }: let
     cfg = config."desktop-session";
-    lock = import ./_session-lock.nix {
+    notifications = import ../../packages/_notifications.nix {inherit pkgs lib;};
+    lock = import ../../packages/_quickshell-lock.nix {
       inherit pkgs;
       shell = cfg.quickshellPackage;
     };
-    keys = import ../../packages/_desktop-keys.nix {inherit lib;};
+    keys = import ../../packages/_desktop-keys.nix {
+      inherit lib;
+      history = !(cfg.quickshellPackage ? notificationDaemon);
+    };
     shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
     telegramPackage =
       if config.features.apps.enable or false
@@ -37,23 +41,10 @@
       };
       idle = lib.genAttrs render.names idle;
     };
-    blank = toString cfg.idle.blankAfter;
-    idle = compositor:
-      pkgs.writeShellApplication {
-        name = "idle";
-        runtimeInputs = [pkgs.swayidle];
-        text = ''
-          exec swayidle -w \
-            timeout ${toString cfg.idle.lockAfter} '${lib.getExe lock}' \
-            ${
-            if compositor == "niri"
-            then "timeout ${blank} '${lib.getExe pkgs.niri} msg action power-off-monitors'"
-            else "timeout ${blank} '${umbriel}/bin/umbriel msg dpms-off' resume '${umbriel}/bin/umbriel msg dpms-on'"
-          } \
-            lock '${lib.getExe lock}' \
-            before-sleep '${lib.getExe lock}'
-        '';
-      };
+    idle = import ../../packages/_desktop-idle.nix {
+      inherit pkgs lock umbriel;
+      settings = cfg.idle;
+    };
   in {
     imports = [self.nixosModules.preferences self.nixosModules.browser self.nixosModules.appearance];
 
@@ -66,6 +57,10 @@
         apply = sessions: assert lib.assertMsg (lib.allUnique sessions) "desktop-session.compositors must not contain duplicates"; sessions;
         default = ["niri"];
         description = "Wayland sessions to install, default first.";
+      };
+      notifications = lib.mkOption {
+        type = lib.types.enum (builtins.attrNames notifications);
+        default = "quickshell";
       };
       idle = {
         lockAfter = lib.mkOption {
@@ -89,11 +84,11 @@
         type = lib.types.package;
         default = pkgs.quickshell;
         apply = package:
-          self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {
+          notifications.${cfg.notifications} (self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {
             package = package.quickshellBase or package;
             inherit terminalCommand;
             iconTheme = cfg.icons.name;
-          };
+          });
       };
     };
 

@@ -3,7 +3,7 @@
   shell,
 }: let
   inherit (pkgs.lib) getExe;
-  lock = import ../../../nixos/features/_session-lock.nix {inherit pkgs shell;};
+  lock = import ../../../packages/_quickshell-lock.nix {inherit pkgs shell;};
   test = pkgs.writeShellScript "quickshell-session-test" ''
     set -eu
     export HOME="$TMPDIR/home" LC_ALL=C.UTF-8

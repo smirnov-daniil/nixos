@@ -132,6 +132,11 @@
     assert both.services.displayManager.defaultSession == "niri";
     assert both.desktop-session.browserPackage == pkgs.chromium;
     assert lib.elem pkgs.hello both.environment.systemPackages && !lib.elem pkgs.mpv both.environment.systemPackages;
+    assert failed {notifications = "unknown";};
+    assert failed {
+      notifications = "mako";
+      shortcuts.history = "Mod+N";
+    };
     assert failed {shortcuts.telegram = "Mod+Y";};
     assert both.environment.sessionVariables.BROWSER == browser;
     assert both.environment.sessionVariables.TERMINAL == foot;

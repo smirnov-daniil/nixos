@@ -31,7 +31,7 @@ def inspect_session(machine, args):
         raise
 
 
-def login(machine, first, second):
+def login(machine, first, second, notifications):
     machine.start()
     machine.wait_for_unit("greetd.service")
     machine.wait_for_unit("user@1000.service")
@@ -41,7 +41,7 @@ def login(machine, first, second):
     assert status == 0
     machine.wait_until_tty_matches("1", r"(?i)login|username|user:", timeout=timeout)
     for name in (first, second):
-        with subtest(f"{first} first: log into {name}"):
+        with subtest(f"{notifications}, {first} first: log into {name}"):
             if name == first:
                 machine.send_chars("desktop\n")
             else:
@@ -50,14 +50,14 @@ def login(machine, first, second):
             for key in challenge:
                 machine.send_key(key, log=False)
             machine.send_key("ret")
-            ipc = inspect_session(machine, name)
+            ipc = inspect_session(machine, f"{name} {notifications}")
             assert machine.succeed(manager) == initial
             machine.succeed(
                 f"systemd-run --user -M desktop@.host --quiet --collect {bin_dir}/wl-copy --foreground login-{name}"
             )
             machine.wait_until_succeeds(f"{user} {bin_dir}/cliphist list | grep -F login-{name}", timeout=timeout)
             if name == second:
-                machine.succeed(f"{user} /etc/session-panel ipc call lock lock")
+                machine.succeed(f"{probe} lock")
                 machine.wait_until_succeeds(f"{user} /etc/session-panel ipc call lock secure | grep -Fx true", timeout=timeout)
             quit_cmd = "niri msg action quit -s" if name == "niri" else "umbriel msg session-quit skip-confirmation"
             status, diagnostic = machine.execute(f"{user} {bin_dir}/{quit_cmd} 2>&1")
@@ -69,5 +69,7 @@ def login(machine, first, second):
     machine.shutdown()
 
 
-login(nirifirst, "niri", "umbriel")
-login(umbrielfirst, "umbriel", "niri")
+login(makoniri, "niri", "umbriel", "mako")
+login(makoumbriel, "umbriel", "niri", "mako")
+login(nirifirst, "niri", "umbriel", "quickshell")
+login(umbrielfirst, "umbriel", "niri", "quickshell")

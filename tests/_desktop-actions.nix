@@ -29,6 +29,27 @@
         };
       };
   };
+  external = variant {
+    features.display-mirror.enable = lib.mkForce false;
+    desktop-session = {
+      compositors = ["niri" "umbriel"];
+      notifications = "mako";
+      idle = {
+        lockAfter = 41;
+        blankAfter = 81;
+      };
+      terminalPackage = pkgs.foot;
+      quickshellPackage = packages.quickshellWrapped;
+      browserPackage = null;
+    };
+  };
+  panel = external.desktop-session.quickshellPackage;
+  badIdle = variant {
+    desktop-session.idle = {
+      lockAfter = 10;
+      blankAfter = 10;
+    };
+  };
   keys = import ../packages/_desktop-keys.nix {inherit lib;};
   shared = import ../packages/_desktop-settings.nix {inherit lib pkgs;};
   defaults =
@@ -90,6 +111,12 @@
   terminal = lib.getExe pkgs.foot;
   browser = lib.getExe pkgs.chromium;
 in
+  assert lib.any (check: !check.assertion && lib.hasPrefix "desktop-session.idle." check.message) badIdle.assertions;
+  assert primary.desktop-session.notifications == "quickshell";
+  assert !(primary.desktop-session.quickshellPackage ? notificationDaemon);
+  assert primary.desktop-session.shortcuts.history == ["Mod+N"];
+  assert panel.quickshellBase == pkgs.quickshell;
+  assert external.desktop-session.shortcuts.history == [];
   assert primary.desktop-session.terminalPackage == packages.ghostty;
   assert primary.desktop-session.browserPackage == packages.zen-browser-plain;
   assert primary.desktop-session.keyboard
@@ -134,6 +161,16 @@ in
       if grep -Eq 'niri-only|niri-idle' "$toml" || grep -Fq umbriel-idle "$kdl"; then exit 1; fi
       ${selected.programs.niri.package}/bin/niri validate
       ${selected.programs.umbriel.package}/bin/umbriel config validate -c ${toml selected}
-      python3 ${./packages/desktop_actions.py} ${niri both} ${toml both} ${niri selected} ${toml selected}
+      ${external.programs.niri.package}/bin/niri validate
+      ${external.programs.umbriel.package}/bin/umbriel config validate -c ${toml external}
+      test ${panel}/bin/qs -ef ${panel}/bin/quickshell
+      grep -Fq '${panel.configDir}' ${panel}/bin/quickshell
+      test ! -e ${panel.configDir}/Services/Notifs.qml
+      test ! -e ${panel.configDir}/Modules/Notifications/History.qml
+      test ! -e ${panel.configDir}/Modules/Notifications/Popups.qml
+      grep -Fq 'BatteryAlerts {}' ${panel.configDir}/shell.qml
+      if grep -Eq 'Notifs|notificationHistory|History |"history"|Popups ' ${panel.configDir}/{shell.qml,Modules/Bar/Bar.qml}; then exit 1; fi
+      python3 ${./packages/desktop_actions.py} ${niri both} ${toml both} ${niri selected} ${toml selected} \
+        ${niri external} ${toml external} ${lib.getExe panel.notificationDaemon}
       touch "$out"
     ''

@@ -1,4 +1,7 @@
-{lib}: let
+{
+  lib,
+  history ? true,
+}: let
   command = name: keys: {inherit name keys;};
   repeating = name: key: (command name [key]) // {repeat = true;};
   item = name: keys: key: ru: desc: (command name keys) // {menu = {inherit key ru desc;};};
@@ -20,7 +23,7 @@
     (repeating "brighter" "XF86MonBrightnessUp")
     (repeating "dimmer" "XF86MonBrightnessDown")
     (item "control" [] "c" "с" "Control center")
-    (item "history" ["Mod+N"] "n" "т" "Notifications")
+    (item "history" (lib.optional history "Mod+N") "n" "т" "Notifications")
     (item "clipboard" ["Mod+V"] "v" "м" "Clipboard")
     (item "windows" ["Mod+Tab"] "w" "ц" "Windows")
     (item "browser" [] "f" "а" null)

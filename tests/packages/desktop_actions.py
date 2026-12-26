@@ -72,3 +72,18 @@ assert items["f"]["desc"] == "Chromium"
 assert items["f"]["argv"] == selected["Mod+B"] == [browser]
 assert items["d"]["argv"] == [browser, "https://discord.com/app"]
 assert items["m"]["argv"] == [browser, "https://music.youtube.com"]
+
+external, external_keys = bindings(*sys.argv[5:7])
+check_spawns(external, external_keys, set())
+assert "Mod+N" not in external and "Mod+N" not in external_keys
+assert "n" not in menu(external["Mod+D"])
+daemon = sys.argv[7]
+for path in sys.argv[1:5]:
+    assert daemon not in Path(path).read_text()
+kdl_commands = re.findall(r'"spawn-at-startup" "([^"]+)"', Path(sys.argv[5]).read_text())
+toml_commands = tomllib.loads(Path(sys.argv[6]).read_text())["general"]["autostart"]
+for commands in (kdl_commands, toml_commands):
+    assert commands.count(daemon) == 1
+    idle = Path(commands[-1]).read_text()
+    assert re.findall(r"timeout (\d+) ", idle) == ["41", "81"]
+    assert [Path(cmd).name for cmd in commands] == ["session-notifications", "quickshell", "clipboard-watcher", "idle"]

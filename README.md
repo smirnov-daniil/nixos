@@ -314,7 +314,9 @@ Edit the [16 colors](profiles/theme.nix) as `#RRGGBB` and the [desktop resources
 
 Set `desktop-session.icons.name` and `desktop-session.icons.package` together. The icon theme applies to GTK and Quickshell. `features.apps.packages` accepts individual package overrides or `null` to remove an application. Launch JACK applications with `pw-jack PROGRAM`.
 
-The `gru-desktop` check validates both configs and alternate applications. `quickshell-session` runs the menu and lock in headless Sway. `quickshell-wifi-vm` tests Wi-Fi with two simulated radios. `umbriel-session-vm` drives the menu and window switcher on two virtual outputs. `desktop-login-vm` signs in through greetd, logs out, then chooses the other session with F2. It repeats the test in reverse order and checks the panel, notifications, clipboard and session cleanup. These VM checks require KVM.
+Quickshell runs the notification server by default. To use mako in both compositors, set `desktop-session.notifications = "mako";`. This [adapter](packages/_notifications.nix) removes the notification server, history and bell button from the running panel. It also removes the history entry from the shortcut menus and frees `Mod+N`. Assigning a shortcut to the unavailable history action fails validation. See [session startup and locking](nixos/README.md#desktop-session-startup).
+
+The `gru-desktop` check validates both configs and alternate applications. `quickshell-session` runs the menu and lock in headless Sway. `quickshell-wifi-vm` tests Wi-Fi with two simulated radios. `umbriel-session-vm` drives the menu and window switcher on two virtual outputs. `desktop-login-vm` signs in through greetd, logs out, then chooses the other session with F2. It repeats the test in reverse order with each notification server. It checks the panel, D-Bus ownership, notification delivery, clipboard, locking and session cleanup. These VM checks require KVM.
 
 ## Add a feature
 

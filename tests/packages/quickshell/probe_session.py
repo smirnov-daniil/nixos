@@ -26,7 +26,25 @@ def one(rows):
     return matches[0]
 
 
-def check(name):
+def notification_owner():
+    def bus(method):
+        return run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                   "org.freedesktop.DBus", method, "s", "org.freedesktop.Notifications")
+
+    assert bus("ListQueuedOwners").startswith("as 1 ")
+    return bus("GetConnectionUnixProcessID")
+
+
+def idle_lock(procs):
+    idle = one(args for _, args in procs if Path(args[0]).name == "swayidle")
+    lock = idle[idle.index("lock") + 1]
+    assert lock == idle[idle.index("timeout") + 2] == idle[idle.index("before-sleep") + 1]
+    assert lock.startswith("/nix/store/") and lock.endswith("/bin/desktop-lock")
+    assert [idle[i + 1] for i, arg in enumerate(idle) if arg == "timeout"] == ["300", "600"]
+    return idle, lock
+
+
+def check(name, notifications):
     other = "umbriel" if name == "niri" else "niri"
     start = "niri-session" if name == "niri" else "start-umbriel"
     socket = name.upper() + "_SOCKET"
@@ -47,9 +65,15 @@ def check(name):
                    if Path(arg).name in ("niri-session", "start-umbriel"))
     assert launcher == start, launcher
     panel = one(path for path, args in procs if "quickshell" in Path(args[0]).name)
-    notify = run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
-                 "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", "org.freedesktop.Notifications")
-    assert notify == f"u {panel.name}", notify
+    daemons = [path for path, args in procs if Path(args[0]).name == "mako"]
+    if notifications == "mako":
+        owner = one(daemons)
+    else:
+        assert not daemons and notifications == "quickshell"
+        owner = panel
+    assert notification_owner() == f"u {owner.name}"
+    targets = run("/etc/session-panel", "ipc", "show")
+    assert "lock" in targets and ("history" in targets) == (notifications == "quickshell"), targets
     session = dict(entry.split(b"=", 1) for entry in panel.joinpath("environ").read_bytes().split(b"\0")
                    if entry.startswith((b"NIRI_SOCKET=", b"UMBRIEL_SOCKET=", b"XDG_CURRENT_DESKTOP=", b"WAYLAND_DISPLAY=")))
     for key in (socket, "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY"):
@@ -57,11 +81,12 @@ def check(name):
     assert stale.encode() not in session
     stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
     assert Path(stream[0]).name == name, stream
-    idle = one(args for _, args in procs if Path(args[0]).name == "swayidle")
-    assert [idle[i + 1] for i, arg in enumerate(idle) if arg == "timeout"] == ["300", "600"]
+    idle, _ = idle_lock(procs)
     assert f"/bin/{name} msg" in " ".join(idle)
     one(path for path, args in procs if Path(args[0]).name == "wl-paste" and "--watch" in args and "cliphist" in args)
     assert run("/etc/session-panel", "ipc", "call", "lock", "secure") == "false"
+    assert int(run("notify-send", "--print-id", f"{name} notifications")) > 0
+    assert notification_owner() == f"u {owner.name}"
     print(ipc)
 
 
@@ -74,11 +99,14 @@ def clean(ipc):
         assert var not in os.environ, var
     for path, args in processes():
         exe = Path(args[0]).name
-        assert exe not in ("swayidle", "wl-paste", "niri", "umbriel") and "quickshell" not in exe, path
+        assert exe not in ("swayidle", "wl-paste", "niri", "umbriel", "mako") and "quickshell" not in exe, path
     assert "org.freedesktop.Notifications" not in run("busctl", "--user", "--acquired", "list")
 
 
 if sys.argv[1] == "clean":
     clean(sys.argv[2])
+elif sys.argv[1] == "lock":
+    _, command = idle_lock(processes())
+    run(command)
 else:
-    check(sys.argv[1])
+    check(sys.argv[1], sys.argv[2])

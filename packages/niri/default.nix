@@ -17,7 +17,10 @@
       packages = selfpkgs;
     } {};
     terminal = roles.terminal config.terminal config.terminalExecArgs;
-    keys = import ../_desktop-keys.nix {inherit lib;};
+    keys = import ../_desktop-keys.nix {
+      inherit lib;
+      history = !(config.quickshell ? notificationDaemon);
+    };
     shared = import ../_desktop-settings.nix {inherit lib pkgs;};
     desktop = import ../_desktop-actions.nix {
       inherit self pkgs;
