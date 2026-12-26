@@ -11,7 +11,7 @@
   }: let
     lan = "enp3s0";
     homeLan = import ../../lib/lan-plan.nix {inherit lib;} (import ../../profiles/home-lan.nix);
-    volumes = import ./_volumes.nix {inherit lib;};
+    volumes = import ../../nixos/hosts/tai-lung/_volumes.nix {inherit lib;};
     inherit (config.sanctum) homepage media;
     widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;
     secrets = (import ../_secrets.nix).tai-lung;
@@ -37,6 +37,8 @@
       inputs.nix-minecraft.nixosModules.minecraft-servers
       inputs.sops-nix.nixosModules.default
       self.nixosModules.base
+      self.nixosModules.user-account
+      (import ../../nixos/hosts/tai-lung/_accounts.nix (import ../../nixos/hosts/tai-lung/_local.nix))
       self.nixosModules.deploy-rs-server
       ./_deploy.nix
       ./_operator.nix
@@ -47,6 +49,7 @@
       self.nixosModules.nix
       self.nixosModules.sanctum
       self.nixosModules.sanctum-media-browsec
+      (import ../../nixos/hosts/tai-lung/_media-storage.nix {inherit volumes;})
       ./_media.nix
       self.nixosModules.rex-session
     ];
@@ -61,60 +64,11 @@
       enable = true;
       user = admin;
     };
-    features.deploy-rs.server = {
-      authorizedKeys = [
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqwq7Aq3n+AXuYS6IuSqCGGbA3NBJLd5vCziypDb1nH deploy@gru"
-      ];
-      lanNetworks = [homeLan.cidr];
-    };
-    users.users.operator.openssh.authorizedKeys.keys = [];
-    users.users.${admin} = {
-      openssh.authorizedKeys.keys = [
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIELPJWLL9894I4Lp3j/BillsJsr1bWTsY12W7DwBpWd6"
-      ];
-      isNormalUser = true;
-      description = "${admin}'s account";
-      extraGroups = ["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager";
-      # hashedPasswordFile = "/persist/passwd";
-      # initialPassword = "12345";
-    };
+    features.deploy-rs.server.lanNetworks = [homeLan.cidr];
 
-    boot.loader = {
-      systemd-boot.enable = true;
-      efi.canTouchEfiVariables = true;
-    };
-
-    environment = {
-      sessionVariables.EDITOR = "kak";
-      systemPackages = with pkgs; [
-        ghostty.terminfo
-        git
-        jujutsu
-        jjui
-        kakoune
-      ];
-    };
-
-    hardware = {
-      bluetooth = {
-        enable = true;
-        powerOnBoot = false;
-      };
-      graphics.enable = true;
-      nvidia = {
-        open = false;
-        package = config.boot.kernelPackages.nvidiaPackages.production;
-        nvidiaSettings = true;
-        prime = {
-          offload = {
-            enable = true;
-            enableOffloadCmd = true;
-          };
-          sync.enable = false;
-          intelBusId = "PCI:0:2:0";
-          nvidiaBusId = "PCI:1:0:0";
-        };
-      };
+    hardware.bluetooth = {
+      enable = true;
+      powerOnBoot = false;
     };
 
     features.mesh.trustInterface = true;
@@ -185,7 +139,6 @@
       scrutiny.collector.schedule = "*-*-* 06,18:10:00";
       btrfs.autoScrub = {
         enable = true;
-        fileSystems = [volumes.media];
         interval = "Sun *-*-01..07 04:00:00";
       };
       flaresolverr.enable = mediaEnabled;
@@ -193,7 +146,6 @@
         config = "config /root/nixos/openvpn/be.ovpn";
         autoStart = false;
       };
-      xserver.videoDrivers = ["nvidia"];
       logind.settings.Login = {
         HandleLidSwitch = "ignore";
         HandleLidSwitchDocked = "ignore";
@@ -239,7 +191,6 @@
 
     sanctum = {
       displayName = "Tai Lung";
-      media.mediaDir = volumes.media;
       media.jellyfinAdmin = admin;
       tcpPorts.minecraft =
         lib.optionals minecraft.enable (lib.mapAttrsToList (_: server: server.serverProperties.server-port or 25565)
@@ -247,10 +198,7 @@
       jellystat.enable = mediaEnabled;
       scrutiny.enable = true;
       uptime-kuma.enable = true;
-      media.backup = {
-        enable = true;
-        mountPoint = volumes.backups;
-      };
+      media.backup.enable = true;
       media.beets.enable = true;
       media.report.enable = true;
       media.recyclarr = {
@@ -324,7 +272,6 @@
       git = {
         enable = true;
         repositories = ["nixos" "pecunia" "tributum" "browsec-headless"];
-        authorizedKeys = [];
       };
       pecunia = {
         enable = true;

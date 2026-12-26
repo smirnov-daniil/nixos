@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `gru` | Рабочая станция с Niri, greetd, Quickshell, гибридной графикой и клиентом deploy-rs | [Настройки](../hosts/gru/default.nix), [оборудование](../nixos/hosts/gru/hardware.nix), [рабочий стол](../README.md#desktop-sessions), [Browsec](../nixos/README.md#browsec-on-gru) |
 | `slade` | Роутер OpenWrt RD05, DHCP, DNS, Wi-Fi и firewall | [Настройки](../hosts/slade/default.nix), [оборудование](../openwrt/hosts/slade/hardware.nix), [модули](../openwrt/default.nix) |
-| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
+| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../nixos/hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
 | `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/default.nix), [виртуализация](../nixos/features/vm.nix) |
 | `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../nixos/hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
 
@@ -35,9 +35,9 @@
 
 ### Диски и данные
 
-[Gru](../nixos/hosts/gru/_disko.nix) и [Tai Lung](../hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
+[Gru](../nixos/hosts/gru/_disko.nix) и [Tai Lung](../nixos/hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
 
-На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
+На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../nixos/hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
 
 ### Сервисы Tai Lung
 

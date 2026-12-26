@@ -145,6 +145,12 @@
     assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
     assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
       builtins.seq cfg.system.build.toplevel.drvPath true;
+  moved = import ../nixos/hosts/tai-lung/_media-storage.nix {
+    volumes = {
+      media = "/data/music";
+      backups = "/data/copies";
+    };
+  };
   contract = cfg: let
     inherit (cfg) networking services sanctum;
     inherit (networking.firewall) allowedTCPPorts trustedInterfaces;
@@ -152,6 +158,8 @@
     exists = name: sanctum.services.${name}.enable or false;
     inherit (cfg.preferences.user) name;
   in
+    assert cfg.services.btrfs.autoScrub.fileSystems == [cfg.sanctum.media.mediaDir];
+    assert cfg.hardware.bluetooth.enable && !cfg.hardware.bluetooth.powerOnBoot;
     assert cfg.features.rex-session.user == name && sanctum.terminalUser == "operator";
     assert cfg.systemd.services.ttyd.serviceConfig.User == "operator" && sanctum.ttyd.username == "operator";
     assert cfg.users.users.operator.extraGroups == [] && cfg.users.users.operator.hashedPassword == "!";
@@ -171,7 +179,10 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
+  assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
   assert selected.albums == ["Second" "First" "Alias"];
+  assert moved.services.btrfs.autoScrub.fileSystems == ["/data/music"];
+  assert moved.sanctum.media.mediaDir == "/data/music" && moved.sanctum.media.backup.mountPoint == "/data/copies";
   assert selected.flareSolverr == ["video" "alpha"];
   assert !(builtins.tryEval (selectIndexers ["unknown"] []).albums).success;
   assert !(builtins.tryEval (selectIndexers [] ["alpha" "alpha"]).flareSolverr).success;

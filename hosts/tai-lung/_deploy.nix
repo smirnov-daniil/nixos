@@ -9,13 +9,6 @@
   keys = account.openssh.authorizedKeys.keys;
   login = keys != [] && sources != [];
   denied = lib.optional (!cfg.enable) cfg.user ++ lib.optional (!login) "operator";
-  keyData = key: let
-    parts = builtins.match "ssh-ed25519[[:blank:]]+([^[:space:]]+)([[:blank:]]+[^[:cntrl:]]*)?" key;
-  in
-    if parts == null
-    then null
-    else builtins.head parts;
-  reserved = cfg.authorizedKeys ++ config.users.users.${admin}.openssh.authorizedKeys.keys;
   privateLogin = user: ''
     Match User ${user}
       AllowUsers ${lib.concatMapStringsSep " " (network: "${user}@${network}") sources}
@@ -52,10 +45,6 @@ in {
         message = "Tai Lung requires a separate unprivileged operator and private terminal networks.";
       }
       {
-        assertion = lib.all (key: keyData key != null && !lib.elem (keyData key) (map keyData reserved)) keys;
-        message = "Use dedicated Ed25519 keys for the Tai Lung operator.";
-      }
-      {
         assertion = cfg.user == "deploy" && cfg.user != admin && !cfg.passwordlessSudo;
         message = "Tai Lung requires a separate deploy account without blanket passwordless sudo.";
       }
@@ -64,10 +53,6 @@ in {
         message = "Tai Lung deploy requires dedicated keys, private networks and OpenSSH authentication.";
       }
     ];
-    users.users.${cfg.user} = lib.mkIf cfg.enable {
-      isNormalUser = true;
-      hashedPassword = "!";
-    };
     services.openssh = {
       settings.DenyUsers = lib.mkIf (denied != []) denied;
       extraConfig = lib.mkAfter (lib.optionalString cfg.enable (privateLogin cfg.user) + lib.optionalString login (privateLogin "operator"));

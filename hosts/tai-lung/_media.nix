@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  volumes = import ./_volumes.nix {inherit lib;};
+  volumes = import ../../nixos/hosts/tai-lung/_volumes.nix {inherit lib;};
 in {
   sanctum.services = lib.mkIf config.sanctum.media.enable (lib.genAttrs [
     "bazarr"

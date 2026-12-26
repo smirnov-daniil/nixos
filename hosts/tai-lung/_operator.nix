@@ -55,11 +55,6 @@
       "journalctl --no-pager -u ${unit}"
     ];
 in {
-  users.users.operator = {
-    isNormalUser = true;
-    hashedPassword = "!";
-    homeMode = "0700";
-  };
   sanctum.terminalUser = "operator";
   security.sudo.extraRules = lib.optional (units != []) {
     users = ["operator"];
