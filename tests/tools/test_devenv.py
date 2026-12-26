@@ -39,7 +39,7 @@ class SourceFixture(unittest.TestCase):
 
     def test_only_module_roots_are_discovered(self):
         modules = ["tests/test.nix", "hosts/tai-lung/default.nix", "nixos/features/new.nix", "packages/new.nix"]
-        data = ["hosts/new/default.nix", "hosts/slade/default.nix", "profiles/example.nix"]
+        data = ["hosts/aku/default.nix", "hosts/new/default.nix", "hosts/slade/default.nix", "profiles/example.nix"]
         others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "checks/old.nix", "docs/examples/example.nix",
                   "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix",
                   "openwrt/features/new.nix", "openwrt/hosts/slade/default.nix", "hosts/new/other.nix"]

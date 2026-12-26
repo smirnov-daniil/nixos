@@ -411,16 +411,14 @@ Create `hosts/example/default.nix` with literal data:
 Under `nixos/hosts/example/`, create three files. Separate files give each exported module a distinct import key. `configuration.nix` reads the data:
 
 ```nix
-{self, ...}: {
-  flake.nixosModules.example-configuration = let
-    host = import ../../../hosts/example;
-  in assert host.platform == "nixos"; {
-    imports = [self.nixosModules.base];
-    networking.hostName = "example";
-    system.stateVersion = host.settings.system.stateVersion;
+{lib, self, ...}: {
+  flake.nixosModules.example-configuration = import ../_configuration.nix {inherit lib self;} {
+    directory = ../../../hosts/example;
   };
 }
 ```
+
+The [NixOS adapter](nixos/hosts/_configuration.nix) derives `networking.hostName` from the directory. It accepts known `profiles` and `modules`, checks each source's `settings` separately and rejects duplicate settings. A host can replace a profile's `roles.shell` with `"bash"`; two profiles cannot define the same role. Profiles cannot set `local`, import other profiles or grant groups. See [Aku](hosts/aku/default.nix) for WSL and Incus, and [the access rules](nixos/README.md#host-profiles) before adding a host.
 
 Wrap generated hardware configuration as another flake-parts module in `hardware.nix`:
 
@@ -442,7 +440,7 @@ Compose the host explicitly in `nixos/hosts/example/default.nix`:
   self,
   ...
 }: let
-  inherit (import ../../../hosts/_lib.nix {inherit inputs;}) mkHost;
+  inherit (import ../_lib.nix {inherit inputs;}) mkHost;
   modules = [
     self.nixosModules.example-configuration
     self.nixosModules.example-hardware

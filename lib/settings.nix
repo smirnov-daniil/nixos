@@ -11,4 +11,5 @@
       lib.assertMsg (valid next attrs.${name}) "Unsupported settings.${lib.showOption next}")
     (builtins.attrNames attrs);
 in
+  assert lib.assertMsg (builtins.isAttrs settings) "Expected a set of settings";
   assert check [] settings; settings

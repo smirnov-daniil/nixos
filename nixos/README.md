@@ -9,9 +9,15 @@ The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggreg
 
 [user-account](features/user-account.nix) creates the account named by `preferences.user.name` without choosing a shell or granting administrative groups. [user-wheel](features/user-wheel.nix) imports the account and grants it `wheel`, plus `networkmanager` only when NetworkManager is enabled. Import it only for an administrator. Both `user-wheel` and `user-environment` support `user-environment.extraGroups` for the selected account. Importing `user-account` or `environment` alone leaves existing group assignments untouched.
 
-[nh-clean](features/nh-clean.nix) enables nh cleanup with `--keep 5 --keep-since 7d`. Override the wrapped nh with `programs.nh.package`. The wrapper takes precedence over the nixpkgs default but not over a caller's `mkDefault`. The [user-environment](features/user-environment.nix) aggregate imports `environment` and `nh-clean` and keeps `user-environment.nhPackage` as an alias of `programs.nh.package`.
+[nh-clean](features/nh-clean.nix) enables nh cleanup with `--keep 5 --keep-since 7d`. Override the wrapped nh with `programs.nh.package` or its alias `user-environment.nhPackage`, including on hosts that import `nh-clean` directly. The wrapper takes precedence over the nixpkgs default but not over a caller's `mkDefault`. The [user-environment](features/user-environment.nix) aggregate imports `environment` and `nh-clean`.
 
 `general` remains a compatibility aggregate for `user-environment`, `user-wheel`, `nix`, and `net`. `deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator. `desktop` remains a compatibility aggregate for `desktop-session`, `gtk`, `pipewire`, and `zen-browser`, plus workstation networking, fonts, Bluetooth, and timezone policy.
+
+### Host profiles
+
+[Aku](../hosts/aku/default.nix) selects [system](../profiles/system.nix) for Nix and networking and [personal](../profiles/personal.nix) for the account, shell, nh and state version. The [adapter](hosts/_configuration.nix) imports host modules directly and groups profile modules separately to keep the order of package and group definitions. It accepts only the settings of selected components. Extend the allowed paths alongside the integration, not in the host.
+
+On WSL, set `local.wheel = true` explicitly. The upstream module already grants the default user wheel membership and defaults to passwordless sudo. Omitting that choice or setting it to false is an error, not a way to revoke access. The default user comes from `preferences.user.name`. With `vm` selected, `local.incusAdmin = true` grants this account access to Incus only when Incus is enabled. Omitting it leaves the Incus service available without that grant.
 
 ### Login shell
 

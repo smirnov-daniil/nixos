@@ -3,7 +3,7 @@
   self,
   ...
 }: let
-  inherit (import ../_lib.nix {inherit inputs;}) mkHost;
+  inherit (import ../../nixos/hosts/_lib.nix {inherit inputs;}) mkHost;
   node = self.nixosConfigurations.tai-lung;
   inherit (node) config;
   target = config.features.deploy-rs.server;

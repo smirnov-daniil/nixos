@@ -1,0 +1,102 @@
+{
+  lib,
+  self,
+}: {
+  directory,
+  host ? import directory,
+  profiles ? {
+    system = import ../../profiles/system.nix;
+    personal = import ../../profiles/personal.nix;
+  },
+}: let
+  name = builtins.baseNameOf directory;
+  check = condition: message: lib.assertMsg condition "${name}: ${message}";
+  fields = where: allowed: attrs: let
+    unknown = lib.subtractLists allowed (builtins.attrNames attrs);
+  in
+    check (builtins.isAttrs attrs) "${where} must be a set"
+    && check (unknown == []) "unexpected ${where} fields: ${lib.concatStringsSep ", " unknown}";
+  names = where: allowed: values:
+    check (builtins.isList values && lib.all builtins.isString values) "${where} must be a list of names"
+    && check (lib.allUnique values) "duplicate ${where}"
+    && lib.all (value: check (builtins.elem value allowed) "unknown ${where}: ${value}") values;
+
+  profileNames = host.profiles or [];
+  selected = map (key: profiles.${key}) profileNames;
+  shared = ["modules" "roles" "settings"];
+  sharedModules = ["net" "nix" "environment" "nh-clean"];
+  hostModules = sharedModules ++ ["wsl" "vm" "deploy-rs-initiator"];
+  validProfile = profile:
+    fields "profile" shared profile
+    && names "profile modules" sharedModules (profile.modules or []);
+  modules = lib.concatMap (source: source.modules or []) (selected ++ [host]);
+  has = key: builtins.elem key modules;
+  local = host.local or {};
+  wheel = local.wheel or false;
+  incusAdmin = local.incusAdmin or false;
+
+  allowed =
+    ["system.stateVersion"]
+    ++ lib.optional (has "net") "networking.networkmanager.enable"
+    ++ lib.optional (has "environment") "preferences.user.name";
+  hostAllowed = allowed ++ lib.optional (has "deploy-rs-initiator") "features.deploy-rs.initiator.enable";
+  validate = import ../../lib/settings.nix {inherit lib;};
+  profileSettings = key: validate allowed (profiles.${key}.settings or {});
+  hostSettings = validate hostAllowed (host.settings or {});
+  settings = map profileSettings profileNames ++ [hostSettings];
+  unique = path:
+    check (lib.count (lib.hasAttrByPath (lib.splitString "." path)) settings <= 1) "duplicate settings.${path}";
+
+  defaults = map (profile: profile.roles or {}) selected;
+  roles = lib.foldl' (a: b: a // b) {} defaults // (host.roles or {});
+  roleNames = lib.optionals (has "environment") ["shell" "editor"];
+  validRoles = source:
+    fields "roles" roleNames source
+    && check (!(source ? shell) || builtins.elem source.shell ["zsh" "bash"]) "unknown roles.shell"
+    && check (!(source ? editor) || source.editor == "kakoune") "unknown roles.editor";
+  validRole = key:
+    check (lib.count (builtins.hasAttr key) defaults <= 1) "multiple profiles set roles.${key}"
+    && check (builtins.hasAttr key roles) "missing roles.${key}";
+  components = source: map (key: self.nixosModules.${key}) (source.modules or []);
+  profileModule = key:
+    lib.setDefaultModuleLocation "profiles/${key}.nix" {
+      imports = components profiles.${key};
+      config = profileSettings key;
+    };
+  hostModule = lib.setDefaultModuleLocation "hosts/${name}/default.nix" {
+    imports = map profileModule profileNames ++ lib.optional wheel self.nixosModules.user-wheel;
+    config = hostSettings;
+  };
+  environment = {pkgs, ...}: let
+    shells = {
+      zsh = self.packages.${pkgs.stdenv.hostPlatform.system}.zsh;
+      bash = pkgs.bashInteractive;
+    };
+  in {
+    environment.bundleShell = lib.mkDefault shells.${roles.shell};
+  };
+in
+  assert fields "host" (shared ++ ["platform" "profiles" "local"]) host;
+  assert check (host.platform or null == "nixos") "expected platform = nixos";
+  assert names "profiles" (builtins.attrNames profiles) profileNames;
+  assert lib.all validProfile selected;
+  assert names "modules" hostModules (host.modules or []);
+  assert check (lib.allUnique modules) "duplicate modules across profiles or host";
+  assert fields "local" ["wheel" "incusAdmin"] local;
+  assert check (builtins.isBool wheel) "local.wheel must be a boolean";
+  assert check (builtins.isBool incusAdmin) "local.incusAdmin must be a boolean";
+  assert check (!wheel || has "environment") "local.wheel requires environment";
+  assert check (!has "wsl" || wheel) "WSL grants wheel to the default user and requires local.wheel = true";
+  assert check (!incusAdmin || (has "vm" && has "environment")) "local.incusAdmin requires vm and environment";
+  assert lib.all validRoles (defaults ++ [(host.roles or {})]);
+  assert lib.all validRole roleNames;
+  assert builtins.deepSeq settings (lib.all unique hostAllowed); {
+    imports =
+      components host
+      ++ [hostModule]
+      ++ lib.optional (has "environment") environment
+      ++ lib.optional incusAdmin ({config, ...}: {
+        features.vm.adminUser = config.preferences.user.name;
+      });
+    networking.hostName = name;
+  }

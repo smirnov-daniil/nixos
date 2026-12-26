@@ -1,18 +1,10 @@
 {
-  inputs,
-  self,
-  ...
-}: let
-  inherit (import ../_lib.nix {inherit inputs;}) mkHost;
-  modules = [
-    self.nixosModules.aku-configuration
-    self.nixosModules.aku-hardware
-  ];
-in {
-  flake = {
-    nixosModules.aku.imports = modules;
-    nixosConfigurations.aku = mkHost {
-      modules = [self.nixosModules.aku];
-    };
+  platform = "nixos";
+  profiles = ["system" "personal"];
+  modules = ["wsl" "vm" "deploy-rs-initiator"];
+  local = {
+    wheel = true;
+    incusAdmin = true;
   };
+  settings.features.deploy-rs.initiator.enable = true;
 }

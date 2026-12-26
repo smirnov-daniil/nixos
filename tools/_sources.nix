@@ -28,7 +28,7 @@ let
       else [];
   in
     builtins.concatMap visit (builtins.attrNames entries);
-  legacyHosts = ["aku" "gru" "lich" "tai-lung"];
+  legacyHosts = ["gru" "lich" "tai-lung"];
   layoutRoots = ["hosts" "profiles" "nixos" "openwrt" "packages"];
   isNix = path: builtins.match ".*\\.nix" (builtins.baseNameOf path) != null;
   outsideSecrets = path: builtins.baseNameOf path != "secrets" || builtins.baseNameOf (builtins.dirOf (builtins.dirOf path)) != "hosts";
