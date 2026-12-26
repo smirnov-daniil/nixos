@@ -33,7 +33,7 @@ def payload(psk, hashed):
 
 
 def agent_keys():
-    return Path.home() / '.local/bin/agent-keys'
+    return os.environ.get('SLADE_AGENT_KEYS', '')
 
 
 def credentials():
@@ -42,17 +42,11 @@ def credentials():
     encrypted = directory / 'router.enc.yaml'
     if any(not path.is_file() or path.is_symlink() for path in (spec, encrypted)):
         raise ValueError('invalid Slade secrets directory')
-    nodes = json.loads((root / 'flake.lock').read_text())['nodes']
-    rev = nodes[nodes['root']['inputs']['nixpkgs']]['locked']['rev']
-    if not re.fullmatch('[a-f0-9]{40}', rev):
-        raise ValueError('invalid nixpkgs revision')
-    source = 'github:NixOS/nixpkgs/' + rev
     env = os.environ.copy()
     for name in ('wifi_psk', 'root_hash'):
         env.pop(name, None)
     env.update(AGENT_KEYS_SPEC=str(spec), SECRETSPEC_REASON='Provision Slade Wi-Fi and administrator password over verified SSH')
-    command = ['nix', 'shell', '--max-jobs', '0', source + '#secretspec', source + '#sops',
-               '--command', str(agent_keys()), 'run', 'slade', '--', 'bash', '-c', 'printf "%s\\n%s\\n" "$wifi_psk" "$root_hash"']
+    command = [agent_keys(), 'run', 'slade', '--', 'bash', '-c', 'printf "%s\\n%s\\n" "$wifi_psk" "$root_hash"']
     result = subprocess.run(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=160)
     if result.returncode or result.stdout.count(b'\n') != 2 or not result.stdout.endswith(b'\n'):
@@ -161,7 +155,7 @@ def main():
     if socket.gethostname() != 'gru':
         parser.error('run on Gru; connect over Tailscale with ssh -a ds2@gru')
     if args.action == 'settings' and args.apply and not os.access(agent_keys(), os.X_OK):
-        parser.error('install ~/.local/bin/agent-keys on Gru before applying settings')
+        parser.error('run from the project devenv shell on Gru')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     profile = root / '.devenv/builds/rd05-slade'
     gateway, script = receiver(profile, 'apply' if args.apply else 'check')

@@ -5,6 +5,11 @@
   ...
 }: let
   command = action: ''exec bash "$DEVENV_ROOT/tools/flake-dev.sh" ${action} "$@"'';
+  agentKeys = pkgs.writeShellApplication {
+    name = "agent-keys";
+    runtimeInputs = with pkgs; [coreutils gawk secretspec sops];
+    text = builtins.readFile ./tools/agent-keys.sh;
+  };
   task = exec: {
     inherit exec;
     cwd = config.devenv.root;
@@ -12,7 +17,8 @@
   };
 in {
   languages.nix.enable = true;
-  packages = with pkgs; [alejandra coreutils jq jujutsu ripgrep python3 shellcheck actionlint] ++ lib.optionals pkgs.stdenv.isLinux [iproute2];
+  packages = with pkgs; [alejandra coreutils jq jujutsu ripgrep python3 shellcheck actionlint agentKeys] ++ lib.optionals pkgs.stdenv.isLinux [iproute2];
+  env.SLADE_AGENT_KEYS = lib.getExe agentKeys;
   dotenv.enable = false;
   dotenv.disableHint = true;
 

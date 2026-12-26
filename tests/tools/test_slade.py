@@ -60,14 +60,20 @@ class SladeTests(unittest.TestCase):
             with patch.object(subprocess, 'check_output', return_value=route), self.assertRaisesRegex(RuntimeError, 'eno2'):
                 slade.router_command('192.168.31.1', True, 'true')
 
+    def test_apply_requires_project_wrapper_before_ssh(self):
+        with patch.object(slade.socket, 'gethostname', return_value='gru'), patch.dict(slade.os.environ, {}, clear=True), patch('sys.argv', ['deploy.py', 'settings', '--apply']), patch.object(slade, 'receiver') as receiver, patch('sys.stderr') as error, self.assertRaises(SystemExit):
+            slade.main()
+        receiver.assert_not_called()
+        self.assertIn('project devenv shell', str(error.write.call_args_list))
+
     def test_local_credentials(self):
-        with patch.object(subprocess, 'run') as resolve, patch.dict(slade.os.environ, wifi_psk='ignored', root_hash='ignored'):
+        with patch.object(subprocess, 'run') as resolve, patch.dict(slade.os.environ, SLADE_AGENT_KEYS='/fixture/bin/agent-keys', wifi_psk='ignored', root_hash='ignored'):
             sample = slade.payload('test-password', '$6$salt$' + 'A' * 86)
             resolve.return_value = subprocess.CompletedProcess([], 0, sample)
             self.assertEqual(slade.credentials(), sample)
             command = resolve.call_args.args[0]
-            self.assertEqual(command[0], 'nix')
-            self.assertIn(str(Path.home() / '.local/bin/agent-keys'), command)
+            self.assertEqual(command[:4], ['/fixture/bin/agent-keys', 'run', 'slade', '--'])
+            self.assertNotIn('nix', command)
             self.assertNotIn('ssh', command)
             self.assertEqual(resolve.call_args.kwargs['cwd'], slade.root / 'hosts/slade/secrets')
             for name in ('wifi_psk', 'root_hash'):
