@@ -1,4 +1,5 @@
 {
+  inputs,
   self,
   system,
   lib,
@@ -29,6 +30,42 @@
       };
   };
   keys = import ../packages/_desktop-keys.nix {inherit lib;};
+  shared = import ../packages/_desktop-settings.nix {inherit lib pkgs;};
+  defaults =
+    (lib.evalModules {
+      modules = [
+        {
+          options = {
+            inherit (shared) cursor keyboard terminalExecArgs;
+            inherit (keys) shortcuts;
+          };
+        }
+      ];
+    }).config;
+  standalone = import ../packages/_desktop-sessions.nix {
+    inherit inputs lib pkgs self;
+    inherit (defaults) cursor keyboard shortcuts terminalExecArgs;
+    compositors = ["umbriel" "niri"];
+    actions = {
+      terminal = lib.getExe pkgs.foot;
+      quickshell = packages.quickshellWrapped;
+      browserPackage = null;
+      telegramPackage = null;
+      audioPackage = null;
+      webApps = [];
+    };
+    autostart = [pkgs.hello];
+    niri = {
+      autostart = ["niri-only"];
+      renderDrmDevice = null;
+      binds = {};
+    };
+    inherit (pkgs) umbriel;
+    idle = {
+      niri = "niri-idle";
+      umbriel = "umbriel-idle";
+    };
+  };
   invalid = compositor: overrides:
     !(builtins.tryEval (keys.bind ({
         inherit compositor;
@@ -74,6 +111,8 @@ in
   assert !lib.any (pkg: lib.elem pkg selected.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
   assert alternative.desktop-session.webApps == [];
   assert !lib.elem packages.zen-browser-plain alternative.environment.systemPackages;
+  assert standalone.primary == "umbriel" && standalone.hasUmbriel && standalone.hasNiri;
+  assert standalone.command == "${pkgs.umbriel}/bin/start-umbriel";
   assert lib.all conflicts ["niri" "umbriel"];
     pkgs.runCommand "desktop-actions" {
       nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.pyyaml]))];
@@ -82,6 +121,17 @@ in
       actions = both.desktop-session.quickshellPackage.actionsFile;
     } ''
       export HOME="$TMPDIR"
+      kdl=${standalone.niriPackage}/niri-config.kdl
+      toml=${standalone.umbrielConfig}
+      ${standalone.niriPackage}/bin/niri validate
+      ${pkgs.umbriel}/bin/umbriel config validate -c "$toml"
+      for file in "$kdl" "$toml"; do
+        grep -Fq '${lib.getExe pkgs.hello}' "$file"
+      done
+      grep -Fq niri-only "$kdl"
+      grep -Fq niri-idle "$kdl"
+      grep -Fq umbriel-idle "$toml"
+      if grep -Eq 'niri-only|niri-idle' "$toml" || grep -Fq umbriel-idle "$kdl"; then exit 1; fi
       ${selected.programs.niri.package}/bin/niri validate
       ${selected.programs.umbriel.package}/bin/umbriel config validate -c ${toml selected}
       python3 ${./packages/desktop_actions.py} ${niri both} ${toml both} ${niri selected} ${toml selected}

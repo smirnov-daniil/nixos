@@ -70,8 +70,6 @@
       cmd = lib.escapeShellArgs entry.argv;
     })
     menu);
-in {
-  inherit commands menu;
   clipboardWatcher = pkgs.writeShellApplication {
     name = "clipboard-watcher";
     runtimeInputs = [pkgs.cliphist pkgs.wl-clipboard];
@@ -79,4 +77,11 @@ in {
       exec wl-paste --watch cliphist store
     '';
   };
+in {
+  inherit commands menu;
+  startup = [quickshell clipboardWatcher];
+  startCommands = map (entry:
+    if lib.isDerivation entry
+    then lib.getExe entry
+    else entry);
 }

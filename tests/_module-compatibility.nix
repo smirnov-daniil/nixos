@@ -15,6 +15,9 @@
       preferences = {
         user.name = "alice";
         autostart = ["compat-start"];
+        niri.autostart = ["only-niri"];
+        niri.renderDrmDevice = "/dev/dri/test-device";
+        niri.binds."Mod+F8".spawn = ["old-action"];
       };
       users.groups.extra = {};
       users.users.bob.isNormalUser = true;
@@ -27,6 +30,8 @@
       desktop-session = {
         compositors = ["niri" "umbriel"];
         terminalPackage = pkgs.foot;
+        autostart = lib.mkBefore ["common-start"];
+        niri.renderDrmDevice = lib.mkDefault "/dev/dri/default-device";
       };
       features = {
         deploy-rs.initiator = {
@@ -99,7 +104,7 @@
   services = configured.systemd.user.services;
   graphics = configured.hardware.graphics;
   hybrid = packages: packages.intel-vaapi-driver.override {enableHybridCodec = true;};
-  kanshi = lib.findSingle (p: p.name == "kanshi-session") null null configured.preferences.niri.autostart;
+  kanshi = lib.findSingle (p: lib.isDerivation p && p.name == "kanshi-session") null null configured.preferences.niri.autostart;
   mirror = lib.findSingle (p: p.name == "display-mirror") null null configured.environment.systemPackages;
 in
   assert account.users.users.alice.isNormalUser && account.users.users.alice.extraGroups == [];
@@ -149,6 +154,10 @@ in
   assert !(disabled.systemd.user.services ? rex);
   assert !(disabled.systemd.user.services ? solaar) && !(disabled.systemd.user.services ? solaar-rules);
   assert !disabled.hardware.logitech.wireless.enable;
+  assert configured.preferences.autostart == ["common-start" "compat-start"];
+  assert configured.desktop-session.autostart == configured.preferences.autostart;
+  assert configured.desktop-session.niri.renderDrmDevice == "/dev/dri/test-device";
+  assert configured.desktop-session.niri.binds."Mod+F8".spawn == ["old-action"];
   assert configured.preferences.niri.binds ? "Mod+F11" && disabled.preferences.niri.autostart == [];
   assert lib.elem "xe" configured.boot.initrd.kernelModules && !lib.elem "i915" disabled.boot.initrd.kernelModules;
   assert rejects "Intel Xe" {
@@ -159,8 +168,16 @@ in
   assert lib.elem (hybrid pkgs) graphics.extraPackages && !lib.elem pkgs.intel-media-driver graphics.extraPackages;
   assert lib.elem (hybrid pkgs.driversi686Linux) graphics.extraPackages32 && !lib.elem pkgs.driversi686Linux.intel-media-driver graphics.extraPackages32;
     pkgs.runCommand "module-compatibility" {} ''
-      grep -Fq compat-start ${configured.programs.niri.package}/niri-config.kdl
-      grep -Fq compat-start ${configured.environment.etc."xdg/umbriel/config.toml".source}
+      kdl=${configured.programs.niri.package}/niri-config.kdl
+      toml=${configured.environment.etc."xdg/umbriel/config.toml".source}
+      for key in common-start compat-start; do
+        grep -Fq "$key" "$kdl"
+        grep -Fq "$key" "$toml"
+      done
+      for key in only-niri old-action test-device kanshi-session; do
+        grep -Fq "$key" "$kdl"
+        if grep -Fq "$key" "$toml"; then exit 1; fi
+      done
       grep -Fq eDP-2 ${lib.getExe mirror}
       config=$(awk '/ --config / {print $NF}' ${lib.getExe kanshi})
       grep -Fq 'output eDP-2 enable position 0,0' "$config"

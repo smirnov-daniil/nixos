@@ -1,25 +1,13 @@
 {lib, ...}: {
   imports = [
+    ../features/_session-startup.nix
+    (lib.mkAliasOptionModule ["preferences" "autostart"] ["desktop-session" "autostart"])
+    (lib.mkAliasOptionModule ["preferences" "niri" "autostart"] ["desktop-session" "niri" "autostart"])
+    (lib.mkAliasOptionModule ["preferences" "niri" "binds"] ["desktop-session" "niri" "binds"])
+    (lib.mkAliasOptionModule ["preferences" "niri" "renderDrmDevice"] ["desktop-session" "niri" "renderDrmDevice"])
     (lib.mkAliasOptionModule ["preferences" "hostname"] ["networking" "hostName"])
   ];
   options.preferences = {
-    autostart = lib.mkOption {
-      type = lib.types.listOf (lib.types.either lib.types.str lib.types.package);
-      default = [];
-    };
-    niri.autostart = lib.mkOption {
-      type = lib.types.listOf (lib.types.either lib.types.str lib.types.package);
-      default = [];
-    };
-    niri.renderDrmDevice = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-    };
-    # Merged into the wrapped niri binds, so features can add their own keys.
-    niri.binds = lib.mkOption {
-      type = lib.types.attrsOf lib.types.anything;
-      default = {};
-    };
     user = {
       name = lib.mkOption {
         type = lib.types.str;

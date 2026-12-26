@@ -1,0 +1,84 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def run(*args):
+    return subprocess.check_output(args, text=True, timeout=8).strip()
+
+
+def processes():
+    for path in Path("/proc").glob("[0-9]*"):
+        try:
+            if path.stat().st_uid != os.getuid():
+                continue
+            args = path.joinpath("cmdline").read_bytes().decode().strip("\0").split("\0")
+            if args[0]:
+                yield path, args
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+
+
+def one(rows):
+    matches = list(rows)
+    assert len(matches) == 1, matches
+    return matches[0]
+
+
+def check(name):
+    other = "umbriel" if name == "niri" else "niri"
+    start = "niri-session" if name == "niri" else "start-umbriel"
+    socket = name.upper() + "_SOCKET"
+    stale = other.upper() + "_SOCKET"
+    assert os.environ["XDG_CURRENT_DESKTOP"].lower() == name
+    assert os.environ["XDG_SESSION_TYPE"] == "wayland"
+    assert stale not in os.environ
+    ipc = Path(os.environ[socket])
+    assert ipc.is_socket(), ipc
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    assert (runtime / os.environ["WAYLAND_DISPLAY"]).is_socket()
+    pid = run("systemctl", "--user", "show", f"{name}.service", "-p", "MainPID", "--value")
+    exe = Path(f"/proc/{pid}/exe").readlink().name
+    assert name in exe, exe
+    assert run("systemctl", "--user", "show", f"{other}.service", "-p", "MainPID", "--value") == "0"
+    procs = list(processes())
+    launcher = one(Path(arg).name for _, args in procs for arg in args[:2]
+                   if Path(arg).name in ("niri-session", "start-umbriel"))
+    assert launcher == start, launcher
+    panel = one(path for path, args in procs if "quickshell" in Path(args[0]).name)
+    notify = run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                 "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", "org.freedesktop.Notifications")
+    assert notify == f"u {panel.name}", notify
+    session = dict(entry.split(b"=", 1) for entry in panel.joinpath("environ").read_bytes().split(b"\0")
+                   if entry.startswith((b"NIRI_SOCKET=", b"UMBRIEL_SOCKET=", b"XDG_CURRENT_DESKTOP=", b"WAYLAND_DISPLAY=")))
+    for key in (socket, "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY"):
+        assert session[key.encode()] == os.environ[key].encode()
+    assert stale.encode() not in session
+    stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
+    assert Path(stream[0]).name == name, stream
+    idle = one(args for _, args in procs if Path(args[0]).name == "swayidle")
+    assert [idle[i + 1] for i, arg in enumerate(idle) if arg == "timeout"] == ["300", "600"]
+    assert f"/bin/{name} msg" in " ".join(idle)
+    one(path for path, args in procs if Path(args[0]).name == "wl-paste" and "--watch" in args and "cliphist" in args)
+    assert run("/etc/session-panel", "ipc", "call", "lock", "secure") == "false"
+    print(ipc)
+
+
+def clean(ipc):
+    assert not Path(ipc).exists(), ipc
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    endpoints = [row.split()[-1] for row in Path("/proc/net/unix").read_text().splitlines()]
+    assert not any(addr.startswith(f"{runtime}/wayland-") for addr in endpoints)
+    for var in ["NIRI_SOCKET", "UMBRIEL_SOCKET", "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"]:
+        assert var not in os.environ, var
+    for path, args in processes():
+        exe = Path(args[0]).name
+        assert exe not in ("swayidle", "wl-paste", "niri", "umbriel") and "quickshell" not in exe, path
+    assert "org.freedesktop.Notifications" not in run("busctl", "--user", "--acquired", "list")
+
+
+if sys.argv[1] == "clean":
+    clean(sys.argv[2])
+else:
+    check(sys.argv[1])

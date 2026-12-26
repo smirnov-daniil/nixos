@@ -25,9 +25,15 @@ On WSL, set `local.wheel = true` explicitly. The upstream module already grants 
 
 Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. This overrides the profile or host's `roles.editor`. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.
 
-Other package defaults can be overridden through `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `desktop-session.browserPackage`, and `programs.browsec.package`. The `browser` module installs the selected package and sets `BROWSER` unless the package is `null`. The `zen-browser` module and `programs.zen-browser.package` remain compatible. The desktop session passes its Quickshell package to the Niri wrapper. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
+Other package defaults can be overridden through `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `desktop-session.browserPackage`, and `programs.browsec.package`. The `browser` module installs the selected package and sets `BROWSER` unless the package is `null`. The `zen-browser` module and `programs.zen-browser.package` remain compatible. The desktop session passes its Quickshell package to both compositors. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
+
+### Desktop session startup
+
+The [desktop-session module](features/desktop-session.nix) selects the first entry in `desktop-session.compositors` as the default. The [greeter](../README.md#desktop-sessions) can start either installed session. Only the running compositor starts its panel, clipboard watcher and idle timer.
+
+Add commands or packages to `desktop-session.autostart` for both sessions. Use `desktop-session.niri.autostart` and `desktop-session.niri.binds` for Niri only. [Display mirroring](features/display-mirror.nix) uses these for kanshi and the monitor shortcut. Set `desktop-session.niri.renderDrmDevice` to select the Niri render device. The former `preferences.autostart` and `preferences.niri` options remain aliases.
 
 ## Tai Lung deployment access
 

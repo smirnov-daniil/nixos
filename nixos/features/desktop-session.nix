@@ -24,13 +24,18 @@
     selected = roles.terminal (lib.getExe cfg.terminalPackage) cfg.terminalExecArgs;
     terminal = selected.exe;
     terminalCommand = selected.command;
-    primary = builtins.head cfg.compositors;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
     umbriel = config.programs.umbriel.package;
-    startSession = {
-      niri = "niri-session";
-      umbriel = "${umbriel}/bin/start-umbriel";
+    render = import ../../packages/_desktop-sessions.nix {
+      inherit pkgs lib self inputs umbriel;
+      inherit (cfg) compositors keyboard shortcuts cursor terminalExecArgs autostart niri;
+      actions = {
+        inherit terminal telegramPackage;
+        inherit (cfg) browserPackage webApps audioPackage;
+        quickshell = cfg.quickshellPackage;
+      };
+      idle = lib.genAttrs render.names idle;
     };
     blank = toString cfg.idle.blankAfter;
     idle = compositor:
@@ -57,7 +62,8 @@
       inherit (shared) keyboard terminalExecArgs audioPackage;
       webApps = shared.webApps cfg.browserPackage;
       compositors = lib.mkOption {
-        type = lib.types.addCheck (lib.types.nonEmptyListOf (lib.types.enum (builtins.attrNames startSession))) lib.allUnique;
+        type = lib.types.nonEmptyListOf (lib.types.enum render.names);
+        apply = sessions: assert lib.assertMsg (lib.allUnique sessions) "desktop-session.compositors must not contain duplicates"; sessions;
         default = ["niri"];
         description = "Wayland sessions to install, default first.";
       };
@@ -98,26 +104,13 @@
           message = "desktop-session.idle.blankAfter must be greater than lockAfter (seconds).";
         }
       ];
-      programs.niri.enable = builtins.elem "niri" cfg.compositors;
-      programs.umbriel.enable = builtins.elem "umbriel" cfg.compositors;
-      environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
-        source = (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_umbriel.nix {
-          inherit self pkgs lib;
-          inherit terminal telegramPackage;
-          inherit (cfg) browserPackage audioPackage webApps keyboard shortcuts;
-          quickshell = cfg.quickshellPackage;
-          autostart = config.preferences.autostart ++ [(idle "umbriel")];
-        });
+      programs.niri = {
+        enable = render.hasNiri;
+        package = render.niriPackage;
       };
-      programs.niri.package = inputs.wrapper-modules.wrappers.niri.wrap {
-        inherit pkgs;
-        imports = [self.wrappersModules.niri];
-        inherit terminal telegramPackage;
-        inherit (cfg) browserPackage audioPackage webApps keyboard shortcuts cursor terminalExecArgs;
-        quickshell = cfg.quickshellPackage;
-        autostart = config.preferences.autostart ++ config.preferences.niri.autostart ++ [(idle "niri")];
-        renderDrmDevice = config.preferences.niri.renderDrmDevice;
-        extraBinds = config.preferences.niri.binds;
+      programs.umbriel.enable = render.hasUmbriel;
+      environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
+        source = render.umbrielConfig;
       };
 
       security = {
@@ -141,7 +134,7 @@
 
       services = {
         displayManager = {
-          defaultSession = primary;
+          defaultSession = render.primary;
           ly = lib.mkIf (!useGreetd) {
             enable = true;
             x11Support = false;
@@ -151,7 +144,7 @@
           enable = true;
           useTextGreeter = true;
           settings.default_session = {
-            command = "${lib.getExe pkgs.tuigreet} --time --remember --kb-sessions 2 --sessions ${sessions}/share/wayland-sessions --cmd ${startSession.${primary}}";
+            command = "${lib.getExe pkgs.tuigreet} --time --remember --kb-sessions 2 --sessions ${sessions}/share/wayland-sessions --cmd ${render.command}";
             user = "greeter";
           };
         };

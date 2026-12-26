@@ -105,8 +105,8 @@
     };
 
     config = lib.mkIf cfg.enable {
-      preferences.niri.autostart = [kanshi];
-      preferences.niri.binds = lib.optionalAttrs (cfg.shortcut != null) {
+      desktop-session.niri.autostart = [kanshi];
+      desktop-session.niri.binds = lib.optionalAttrs (cfg.shortcut != null) {
         "${cfg.shortcut}".spawn = [(lib.getExe displayMode)];
       };
       environment.systemPackages = [
