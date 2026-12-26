@@ -1,6 +1,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -41,8 +42,9 @@ else:
     raise AssertionError('invalid hash accepted')
 
 
-def start(mode='apply', extra=''):
+def start(mode='apply', extra='', wired=True):
     gateway, script = deploy.receiver(Path('/rom'), mode)
+    script = f'wired={int(wired)}\n' + script
     assert gateway == '192.168.31.1'
     mocks = '''
 fw4() { echo "$1" >> /tmp/fw; }
@@ -59,9 +61,9 @@ def snapshot():
     return tuple(Path('/etc/config', name).read_bytes() for name in ('dhcp', 'firewall', 'wireless', 'dropbear')) + (shadow.read_bytes(),)
 
 
-def reject(data, extra='', rollback=True):
+def reject(data, extra='', rollback=True, wired=True):
     previous = snapshot()
-    with start(extra=extra) as proc:
+    with start(extra=extra, wired=wired) as proc:
         output = proc.communicate(data, timeout=12)[0]
         assert proc.returncode != 0 and b'CONFIRMED' not in output
         assert (b'ROLLED_BACK' in output) == rollback, output.splitlines()[-1:]
@@ -121,4 +123,20 @@ assert snapshot() == applied
 assert Path('/tmp/fw').read_bytes() == fw and Path('/tmp/dns').read_text().count('restart') == dns
 reject(deploy.payload('another fixture', hashed))
 assert snapshot() == applied
+with Path('/etc/config/firewall').open('a') as f:
+    f.write("\nconfig rule 'obsolete'\n")
+fw = Path('/tmp/fw').read_bytes()
+reloads = Path('/tmp/reloads').read_bytes()
+reject(deploy.payload('another fixture', hashed), rollback=False, wired=False)
+wireless.write_bytes(re.sub(rb"option ssid [^\n]*", b"option ssid 'ChangedSSID'", applied[2], count=1))
+assert wireless.read_bytes() != applied[2]
+reject(body, rollback=False, wired=False)
+assert Path('/tmp/fw').read_bytes() == fw
+wireless.write_bytes(applied[2])
+with start(wired=False) as proc:
+    deploy.transaction(proc, lambda: body)
+assert snapshot() == applied
+assert Path('/tmp/fw').read_bytes() != fw
+assert Path('/tmp/reloads').read_bytes() == reloads
+print('Wi-Fi: firewall applied; PSK and SSID changes refused before any reload')
 print('Dual-band credentials, Dropbear rollback, reconnect failure, unchanged repeat and rotation OK')

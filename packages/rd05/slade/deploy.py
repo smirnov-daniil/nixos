@@ -163,11 +163,13 @@ def main():
         if args.apply and not sys.stdin.isatty():
             parser.error('firmware installation requires an interactive terminal')
         return upgrade(gateway, profile, args.image, args.apply)
-    with subprocess.Popen(router_command(gateway, args.apply, bootstrap), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
+    wired = args.apply and direct_ethernet(gateway)
+    script = f'wired={int(wired)}\n' + script
+    with subprocess.Popen(router_command(gateway, wired, bootstrap), stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
         try:
             proc.stdin.write(script.encode() + b'\nSLADE_END\n')
             def reconnect():
-                subprocess.run(router_command(gateway, True, 'test "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05'),
+                subprocess.run(router_command(gateway, wired, 'test "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05'),
                                stdin=subprocess.DEVNULL, check=True, timeout=180)
             transaction(proc, credentials if args.apply else None, reconnect)
         finally:
@@ -190,13 +192,17 @@ done
 exit 1"""
 
 
+def direct_ethernet(gateway):
+    route = subprocess.check_output(['ip', '-4', 'route', 'get', gateway], text=True).split()
+    return route[:3] == [gateway, 'dev', 'eno2']
+
+
 def router_command(gateway, wired, script):
     if not re.fullmatch(r'192\.168\.[0-9]{1,3}\.1', gateway):
         raise ValueError('invalid gateway')
     bind = []
     if wired:
-        route = subprocess.check_output(['ip', '-4', 'route', 'get', gateway], text=True).split()
-        if route[:3] != [gateway, 'dev', 'eno2']:
+        if not direct_ethernet(gateway):
             raise RuntimeError('connect Gru directly to Slade over eno2')
         bind = ['-B', 'eno2']
     return [*ssh, '-F', '/dev/null', *bind, '-o', 'HostKeyAlias=slade.lan',

@@ -113,6 +113,10 @@ for i in 0 1; do
   [ "$(stage get wireless.default_radio$i.key)" = "$psk" ]
   [ "$(stage get wireless.default_radio$i.disabled)$(stage get wireless.radio$i.disabled)" = 00 ]
 done
+if [ "${wired:-0}" != 1 ] && ! cmp -s "$work/wireless" "$work/old-wireless"; then
+  echo 'Wireless settings differ. Connect Gru directly to Slade over eno2. No settings applied.' >&2
+  exit 1
+fi
 for name in firewall dhcp wireless dropbear; do
   pending=$(uci changes "$name")
   [ -z "$pending" ]

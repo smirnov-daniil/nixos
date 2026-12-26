@@ -55,6 +55,34 @@ class SladeTests(unittest.TestCase):
         self.assertNotIn('ProxyCommand', ' '.join(command))
         self.assertNotIn('-B', command)
 
+    def test_settings_and_confirmation_allow_wifi(self):
+        with (
+            patch.object(slade.socket, 'gethostname', return_value='gru'),
+            patch.dict(slade.os.environ, {'SLADE_AGENT_KEYS': slade.sys.executable}, clear=True),
+            patch('sys.argv', ['deploy.py', 'settings', '--apply']),
+            patch.object(slade.resource, 'setrlimit'),
+            patch.object(slade, 'receiver', return_value=('192.168.31.1', 'fixture')),
+            patch.object(slade, 'transaction', side_effect=lambda proc, credentials, reconnect: reconnect()),
+            patch.object(subprocess, 'check_output', return_value='192.168.31.1 dev wlan0') as route,
+            patch.object(subprocess, 'Popen') as first,
+            patch.object(subprocess, 'run') as second,
+        ):
+            slade.main()
+        route.assert_called_once_with(['ip', '-4', 'route', 'get', '192.168.31.1'], text=True)
+        sent = first.return_value.__enter__.return_value.stdin.write.call_args.args[0]
+        self.assertTrue(sent.startswith(b'wired=0\n'))
+        for ssh in (first, second):
+            ssh.assert_called_once()
+            command = ssh.call_args.args[0]
+            self.assertIn('root@192.168.31.1', command)
+            self.assertNotIn('-B', command)
+
+    def test_upgrade_refuses_wifi_before_ssh(self):
+        with patch.object(subprocess, 'check_output', side_effect=[self.digest, '192.168.31.1 dev wlan0']), patch.object(subprocess, 'run') as ssh:
+            with self.assertRaisesRegex(RuntimeError, 'eno2'):
+                self.upgrade(True)
+            ssh.assert_not_called()
+
     def test_refuse_non_direct_routes(self):
         for route in ['192.168.31.1 dev wlan0', '192.168.31.1 via 10.1.1.1 dev eno2', '192.168.31.1 dev eno20']:
             with patch.object(subprocess, 'check_output', return_value=route), self.assertRaisesRegex(RuntimeError, 'eno2'):
