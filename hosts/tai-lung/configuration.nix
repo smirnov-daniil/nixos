@@ -10,7 +10,7 @@
     ...
   }: let
     lan = "enp3s0";
-    homeLan = import ../_home-lan.nix {inherit lib;};
+    homeLan = import ../../lib/lan-plan.nix {inherit lib;} (import ../../profiles/home-lan.nix);
     volumes = import ./_volumes.nix {inherit lib;};
     inherit (config.sanctum) homepage media;
     widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;

@@ -1,5 +1,4 @@
-{lib}:
-import ./_lan-plan.nix {inherit lib;} {
+{
   hostname = "slade";
   subnet = 31;
   dhcpStart = 6;

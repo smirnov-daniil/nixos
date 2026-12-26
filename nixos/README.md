@@ -15,6 +15,8 @@ See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment co
 
 ## Tai Lung deployment access
 
+Tai Lung derives the LAN prefix from the [home LAN](../profiles/home-lan.nix). Its SSH access list includes both [tailnet prefixes](../profiles/tailscale.nix) only when Tailscale is enabled. These are separate from the private ranges used to check a direct LAN route.
+
 Tai Lung uses ordinary OpenSSH on the LAN and over Tailscale. The host sets `--ssh=false` to stop Tailscale SSH intercepting port 22. This also removes the Tailscale browser console. Before activation verify that Gru can use the `server` key via port 443. After switching, verify the OpenSSH host key independently: a previous Tailscale SSH host key is not the OpenSSH host key.
 
 In `hosts/tai-lung/configuration.nix`, set `features.deploy-rs.server.authorizedKeys` to dedicated public keys, one per initiator. Keep the corresponding private key at `~/.ssh/tai-lung-deploy` on each initiator. Set `lanNetworks` to the verified private IPv4 LAN prefixes. An empty LAN list permits only the Tailscale ranges. Without a key or permitted network the host omits the deploy account and denies that login. The deployment profile then uses `server` with interactive sudo. It never retries `server` after a failed deploy login.

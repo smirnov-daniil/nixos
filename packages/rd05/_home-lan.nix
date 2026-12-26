@@ -17,7 +17,7 @@
       mac = "02:00:00:00:00:aa";
     };
   };
-  mkPlan = import ../../hosts/_lan-plan.nix {inherit lib;};
+  mkPlan = import ../../lib/lan-plan.nix {inherit lib;};
   invalid = [
     {address = 1;}
     {address = 2;}

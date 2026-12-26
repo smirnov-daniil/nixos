@@ -1,6 +1,6 @@
 {self, ...}: {
   flake.openwrtModules.slade-configuration = {lib, ...}: let
-    lan = import ../_home-lan.nix {inherit lib;};
+    lan = import ../../lib/lan-plan.nix {inherit lib;} (import ../../profiles/home-lan.nix);
     taiLung = self.nixosConfigurations.tai-lung.config;
     inherit (taiLung) sanctum;
     inherit (sanctum.nginx) sshOverTls;

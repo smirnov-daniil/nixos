@@ -25,7 +25,7 @@ root: let
     hostPath = builtins.match "hosts/([^/]+)(/.*)" file;
     hostNix =
       if hostPath == null
-      then builtins.elem file ["hosts/_lib.nix" "hosts/_lan-plan.nix" "hosts/_home-lan.nix" "hosts/_secrets.nix"]
+      then builtins.elem file ["hosts/_lib.nix" "hosts/_secrets.nix"]
       else let
         name = builtins.head hostPath;
       in

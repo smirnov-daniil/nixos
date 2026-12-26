@@ -25,7 +25,8 @@
       ${lib.optionalString (user == cfg.user) "PermitTTY no"}
     Match all
   '';
-  sources = cfg.lanNetworks ++ lib.optionals config.services.tailscale.enable ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+  tailnet = import ../../profiles/tailscale.nix;
+  sources = cfg.lanNetworks ++ lib.optionals config.services.tailscale.enable [tailnet.ipv4 tailnet.ipv6];
   octet = "(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])";
   private = "(10[.]${octet}|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)";
   hash = "[0-9a-z]{32}";

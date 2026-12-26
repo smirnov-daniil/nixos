@@ -671,7 +671,7 @@ exports "$src" | sha256sum
 | D | проект, `oxzwuqqo` | = B0.1–20 | Ревью 1: уточнены сеть, защита политик и совместимость, Tai Lung, вход в сессии, PATH, экспорты и зона. Ревью 2: сохранены семь входов Intel, display-mirror и Solaar с альтернативными тестами. Согласовано |
 | 01 | готово, `wukvzykq` | = B0.1–19; B0.20 + `checks.x86_64-linux.module-compatibility` | Разделены discovery и layout. `devenv test` и сборка `module-compatibility` прошли. Два круга ревью: закрыты пропуски имён в secrets, включая `result-*`, проверено отключение Solaar с заданными правилами. Хосты не менялись. |
 | 01a | готово, `svtxvpmx` | = B0.1–19; имена как в 01 | Общие имена Prowlarr, независимые списки FlareSolverr и Music Fetch. Прошли `devenv test`, `tai-lung-settings`, `tai-lung-media-preferences`, `tai-lung-music-fetch`. Ревью без замечаний. Реализация Sanctum не менялась. |
-| 02 | ждёт | ожидает | Вынести данные LAN, расчёт адресов и общие сетевые диапазоны. Проверить альтернативную LAN и rd05-home-lan |
+| 02 | готово, `vmnzmysv` | = B0.1–19; имена как в 01 | Отделены LAN и диапазоны Tailscale. Прошли `devenv test`, `openwrt-slade`, `rd05-home-lan` и `tai-lung-settings`. Ревью без блокеров. На 03 проверить фильтрацию доменов Sanctum по изменённому CIDR Slade. |
 | 03 | ждёт | ожидает | Slade целиком, явный импорт и перенос overlay. openwrt-slade, тесты RD05 и отпечатки, без прошивки |
 | 04 | ждёт | ожидает | Один состав environment, два выхода, доказать идентичность для стандартного выбора, другой пользователь и полноценный альтернативный shell |
 | 05 | ждёт | ожидает | Отделить группы, nh, общие настройки пользователя, WSL и совместимый general. nixos-module-composition, wsl-network |
