@@ -226,7 +226,7 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 
 ## Architecture
 
-`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively only under `tests/`, `hosts/`, `nixos/` and `packages/`. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
+`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively under `tests/`, `nixos/` and `packages/`. During migration it also imports the old module trees listed in `legacyHosts` under `hosts/`. Remove a host from that list when converting it. New hosts are data, not modules. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
 
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and must be imported explicitly.
@@ -238,7 +238,9 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 
 Repository layout:
 
-- `hosts/<name>/`: host composition, configuration, hardware, and encrypted secrets.
+- `hosts/<name>/default.nix`: host choices and facts. Keep encrypted files (`secrets.yaml` or `*.enc.yaml`) and SOPS/SecretSpec policy in `hosts/<name>/secrets/`. The layout check inspects names only. Discovery and formatting skip this directory.
+- `profiles/*.nix`: shared data, imported explicitly by the component using it.
+- `nixos/hosts/<name>/`: machine-specific modules and exports. OpenWrt uses explicit imports under `openwrt/`.
 - `nixos/base/`: shared options and minimal foundations.
 - `nixos/features/`: independently reusable NixOS features and compatibility aggregates.
 - `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime; personal Pi resources live in a separate local package.
@@ -249,7 +251,7 @@ See [the catalog](docs/catalog.md) for exact output names and [nixos/README.md](
 ### Change rules
 
 1. Give each setting one owner. Prefer the upstream NixOS option. Derive consumers from the evaluated value. For example, change the Sonarr port once and verify the listener, proxy and API client. A test may pin a deliberate host policy, but must also exercise an alternative value when testing propagation.
-2. Keep host selection and machine facts in hosts/. Put reusable behavior in a feature and package the executable separately. Check a leaf alone, enabled, and disabled in an aggregate. Check that disabling it removes its dependencies, proxy, timer and credentials where applicable. Reject unsupported combinations with an assertion naming the conflicting options.
+2. Use literal attribute sets, lists, strings, numbers, booleans and null in host and profile data. Keep hardware modules, secret bindings, paths, functions, priorities and integration logic outside the data. Put reusable behavior in a feature and package the executable separately. Check a leaf alone, enabled, and disabled in an aggregate. Check that disabling it removes its dependencies, proxy, timer and credentials where applicable. Reject unsupported combinations with an assertion naming the conflicting options.
 3. Start with Nix options, upstream modules, generated configuration and systemd dependencies. Before introducing a runtime script, patch or inline command, explain which upstream interface is missing and how the extension can be removed. Keep policy in Nix. Put application behavior in a versioned package with a focused test. Moving a script into a Nix string does not change this requirement.
 4. Assign one writer to each stateful resource. Keep setup for fresh installations separate from existing user data. Keep one-time migrations out of normal startup. For unavoidable writes, check compatibility before changing state, preserve unrelated values and verify a second run and a failed run. Document how to recover and which data must be backed up outside the host.
 5. Require an explicit host decision for public access, increased privileges or automatic changes to user files. Keep secrets out of the store, process arguments and logs. Test with synthetic values and verify which services reload on rotation.
@@ -259,7 +261,7 @@ See [the catalog](docs/catalog.md) for exact output names and [nixos/README.md](
 
 In the change description, identify the setting owner and the behavior you verified. Include the recovery procedure for changes to persistent state. For temporary workarounds, record the upstream limitation and the condition for removal.
 
-The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` without private inputs. It checks conventional test names under hosts, modules and packages. Host files outside secrets directories must be Nix or Markdown. The check skips hidden files and symlinks like module discovery. Review inline scripts and state changes manually.
+The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` without private inputs. It checks test placement under both platforms, packages, hosts and profiles. The [data check](tests/tools/test_data.py) parses profile and migrated host files with tree-sitter-nix and Nix, without importing them. Run `devenv shell flake-test module-compatibility` to test external module overrides. The check skips hidden files and symlinks like module discovery. Review inline scripts and state changes manually.
 
 ### Package map
 
@@ -396,33 +398,30 @@ The `f` picker, Zsh's Ctrl-T and Kakoune's file/grep pickers use themed bat prev
 
 ### NixOS
 
-Create:
+Create `hosts/example/default.nix` with literal data:
 
-```text
-hosts/<name>/
-├── default.nix
-├── configuration.nix
-├── hardware.nix
-└── secrets/             optional, encrypted only
+```nix
+{
+  platform = "nixos";
+  settings.system.stateVersion = "25.11";
+}
 ```
 
-`configuration.nix` exports a named constituent:
+Under `nixos/hosts/example/`, create three files. Separate files give each exported module a distinct import key. `configuration.nix` reads the data:
 
 ```nix
 {self, ...}: {
-  flake.nixosModules.example-configuration = {config, pkgs, ...}: {
-    imports = [
-      self.nixosModules.base
-      self.nixosModules.general
-    ];
-
-    preferences.hostname = "example";
-    system.stateVersion = "25.11";
+  flake.nixosModules.example-configuration = let
+    host = import ../../../hosts/example;
+  in assert host.platform == "nixos"; {
+    imports = [self.nixosModules.base];
+    networking.hostName = "example";
+    system.stateVersion = host.settings.system.stateVersion;
   };
 }
 ```
 
-Wrap generated hardware configuration as another flake-parts module:
+Wrap generated hardware configuration as another flake-parts module in `hardware.nix`:
 
 ```nix
 {
@@ -434,7 +433,7 @@ Wrap generated hardware configuration as another flake-parts module:
 
 Do not copy raw `nixos-generate-config` output over `hardware.nix` without preserving this wrapper.
 
-Compose the host explicitly in `default.nix`:
+Compose the host explicitly in `nixos/hosts/example/default.nix`:
 
 ```nix
 {
@@ -442,7 +441,7 @@ Compose the host explicitly in `default.nix`:
   self,
   ...
 }: let
-  inherit (import ../_lib.nix {inherit inputs;}) mkHost;
+  inherit (import ../../../hosts/_lib.nix {inherit inputs;}) mkHost;
   modules = [
     self.nixosModules.example-configuration
     self.nixosModules.example-hardware

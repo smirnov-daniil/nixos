@@ -224,6 +224,7 @@
       enabledLeaves
       // lib.mapAttrs hostEvaluationCheck hostsForSystem
       // {
+        module-compatibility = import ./_module-compatibility.nix {inherit evaluate lib pkgs self;};
         nixos-inventory = inventory;
         nixos-module-composition = composition;
         nixos-enabled-browsec = browsecAccess;

@@ -1,0 +1,118 @@
+{
+  evaluate,
+  lib,
+  pkgs,
+  self,
+}: let
+  modules = self.nixosModules;
+  rex = pkgs.symlinkJoin {
+    name = "alternate-rex";
+    paths = [self.packages.${pkgs.stdenv.hostPlatform.system}.rex];
+  };
+  configured =
+    (evaluate {
+      imports = with modules; [user-environment desktop-session display-mirror solaar deploy-rs-initiator rex-session intel];
+      preferences = {
+        user.name = "alice";
+        autostart = ["compat-start"];
+      };
+      users.groups.extra = {};
+      users.users.bob.isNormalUser = true;
+      user-environment = {
+        shellPackage = pkgs.bashInteractive;
+        nhPackage = pkgs.nh;
+        extraGroups = ["extra"];
+      };
+      programs.zen-browser.package = pkgs.chromium;
+      desktop-session = {
+        compositors = ["niri" "umbriel"];
+        terminalPackage = pkgs.foot;
+      };
+      features = {
+        deploy-rs.initiator = {
+          enable = true;
+          package = pkgs.hello;
+        };
+        rex-session = {
+          enable = true;
+          user = "alice";
+          package = rex;
+        };
+        solaar = {
+          enable = true;
+          user = "bob";
+          rules = "---\n";
+        };
+        display-mirror = {
+          enable = true;
+          internalOutput = "eDP-2";
+          extendedPosition = "2560,0";
+          shortcut = "Mod+F11";
+        };
+      };
+      custom-hardware.intelgpu = {
+        driver = "xe";
+        vaapiDriver = "intel-vaapi-driver";
+        enableHybridCodec = true;
+      };
+    }).config;
+  disabled =
+    (evaluate {
+      imports = with modules; [user-environment display-mirror solaar deploy-rs-initiator rex-session intel];
+      features.deploy-rs.initiator.package = pkgs.hello;
+      features.solaar.rules = "---\n";
+      custom-hardware.intelgpu.loadInInitrd = false;
+    }).config;
+  general =
+    (evaluate {
+      imports = [modules.general];
+      networking.networkmanager.enable = true;
+    }).config;
+  rejects = message: module:
+    lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
+  services = configured.systemd.user.services;
+  graphics = configured.hardware.graphics;
+  hybrid = packages: packages.intel-vaapi-driver.override {enableHybridCodec = true;};
+  kanshi = lib.findSingle (p: p.name == "kanshi-session") null null configured.preferences.niri.autostart;
+  mirror = lib.findSingle (p: p.name == "display-mirror") null null configured.environment.systemPackages;
+in
+  assert configured.programs.nh.package == pkgs.nh;
+  assert configured.users.users.alice.shell == pkgs.bashInteractive;
+  assert configured.users.users.alice.extraGroups == ["extra"];
+  assert disabled.user-environment.extraGroups == [];
+  assert lib.all (g: lib.elem g general.users.users.ds2.extraGroups) ["wheel" "networkmanager"];
+  assert configured.desktop-session.browserPackage == pkgs.chromium;
+  assert configured.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
+  assert lib.elem pkgs.hello configured.environment.systemPackages && !lib.elem pkgs.hello disabled.environment.systemPackages;
+  assert services.rex.serviceConfig.ExecStart == "${rex}/bin/rex server run";
+  assert services.solaar.unitConfig.ConditionUser == "bob" && services.solaar-rules.unitConfig.ConditionUser == "bob";
+  assert configured.hardware.logitech.wireless.enable;
+  assert rejects "features.solaar.user" {
+    imports = [modules.solaar];
+    features.solaar = {
+      enable = true;
+      rules = "---\n";
+      user = "unknown";
+    };
+  };
+  assert !(disabled.systemd.user.services ? rex);
+  assert !(disabled.systemd.user.services ? solaar) && !(disabled.systemd.user.services ? solaar-rules);
+  assert !disabled.hardware.logitech.wireless.enable;
+  assert configured.preferences.niri.binds ? "Mod+F11" && disabled.preferences.niri.autostart == [];
+  assert lib.elem "xe" configured.boot.initrd.kernelModules && !lib.elem "i915" disabled.boot.initrd.kernelModules;
+  assert rejects "Intel Xe" {
+    imports = [modules.intel];
+    custom-hardware.intelgpu.driver = "xe";
+    boot.kernelPackages = pkgs.linuxPackages_6_6;
+  };
+  assert lib.elem (hybrid pkgs) graphics.extraPackages && !lib.elem pkgs.intel-media-driver graphics.extraPackages;
+  assert lib.elem (hybrid pkgs.driversi686Linux) graphics.extraPackages32 && !lib.elem pkgs.driversi686Linux.intel-media-driver graphics.extraPackages32;
+    pkgs.runCommand "module-compatibility" {} ''
+      grep -Fq compat-start ${configured.programs.niri.package}/niri-config.kdl
+      grep -Fq compat-start ${configured.environment.etc."xdg/umbriel/config.toml".source}
+      grep -Fq eDP-2 ${lib.getExe mirror}
+      config=$(awk '/ --config / {print $NF}' ${lib.getExe kanshi})
+      grep -Fq 'output eDP-2 enable position 0,0' "$config"
+      grep -Fq 'output * enable position 2560,0' "$config"
+      touch "$out"
+    ''

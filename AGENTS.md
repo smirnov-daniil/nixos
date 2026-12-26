@@ -17,11 +17,12 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 
 ## Architecture
 
-- `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules only in `tests/`, `hosts/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
+- `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules under `tests/`, `nixos/`, `packages/` and, temporarily, only the unmigrated `legacyHosts` under `hosts/`. Do not add new hosts to that list. See [discovery exclusions](README.md#architecture).
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and require explicit imports.
 - Host profiles follow `hosts/<name>/default.nix`. Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
-- A host exports separate `<host>-configuration` and `<host>-hardware` modules, composes them in `hosts/<host>/default.nix`, and retains `nixosModules.<host>` as an aggregate.
+- New and migrated hosts and profiles contain literal data only. Keep host hardware and integration logic under `nixos/hosts/<host>/` or `openwrt/hosts/<host>/`. Leave encrypted files and SOPS policy in `hosts/<host>/secrets/`.
+- NixOS hosts export separate `<host>-configuration` and `<host>-hardware` modules and retain `nixosModules.<host>` as an aggregate. Import OpenWrt exports explicitly, outside NixOS discovery.
 - Shared NixOS modules live in `nixos/base/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.
 - [Pi runtime](packages/pi/README.md) is installed through `packages.environment`. Personal resources live in `~/pi-config`, mutable state in `~/.pi/agent`. Do not restore startup-time settings or role rewriting in the Nix wrapper.
@@ -33,7 +34,7 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 
 - Feature: export a named `flake.nixosModules` leaf, add standalone and enabled checks as appropriate, then import it from the selected host.
 - Package: export it under `perSystem.packages`, then add it explicitly to a feature, wrapper, or package bundle when installation is intended.
-- Host: use the three-file host pattern and `hosts/_lib.nix`; host evaluation checks are generated automatically.
+- Host: follow the [host pattern](README.md#nixos) for data and three separate export files. NixOS evaluation checks are generated automatically.
 - [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` and register the name once in `serviceNames` in `nixos/features/sanctum/default.nix`. This drives the aggregate and both module checks. Keep host enablement separate.
 - Keep encrypted secrets under each host's `secrets/` directory and never add plaintext credentials.
 

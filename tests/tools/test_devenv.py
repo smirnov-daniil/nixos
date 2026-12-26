@@ -38,13 +38,16 @@ class SourceFixture(unittest.TestCase):
         return [str(Path(path).relative_to(self.root)) for path in self.evaluate(operation)]
 
     def test_only_module_roots_are_discovered(self):
-        modules = ["tests/test.nix", "hosts/new/default.nix", "nixos/features/new.nix", "packages/new.nix"]
+        modules = ["tests/test.nix", "hosts/tai-lung/default.nix", "nixos/features/new.nix", "packages/new.nix"]
+        data = ["hosts/new/default.nix", "profiles/example.nix"]
         others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "checks/old.nix", "docs/examples/example.nix",
-                  "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix"]
-        for name in modules + others:
+                  "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix",
+                  "openwrt/features/new.nix", "hosts/new/other.nix"]
+        for name in modules + others + data:
             self.create(name)
         self.assertEqual(self.relative_files("moduleFiles"), modules)
-        self.assertCountEqual(self.relative_files("nixFiles"), modules + others)
+        self.assertCountEqual(self.relative_files("dataFiles"), data)
+        self.assertCountEqual(self.relative_files("nixFiles"), modules + others + data)
 
     def test_generated_hidden_and_symlinked_modules_are_not_imported(self):
         for name in ["packages/.devenv/bootstrap/default.nix", "packages/.direnv/a.nix", "hosts/.hidden/a.nix",
@@ -53,6 +56,9 @@ class SourceFixture(unittest.TestCase):
         (self.root / "hosts/cycle").symlink_to(self.root, target_is_directory=True)
         (self.root / "packages/linked.nix").symlink_to(self.root / "hosts/devenv.local.nix")
         (self.root / "tests").symlink_to(self.create("docs/example.nix").parent, target_is_directory=True)
+        (self.root / "profiles").symlink_to(self.root / "docs", target_is_directory=True)
+        (self.root / "hosts/tai-lung").symlink_to(self.root / "docs", target_is_directory=True)
+        self.assertEqual(self.relative_files("dataFiles"), [])
         self.assertEqual(self.relative_files("moduleFiles"), [])
         self.assertEqual(self.relative_files("nixFiles"), ["docs/example.nix"])
 
@@ -64,11 +70,30 @@ class SourceFixture(unittest.TestCase):
         (self.root / "hosts/link").symlink_to(self.root / "hosts/new", target_is_directory=True)
         (self.root / "hosts/partial/default.nix").symlink_to(self.root / "hosts/new/default.nix")
         self.assertEqual(self.evaluate("hostNames"), ["new", "server-5"])
+        self.assertEqual(self.relative_files("dataFiles"), ["hosts/new/default.nix", "hosts/server-5/default.nix"])
 
     def test_formatter_includes_helpers_and_devenv(self):
         for name in ["_helper.nix", "devenv.nix", "flake.nix", ".devenv/generated.nix"]:
             self.create(name)
         self.assertEqual(self.relative_files("nixFiles"), ["_helper.nix", "devenv.nix", "flake.nix"])
+
+    def test_host_secrets_cannot_supply_code(self):
+        layout = ROOT / "tests/_layout-check.nix"
+        expr = f"import {layout} (builtins.toPath {json.dumps(str(self.root))})"
+        command = ["nix", "eval", "--offline", "--impure", "--expr", expr]
+        self.create("hosts/tai-lung/secrets/secrets.yaml")
+        self.create("hosts/new/secrets/router.enc.yaml")
+        subprocess.run(command, check=True, capture_output=True)
+        for host, name in [("tai-lung", "helper.nix"), ("new", "start.sh"), ("new", "result-code.nix"),
+                           ("tai-lung", "result-run.sh"), ("new", ".hidden.nix")]:
+            with self.subTest(host=host, name=name):
+                path = self.create(f"hosts/{host}/secrets/{name}", "not executable")
+                self.assertEqual(self.relative_files("moduleFiles"), [])
+                self.assertEqual(self.relative_files("nixFiles"), [])
+                result = subprocess.run(command, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(str(path.relative_to(self.root)), result.stderr)
+                path.unlink()
 
     def test_snapshot_includes_new_files_and_encrypted_secret_policies(self):
         self.create("hosts/new/configuration.nix")

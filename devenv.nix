@@ -10,6 +10,7 @@
     runtimeInputs = with pkgs; [coreutils gawk secretspec sops];
     text = builtins.readFile ./tools/agent-keys.sh;
   };
+  testPython = pkgs.python3.withPackages (ps: [ps.tree-sitter ps.tree-sitter-grammars.tree-sitter-nix]);
   task = exec: {
     inherit exec;
     cwd = config.devenv.root;
@@ -82,7 +83,7 @@ in {
     "flake:format" = task "flake-fmt";
     "flake:format-check" = task "flake-fmt --check";
     "flake:workflow-test" = task ''
-      python3 -B -m unittest discover -s tests/tools -p 'test_*.py' -v
+      ${testPython}/bin/python3 -B -m unittest discover -s tests/tools -p 'test_*.py' -v
       nix eval --offline --impure --expr 'assert import ./tests/_sanctum-registry.nix (import ${pkgs.path}/lib); true'
       nix eval --offline --impure --expr 'import ./tests/_layout-check.nix ./.'
       shellcheck tools/flake-dev.sh
