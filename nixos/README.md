@@ -107,6 +107,10 @@ Tai Lung imports [`rex-session`](features/rex-session.nix) and sets `features.re
 
 [Gru](../hosts/gru/configuration.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `preferences.user.name`. Other accounts keep their normal routes.
 
+The [Gru adapter](hosts/gru/_bypass.nix) selects the upstream desktop module before NixOS evaluation. Choose `bypass null` instead of `bypass "browsec-desktop"` to omit the client, routing services and credential binding. WireGuard and the mesh remain independent. Quickshell shows the controls only when both `/etc/browsec-desktop.json` and the `browsec` command are present. Switching off interception in the panel leaves the client installed.
+
+The [standalone GUI](features/browsec.nix) is not part of this selection. Only members of `browsec-browbox` can invoke its root-owned helper with `cap_net_admin` and `cap_net_raw`. The helper does not use setuid or sudo. Gru grants no such access.
+
 Before building Gru, make sure the locked client revision is available to Nix. In a private terminal, use `sops edit hosts/gru/secrets/secrets.yaml` to set Gru's own `browsec/credentials` to a single JSON string with `email` and `password`, as in the [credential example below](#one-time-setup-on-gru). Use a Premium account. The daemon signs in automatically and stores its own session. Do not copy a session or encryption key from another machine. The configured source country `ru` describes the physical network.
 
 After activation, start a fresh desktop session to pick up the `browsec-desktop` group and the new Quickshell wrapper. Open **Net → Routing** or run `qs ipc call controlcenter openTab browsec`. The VPN switch starts off. Check `browsec routing` for the switch and route settings. `browsec status` shows the account connection, which can be active while interception is off.

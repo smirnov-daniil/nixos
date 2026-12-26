@@ -267,6 +267,8 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Package map
 
+- [Browsec Desktop](packages/browsec.nix) packages the Electron GUI. Its optional [NixOS module](nixos/features/browsec.nix) installs the GUI and grants access to the network helper only when `programs.browsec.users` lists existing desktop accounts. Use `programs.browsec.package` to replace the application and its helper together. [Gru’s routing controls](nixos/README.md#browsec-on-gru) use the separate headless client.
+
 - [Pecunia](packages/pecunia/default.nix) packages the CLI, receipt API and Telegram bot from the [Pecunia flake](https://github.com/smirnov-daniil/pecunia). Its nixpkgs input follows the root pin. Update it with `nix flake update pecunia`. Run `devenv shell flake-test pecunia` for the offline tests. See [server setup](nixos/README.md#pecunia) and [iPhone shortcuts](packages/pecunia/README.md).
 
 - [RD05 build inputs](packages/rd05/_source.nix): `nix build .#rd05-source` prepares the Realtek port and four pinned feeds without full-flash templates. `nix build .#rd05-defconfig` checks the resulting OpenWrt configuration. `nix build .#rd05-downloads` fetches the 115 archives in the [download list](packages/rd05/requests.list). The source recipe fixes LuCI's fallback version and excludes the temporary build key from the device trust store. Package signature checks stay enabled. These commands do not produce or install firmware.

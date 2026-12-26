@@ -10,21 +10,29 @@
     ...
   }: let
     secrets = (import ../_secrets.nix).gru;
+    bypass = import ../../nixos/hosts/gru/_bypass.nix {
+      inherit self inputs;
+      secret = secrets.browsec;
+      sourceCountry = "ru";
+    };
   in {
-    imports = [
-      self.nixosModules.base
-      self.nixosModules.general
-      self.nixosModules.intel
-      self.nixosModules.desktop
-      self.nixosModules.display-mirror
-      self.nixosModules.apps
-      self.nixosModules.solaar
-      inputs.browsec-headless.nixosModules.desktop
-      self.nixosModules.wireguard
-      self.nixosModules.mesh-tailscale
-      self.nixosModules.deploy-rs-initiator
-      inputs.sops-nix.nixosModules.default
-    ];
+    imports =
+      [
+        self.nixosModules.base
+        self.nixosModules.general
+        self.nixosModules.intel
+        self.nixosModules.desktop
+        self.nixosModules.display-mirror
+        self.nixosModules.apps
+        self.nixosModules.solaar
+      ]
+      ++ bypass "browsec-desktop"
+      ++ [
+        self.nixosModules.wireguard
+        self.nixosModules.mesh-tailscale
+        self.nixosModules.deploy-rs-initiator
+        inputs.sops-nix.nixosModules.default
+      ];
     system.stateVersion = "25.11";
     preferences = {
       hostname = "gru";
@@ -52,29 +60,12 @@
     features.display-mirror.enable = lib.mkDefault (lib.elem "niri" config.desktop-session.compositors);
     features.deploy-rs.initiator.enable = true;
     sops = {
-      secrets.${secrets.browsec} = {
-        owner = "root";
-        restartUnits = ["browsec-headless.service"];
-      };
       defaultSopsFile = secrets.file;
       defaultSopsFormat = "yaml";
       age.keyFile = "${config.users.users.${config.preferences.user.name}.home}/.config/sops/age/keys.txt";
     };
 
     services = {
-      browsec-headless = {
-        enable = true;
-        desktop = {
-          enable = true;
-          user = config.preferences.user.name;
-        };
-        auth = {
-          credentialsFile = config.sops.secrets.${secrets.browsec}.path;
-          sourceCountry = "ru";
-          autoLogin = true;
-          autoRelogin = true;
-        };
-      };
       xserver.videoDrivers = [
         "modesetting"
         "nvidia"

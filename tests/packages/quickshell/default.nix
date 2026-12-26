@@ -6,6 +6,28 @@
   }: let
     inherit (pkgs) lib;
     configDir = "${../../../packages/quickshell}";
+    routing = pkgs.writeShellScriptBin "browsec" ''
+      set -eu
+      case "$*" in
+        enable) touch "$HOME/enabled" ;;
+        disable) rm "$HOME/enabled" ;;
+        'mode include') touch "$HOME/selected" ;;
+        routing)
+          mode=all
+          rules='[]'
+          if test -f "$HOME/selected"; then
+            mode=include
+            rules='[{"kind":"domain","value":"example.test","route":"de"}]'
+          fi
+          status='"enabled":false,"state":"disabled"'
+          if test -f "$HOME/enabled"; then
+            status='"enabled":true,"state":"connected","country":"de"'
+          fi
+          printf '{%s,"mode":"%s","rules":%s,"default":"best","countries":["de"]}\n' "$status" "$mode" "$rules"
+          ;;
+        *) exit 1 ;;
+      esac
+    '';
     sources = lib.fileset.toSource {
       root = ../../..;
       fileset = lib.fileset.unions [../../../packages/quickshell/Services ./.];
@@ -34,6 +56,20 @@
       export HOME="$TMPDIR" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
       export QML_IMPORT_PATH=${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}
       ${pkgs.qt6.qtdeclarative}/bin/qmltestrunner -input ${sources}/tests/packages/quickshell
+      export XDG_RUNTIME_DIR="$TMPDIR/runtime"
+      mkdir -m700 "$XDG_RUNTIME_DIR" Services
+      cp ${../../../packages/quickshell/Services}/Browsec{Request.qml,Routes.js} Services/
+      substitute ${../../../packages/quickshell/Services/Browsec.qml} Services/Browsec.qml \
+        --replace-fail /etc/browsec-desktop.json "$PWD/browsec-desktop.json"
+      cp ${./routing.qml} shell.qml
+      probe() {
+        CLIENT="$1" timeout 10 ${pkgs.quickshell}/bin/qs -p "$PWD" >log 2>&1 || { cat log; exit 1; }
+        grep -Fq "routing $2" log || { cat log; exit 1; }
+      }
+      PATH="${routing}/bin:$PATH" probe missing unavailable
+      touch browsec-desktop.json
+      probe missing unavailable
+      PATH="${routing}/bin:$PATH" probe present verified
       touch "$out"
     '';
   };
