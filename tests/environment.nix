@@ -31,7 +31,10 @@
     installedTools = cfg: lib.filter (package: lib.elem package bundle.tools) cfg.environment.systemPackages;
     baseline = installedTools (systemConfig []);
     standard = evaluate {};
-    alice = evaluate {preferences.user.name = "alice";};
+    alice = evaluate {
+      preferences.user.name = "alice";
+      users.users.alice.extraGroups = lib.mkDefault ["video"];
+    };
     bash = evaluate {
       preferences.user.name = "alice";
       environment.bundleShell = pkgs.bashInteractive;
@@ -78,7 +81,7 @@
     assert alice.users.users.alice.shell.drvPath == zsh.drvPath;
     assert !(alice.users.users ? ds2);
     assert !alice.programs.nh.enable;
-    assert !(lib.elem "wheel" alice.users.users.alice.extraGroups);
+    assert alice.users.users.alice.extraGroups == ["video"];
     assert alternate.drvPath == (bundle.wrapShell pkgs.bashInteractive).drvPath;
     assert custom.users.users.ds2.shell == pkgs.bashInteractive;
     assert legacyWins.users.users.ds2.shell == pkgs.bashInteractive;

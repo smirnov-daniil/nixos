@@ -39,6 +39,14 @@
         ];
       }).config;
     windowsDns = wslNode {networking.nameservers = [];};
+    alternate = wslNode {
+      wsl.defaultUser = "alice";
+      users.users.alice = {
+        uid = 1024;
+        group = "staff";
+      };
+      users.groups.staff.gid = 2108;
+    };
     custom = wslNode {
       users.users.operator = {
         uid = 1023;
@@ -80,6 +88,7 @@
     keys = map (s: "VPN_1_${s}") ["PRIVATE_KEY" "MTU" "DNS" "ADDRESS" "PEER_PUBLIC_KEY" "PEER_ENDPOINT" "PEER_ALLOWED_IPS" "PEER_KEEPALIVE"];
   in {
     checks.wsl-network = assert integration windowsDns && integration custom;
+    assert integration alternate && alternate.wsl.wslConf.automount.options == "metadata,uid=1024,gid=2108";
     assert windowsDns.wsl.wslConf.network.generateResolvConf;
     assert custom.wsl.defaultUser == "operator" && custom.wsl.wslConf.automount.options == "metadata,uid=1023,gid=2107";
     assert !custom.wsl.wslConf.network.generateResolvConf && custom.networking.nameservers == ["192.0.2.1"];

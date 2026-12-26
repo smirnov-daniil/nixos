@@ -17,7 +17,7 @@
     selected = config.environment.bundleShell;
   in {
     imports = [
-      self.nixosModules.preferences
+      self.nixosModules.user-account
       (lib.mkAliasOptionModule ["user-environment" "shellPackage"] ["environment" "shellPackage"])
     ];
 
@@ -36,11 +36,7 @@
     };
 
     config = {
-      users.users.${config.preferences.user.name} = {
-        isNormalUser = true;
-        description = "${config.preferences.user.name}'s account";
-        shell = config.environment.shellPackage;
-      };
+      users.users.${config.preferences.user.name}.shell = config.environment.shellPackage;
 
       environment.variables = {
         "GIT_AUTHOR_NAME" = "${config.preferences.user.fullname}";
