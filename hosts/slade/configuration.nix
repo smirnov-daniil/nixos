@@ -1,6 +1,13 @@
-{...}: {
+{self, ...}: {
   flake.openwrtModules.slade-configuration = {lib, ...}: let
     lan = import ../_home-lan.nix {inherit lib;};
+    taiLung = self.nixosConfigurations.tai-lung.config;
+    inherit (taiLung) sanctum;
+    inherit (sanctum.nginx) sshOverTls;
+    public = lib.filter (service:
+      service.enable && service.allowedNetworks == [] && builtins.hasAttr service.domain taiLung.services.nginx.virtualHosts)
+    (builtins.attrValues sanctum.services);
+    domains = [sanctum.domain] ++ lib.optional sshOverTls.enable sshOverTls.domain ++ map (service: service.domain) public;
   in {
     networking = {
       inherit lan;
@@ -21,7 +28,10 @@
         passwordSecret = "wifi_psk";
       };
       dhcp.leaseHours = lan.leaseHours;
-      dns.domain = "lan";
+      dns = {
+        domain = "lan";
+        overrides = lib.mkIf sanctum.nginx.enable (lib.genAttrs domains (_: "tai-lung"));
+      };
       firewall = {
         wanPolicy = "DROP";
         forwards.tai-lung.tcp = [80 443];

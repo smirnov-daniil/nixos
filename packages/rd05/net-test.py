@@ -122,6 +122,17 @@ def reservations(plan):
     router_name = uci('dhcp.router.name')
     assert router_name == plan['hostname'] + '.' + domain and uci('dhcp.router.ip') == lan
     records = [f'{lan} {router_name}\n']
+    overrides = {}
+    for line in run('uci', 'show', 'dhcp').splitlines():
+        if line.endswith('=domain') and line != 'dhcp.router=domain':
+            section = line.split('=')[0]
+            fqdn = uci(section + '.name')
+            address = uci(section + '.ip')
+            assert fqdn not in overrides
+            overrides[fqdn] = address
+            records.append(f'{address} {fqdn}\n')
+    assert overrides['jellyfin.ssmirnovd.online'] == plan['hosts']['tai-lung']['ip']
+    assert 'home.ssmirnovd.online' not in overrides
     for section in sections:
         name = uci(section + '.name')
         names.add(name)
@@ -134,7 +145,7 @@ def reservations(plan):
         records.append(f"{host['ip']} {name}.{domain}\n")
     assert names == set(plan['hosts'])
     Path('/tmp/static.hosts').write_text(''.join(records))
-    return options + ['--addn-hosts=/tmp/static.hosts']
+    return options + ['--addn-hosts=/tmp/static.hosts'], overrides
 
 
 def check_reservations(hosts):
@@ -237,7 +248,7 @@ with ExitStack() as stack:
     policy = 'DROP' if plan else 'REJECT'
     assert uci('firewall.outside.input') == uci('firewall.outside.forward') == policy
     assert uci('firewall.policy.forward') == policy
-    options = reservations(plan) if plan else []
+    options, overrides = reservations(plan) if plan else ([], {})
     dnsmasq(stack, 'lan', bridge, first, last, lease, '--server=' + upstream, '--stop-dns-rebind', *options)
     admin = listen(stack, '0.0.0.0')
     with network(client):
@@ -248,11 +259,13 @@ with ExitStack() as stack:
             dns.settimeout(3)
             dns.connect((lan, 53))
             if plan:
-                for name, host in {**plan['hosts'], plan['hostname']: {'ip': lan}}.items():
-                    query = bytes([len(name)]) + name.encode() + b'\x03lan\0\0\1\0\1'
+                records = {name + '.lan': host['ip'] for name, host in plan['hosts'].items()}
+                records[plan['hostname'] + '.lan'] = lan
+                for name, expected in (records | overrides).items():
+                    query = b''.join(bytes([len(label)]) + label.encode() for label in name.split('.')) + b'\0\0\1\0\1'
                     dns.send(bytes.fromhex('123601000001000000000000') + query)
                     answer = dns.recv(1500)
-                    assert answer[6:8] == b'\0\1' and answer.endswith(socket.inet_aton(host['ip']))
+                    assert answer[6:8] == b'\0\1' and answer.endswith(socket.inet_aton(expected)), name
             dns.send(bytes.fromhex('123401000001000000000000') + b'\x05probe\x04test\0\0\1\0\1')
             answer = dns.recv(1500)
             assert answer[:2] == b'\x12\x34' and answer[6:8] == b'\0\1' and answer.endswith(socket.inet_aton('1.1.1.1'))

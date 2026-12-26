@@ -35,6 +35,12 @@
       option target 'DNAT'
       option reflection '0'
   '';
+  overrides = lib.concatStringsSep "\n" (lib.mapAttrsToList (fqdn: host: ''
+      config domain
+        option name '${fqdn}'
+        option ip '${plan.hosts.${host}.ip}'
+    '')
+    config.features.dns.overrides);
   reservations = lib.concatStringsSep "\n" (lib.mapAttrsToList (name: host: ''
       config host 'lease_${builtins.replaceStrings ["-"] ["_"] name}'
         option name '${name}'
@@ -61,5 +67,6 @@ in
           option ip '${plan.gateway}'
 
       ''
-      + reservations;
+      + reservations
+      + lib.optionalString (overrides != "") ("\n" + overrides);
   }
