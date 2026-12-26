@@ -1,5 +1,6 @@
 {
   inputs,
+  lib,
   self,
   ...
 }: {
@@ -133,7 +134,21 @@
     };
   };
 
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    self',
+    ...
+  }: {
+    # My whole desktop in one package: niri wired to my terminal and editor
+    packages.desktop = inputs.wrapper-modules.wrappers.niri.wrap {
+      inherit pkgs;
+      imports = [self.wrappersModules.niri];
+      terminal = lib.getExe self'.packages.terminal;
+      env = {
+        EDITOR = lib.getExe self'.packages.kakoune;
+      };
+    };
+
     packages.niri = inputs.wrapper-modules.wrappers.niri.wrap {
       inherit pkgs;
       imports = [self.wrappersModules.niri];

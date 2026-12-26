@@ -7,13 +7,9 @@
   }: let
     cfg = config."user-environment";
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [self.nixosModules.environment];
 
     options."user-environment" = {
-      shellPackage = lib.mkOption {
-        type = lib.types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.environment;
-      };
       nhPackage = lib.mkOption {
         type = lib.types.package;
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.nh;
@@ -25,12 +21,7 @@
     };
 
     config = {
-      users.users.${config.preferences.user.name} = {
-        isNormalUser = true;
-        description = "${config.preferences.user.name}'s account";
-        extraGroups = cfg.extraGroups;
-        shell = cfg.shellPackage;
-      };
+      users.users.${config.preferences.user.name}.extraGroups = cfg.extraGroups;
 
       programs.nh = {
         enable = true;
@@ -39,11 +30,6 @@
           enable = true;
           extraArgs = "--keep 5 --keep-since 7d";
         };
-      };
-      environment.variables = {
-        "GIT_AUTHOR_NAME" = "${config.preferences.user.fullname}";
-        "GIT_COMMITTER_NAME" = "${config.preferences.user.fullname}";
-        "JJ_USER" = "${config.preferences.user.fullname}";
       };
     };
   };

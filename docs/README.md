@@ -63,7 +63,7 @@
 | Состав flake и правила поиска модулей | [Архитектура](../README.md#architecture), [правила изменений](../README.md#change-rules) |
 | Новый хост или общая функция NixOS | [Добавление хоста](../README.md#add-a-host), [добавление модуля](../README.md#add-a-feature), [справочник NixOS](../nixos/README.md) |
 | Новый сервис Sanctum | [Регистрация, параметры и проверки](../nixos/README.md#add-a-sanctum-service) |
-| Новый пакет, обёртка или программа в окружении | [Добавление пакета](../README.md#add-a-package), [карта пакетов](../README.md#package-map), [состав окружения](../packages/environment.nix) |
+| Новый пакет, обёртка или программа в окружении | [Добавление пакета](../README.md#add-a-package), [карта пакетов](../README.md#package-map), [состав окружения](../packages/environment/_bundle.nix) |
 | Терминал, редактор, инструменты разработки | [Рабочее окружение](../README.md#terminal-workspace), [Rex](../packages/rex/README.md), [Pi](../packages/pi/README.md), [Claude Code](../README.md#claude-code), [ревью](../README.md#review-with-agents) |
 | Команды разработки и CI | [devenv.nix](../devenv.nix), [обёртки](../tools/flake-dev.sh), [GitHub Actions](../.github/workflows/check.yml) |
 

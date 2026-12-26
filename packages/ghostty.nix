@@ -4,7 +4,14 @@
   lib,
   ...
 }: {
-  perSystem = {pkgs, ...}: {
+  perSystem = {
+    pkgs,
+    self',
+    ...
+  }: {
+    # My primary flake terminal
+    packages.terminal = self'.packages.ghostty;
+
     packages.ghostty = let
       nixglhost = inputs.nix-gl-host.packages.${pkgs.stdenv.hostPlatform.system}.default;
       ghosttyWrapped =
