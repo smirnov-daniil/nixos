@@ -23,9 +23,14 @@
       allowedNetworks = lib.mkDefault [];
     };
     minecraft = config.services.minecraft-servers;
-    musicIndexers = {
-      noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
-      rutracker = ["RuTracker" "RuTracker.org"];
+    indexers = import ../../nixos/hosts/tai-lung/_indexers.nix {
+      inherit lib;
+      prowlarr.indexers = {
+        noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
+        rutracker = ["RuTracker" "RuTracker.org"];
+      };
+      prowlarr.flareSolverrIndexers = ["noname" "rutracker"];
+      musicFetch.albumIndexers = ["noname" "rutracker"];
     };
   in {
     imports = [
@@ -267,7 +272,7 @@
         albumUid = 951;
         soulUid = 952;
         allowedNetworks = ["${homeLan.gateway}/32"];
-        indexers = lib.concatLists (builtins.attrValues musicIndexers);
+        indexers = indexers.albums;
         maxAlbums = 5;
         maxTracks = 20;
         reserveGiB = 100;
@@ -275,7 +280,7 @@
       media.preferences = {
         applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
         extraVideoLibraries = ["Сериалы" "Series"];
-        flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable (builtins.attrNames musicIndexers);
+        flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable indexers.flareSolverr;
       };
       navidrome = public // {enable = mediaEnabled;};
       feishin = public // {enable = lib.mkDefault config.sanctum.navidrome.enable;};

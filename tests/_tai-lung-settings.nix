@@ -110,6 +110,18 @@
       };
     };
   both = music 1 2;
+  selectIndexers = albums: proxy:
+    import ../nixos/hosts/tai-lung/_indexers.nix {
+      inherit lib;
+      prowlarr.indexers = {
+        alpha = ["First" "Alias"];
+        beta = ["Second"];
+        video = ["Video only"];
+      };
+      prowlarr.flareSolverrIndexers = proxy;
+      musicFetch.albumIndexers = albums;
+    };
+  selected = selectIndexers ["beta" "alpha"] ["video" "alpha"];
   downloaders = maxAlbums: maxTracks: let
     cfg = music maxAlbums maxTracks;
     inherit (cfg.systemd) services;
@@ -155,6 +167,13 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
+  assert selected.albums == ["Second" "First" "Alias"];
+  assert selected.flareSolverr == ["video" "alpha"];
+  assert !(builtins.tryEval (selectIndexers ["unknown"] []).albums).success;
+  assert !(builtins.tryEval (selectIndexers [] ["alpha" "alpha"]).flareSolverr).success;
+  assert node.config.sanctum.media.musicFetch.indexers == ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club" "RuTracker" "RuTracker.org"];
+  assert node.config.sanctum.media.preferences.flareSolverrIndexers == ["noname" "rutracker"];
+  assert reduced.sanctum.media.preferences.flareSolverrIndexers == [];
   assert custom.sanctum.skinem.secrets.PROVERKACHEKA_TOKEN == provider;
   assert custom.sanctum.skinem.secrets.TELEGRAM_BOT_TOKEN != bindings.pecunia.bot.TELEGRAM_BOT_TOKEN;
   assert lib.elem "PROVERKACHEKA_TOKEN:${custom.sops.secrets.${provider}.path}" custom.systemd.services.skinem-server.serviceConfig.LoadCredential;
