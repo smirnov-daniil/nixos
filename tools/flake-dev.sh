@@ -216,7 +216,7 @@ case "$command" in
     node=$(deployment_node "$@")
     if [[ $node == slade ]]; then
       if [[ $mode != auto ]]; then
-        echo 'Slade uses verified SSH through Gru, not Tai Lung route flags.' >&2
+        echo 'Run Slade commands directly on Gru without Tai Lung route flags.' >&2
         exit 2
       fi
       if [[ $command == deploy-check ]]; then

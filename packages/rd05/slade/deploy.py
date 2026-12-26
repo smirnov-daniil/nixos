@@ -7,6 +7,7 @@ import re
 import resource
 import select
 import shlex
+import socket
 import subprocess
 import sys
 import tempfile
@@ -31,28 +32,29 @@ def payload(psk, hashed):
     return f'{psk}\n{hashed}\n'.encode('ascii')
 
 
-def credentials(directory):
-    if not re.fullmatch(r'[a-zA-Z0-9_./-]+', directory) or '..' in Path(directory).parts or directory.startswith(('/', '-')):
-        raise ValueError('invalid Gru directory')
-    spec = root / 'hosts/slade/secrets/secretspec.toml'
-    wrapper = Path.home() / '.local/bin/agent-keys'
+def agent_keys():
+    return Path.home() / '.local/bin/agent-keys'
+
+
+def credentials():
+    directory = root / 'hosts/slade/secrets'
+    spec = directory / 'secretspec.toml'
+    encrypted = directory / 'router.enc.yaml'
+    if any(not path.is_file() or path.is_symlink() for path in (spec, encrypted)):
+        raise ValueError('invalid Slade secrets directory')
     nodes = json.loads((root / 'flake.lock').read_text())['nodes']
     rev = nodes[nodes['root']['inputs']['nixpkgs']]['locked']['rev']
     if not re.fullmatch('[a-f0-9]{40}', rev):
         raise ValueError('invalid nixpkgs revision')
     source = 'github:NixOS/nixpkgs/' + rev
-    command = f'''set -eu
-cd "$HOME/{directory}"
-test "$(sha256sum secretspec.toml | cut -d' ' -f1)" = {digest(spec)}
-test -f router.enc.yaml && test ! -L router.enc.yaml || exit 1
-unset wifi_psk root_hash
-export AGENT_KEYS_SPEC="$PWD/secretspec.toml"
-export SECRETSPEC_REASON='Provision Slade Wi-Fi and administrator password over verified SSH'
-exec nix shell --max-jobs 0 {source}#secretspec {source}#sops --command bash -s -- run slade -- bash -c 'printf "%s\\n%s\\n" "$wifi_psk" "$root_hash"'
-'''
-    result = subprocess.run([*ssh, 'ds2@gru', 'bash -c ' + shlex.quote(command)],
-                            input=wrapper.read_bytes(), stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, timeout=160)
+    env = os.environ.copy()
+    for name in ('wifi_psk', 'root_hash'):
+        env.pop(name, None)
+    env.update(AGENT_KEYS_SPEC=str(spec), SECRETSPEC_REASON='Provision Slade Wi-Fi and administrator password over verified SSH')
+    command = ['nix', 'shell', '--max-jobs', '0', source + '#secretspec', source + '#sops',
+               '--command', str(agent_keys()), 'run', 'slade', '--', 'bash', '-c', 'printf "%s\\n%s\\n" "$wifi_psk" "$root_hash"']
+    result = subprocess.run(command, cwd=directory, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=160)
     if result.returncode or result.stdout.count(b'\n') != 2 or not result.stdout.endswith(b'\n'):
         raise RuntimeError('Gru could not resolve the Slade profile')
     return payload(*result.stdout.decode('ascii').split('\n')[:2])
@@ -149,7 +151,6 @@ def main():
     parser = argparse.ArgumentParser(description='Check Slade over SSH. Only --apply changes the device.')
     commands = parser.add_subparsers(dest='action', required=True)
     settings = commands.add_parser('settings', allow_abbrev=False)
-    settings.add_argument('--gru-secrets', default='flake/hosts/slade/secrets', help='directory relative to the Gru home directory')
     firmware = commands.add_parser('upgrade', allow_abbrev=False)
     firmware.add_argument('image', type=Path)
     for command in (settings, firmware):
@@ -157,8 +158,11 @@ def main():
     args = parser.parse_args()
     if os.environ.get('CI') or os.environ.get('GITHUB_ACTIONS'):
         parser.error('deployment is disabled in CI')
+    if socket.gethostname() != 'gru':
+        parser.error('run on Gru; connect over Tailscale with ssh -a ds2@gru')
+    if args.action == 'settings' and args.apply and not os.access(agent_keys(), os.X_OK):
+        parser.error('install ~/.local/bin/agent-keys on Gru before applying settings')
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    os.environ.update(SSH_ASKPASS=str(Path.home()/'.local/bin/agent-askpass'), SSH_ASKPASS_REQUIRE='force')
     profile = root / '.devenv/builds/rd05-slade'
     gateway, script = receiver(profile, 'apply' if args.apply else 'check')
     if args.action == 'upgrade':
@@ -171,7 +175,7 @@ def main():
             def reconnect():
                 subprocess.run(router_command(gateway, True, 'test "$(cat /tmp/sysinfo/board_name)" = xiaomi,r4-rd05'),
                                stdin=subprocess.DEVNULL, check=True, timeout=180)
-            transaction(proc, (lambda: credentials(args.gru_secrets)) if args.apply else None, reconnect)
+            transaction(proc, credentials if args.apply else None, reconnect)
         finally:
             proc.stdin.close()
             if proc.poll() is None:
@@ -195,13 +199,15 @@ exit 1"""
 def router_command(gateway, wired, script):
     if not re.fullmatch(r'192\.168\.[0-9]{1,3}\.1', gateway):
         raise ValueError('invalid gateway')
-    connection = f'exec nc {gateway} 22'
+    bind = []
     if wired:
-        connection = f'ip -4 route get {gateway} | grep -q "^{gateway} dev eno2 " || exit 1; ' + connection
-    proxy = shlex.join([*ssh, 'ds2@gru', connection])
-    return [*ssh, '-F', '/dev/null', '-o', 'ProxyCommand=' + proxy, '-o', 'HostKeyAlias=slade.lan',
-               '-o', 'IdentitiesOnly=yes', '-i', str(Path.home()/'.ssh/rd05_ed25519'),
-               '-o', 'PreferredAuthentications=publickey', 'root@' + gateway, 'sh -c ' + shlex.quote(script)]
+        route = subprocess.check_output(['ip', '-4', 'route', 'get', gateway], text=True).split()
+        if route[:3] != [gateway, 'dev', 'eno2']:
+            raise RuntimeError('connect Gru directly to Slade over eno2')
+        bind = ['-B', 'eno2']
+    return [*ssh, '-F', '/dev/null', *bind, '-o', 'HostKeyAlias=slade.lan',
+            '-o', 'IdentityAgent=none', '-o', 'IdentitiesOnly=yes', '-i', str(Path.home() / '.ssh/slade'),
+            '-o', 'PreferredAuthentications=publickey', 'root@' + gateway, 'sh -c ' + shlex.quote(script)]
 
 
 if __name__ == '__main__':

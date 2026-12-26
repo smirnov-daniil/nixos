@@ -38,6 +38,41 @@ class SladeTests(unittest.TestCase):
     def upgrade(self, apply):
         slade.upgrade('192.168.31.1', self.profile, self.image, apply)
 
+    def test_gru_only(self):
+        for action in (['settings'], ['settings', '--apply'], ['upgrade', 'image']):
+            with patch.object(slade.socket, 'gethostname', return_value='other'), patch('sys.argv', ['deploy.py', *action]), patch.object(slade, 'receiver') as receiver, patch('sys.stderr') as error, self.assertRaises(SystemExit):
+                slade.main()
+            receiver.assert_not_called()
+            self.assertIn('run on Gru', str(error.write.call_args_list))
+
+    def test_direct_ssh(self):
+        command = slade.router_command('192.168.31.1', False, 'true')
+        self.assertIn(str(Path.home() / '.ssh/slade'), command)
+        self.assertIn('HostKeyAlias=slade.lan', command)
+        self.assertIn('StrictHostKeyChecking=yes', command)
+        self.assertIn('PreferredAuthentications=publickey', command)
+        self.assertIn('root@192.168.31.1', command)
+        self.assertNotIn('ProxyCommand', ' '.join(command))
+        self.assertNotIn('-B', command)
+
+    def test_refuse_non_direct_routes(self):
+        for route in ['192.168.31.1 dev wlan0', '192.168.31.1 via 10.1.1.1 dev eno2', '192.168.31.1 dev eno20']:
+            with patch.object(subprocess, 'check_output', return_value=route), self.assertRaisesRegex(RuntimeError, 'eno2'):
+                slade.router_command('192.168.31.1', True, 'true')
+
+    def test_local_credentials(self):
+        with patch.object(subprocess, 'run') as resolve, patch.dict(slade.os.environ, wifi_psk='ignored', root_hash='ignored'):
+            sample = slade.payload('test-password', '$6$salt$' + 'A' * 86)
+            resolve.return_value = subprocess.CompletedProcess([], 0, sample)
+            self.assertEqual(slade.credentials(), sample)
+            command = resolve.call_args.args[0]
+            self.assertEqual(command[0], 'nix')
+            self.assertIn(str(Path.home() / '.local/bin/agent-keys'), command)
+            self.assertNotIn('ssh', command)
+            self.assertEqual(resolve.call_args.kwargs['cwd'], slade.root / 'hosts/slade/secrets')
+            for name in ('wifi_psk', 'root_hash'):
+                self.assertNotIn(name, resolve.call_args.kwargs['env'])
+
     def test_bad_image_never_contacts_router(self):
         with patch.object(subprocess, 'check_output', return_value=b'unexpected'), patch.object(subprocess, 'run') as ssh:
             with self.assertRaises(ValueError):
@@ -54,12 +89,12 @@ class SladeTests(unittest.TestCase):
             self.assertEqual(ssh.call_args.kwargs['input'], self.image.read_bytes())
 
     def test_apply_requires_ethernet_and_a_new_boot(self):
-        with patch.object(subprocess, 'check_output', side_effect=[self.digest, b'a' * 36]), patch.object(subprocess, 'run') as ssh, patch('builtins.input', return_value=''):
+        with patch.object(subprocess, 'check_output', side_effect=[self.digest, '192.168.31.1 dev eno2 src 192.168.31.140', '192.168.31.1 dev eno2 src 192.168.31.140', b'a' * 36]), patch.object(subprocess, 'run') as ssh, patch('builtins.input', return_value=''):
             ssh.return_value = subprocess.CompletedProcess([], 255, b'a' * 36)
             with self.assertRaisesRegex(RuntimeError, 'reboot not confirmed'):
                 self.upgrade(True)
             command = ssh.call_args.args[0]
-            self.assertIn('dev eno2', ' '.join(command))
+            self.assertEqual(command[command.index('-B') + 1], 'eno2')
             self.assertLess(command[-1].index('/sbin/sysupgrade -T -n'), command[-1].index('exec /sbin/sysupgrade -n'))
             self.assertNotIn(' -F ', command[-1])
             ssh.assert_called_once()
