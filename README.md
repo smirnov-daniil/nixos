@@ -304,6 +304,8 @@ desktop-session = {
 
 Set `loginManager = "ly"` to switch greeters. Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. A key, a list of keys, or `[]` binds, aliases, or disables an action. A conflicting combination fails evaluation. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent. `browserPackage = null` removes the browser and its web apps from the menu. `programs.zen-browser.package` is an alias for the same option. `terminalExecArgs` defaults to `["-e"]` for terminal applications.
 
+Edit the [16 colors](profiles/theme.nix) as `#RRGGBB` and the [desktop resources](profiles/appearance.nix) separately. Keep the font in [Quickshell](packages/quickshell/Common/Theme.qml) in sync with the monospace family. The [theme helper](lib/theme.nix) maps palette keys to roles, ANSI slots, hex and Kakoune RGB. The public `theme` and `themeNoHash` outputs contain only the original color keys. `devenv shell flake-test theme` checks an alternate color in the renderers and Quickshell, and checks Gru’s GTK, cursor and icon resources.
+
 Set `desktop-session.icons.name` and `desktop-session.icons.package` together. The icon theme applies to GTK and Quickshell. `features.apps.packages` accepts individual package overrides or `null` to remove an application. Launch JACK applications with `pw-jack PROGRAM`.
 
 The `gru-desktop` check validates both configs and alternate applications. `quickshell-session` runs the menu and lock in headless Sway. `quickshell-wifi-vm` tests Wi-Fi with two simulated radios. `umbriel-session-vm` drives the menu and window switcher on two virtual outputs. Both VM checks require KVM.
@@ -378,7 +380,7 @@ Use an underscore-prefixed helper for package data that is not itself a flake-pa
 
 ### bat integrations
 
-`packages/bat/` builds bat's theme and immutable cache from `theme.nix`. The standard CLI environment includes:
+`packages/bat/` builds bat's theme and immutable cache from the [palette](profiles/theme.nix). The standard CLI environment includes:
 
 - `bat FILE`: themed file viewing; pipes remain uncolored by default.
 - `man COMMAND` and `batman COMMAND`: highlighted manual pages.

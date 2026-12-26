@@ -8,7 +8,7 @@
     self',
     ...
   }: let
-    c = name: "rgb:${self.themeNoHash.${name}}";
+    c = (import ../../lib/theme.nix self.theme).rgb;
     clipboard = pkgs.writeShellApplication {
       name = "kak-clipboard";
       runtimeInputs = [pkgs.wl-clipboard pkgs.xclip];

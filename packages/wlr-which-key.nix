@@ -4,14 +4,16 @@
   lib,
   ...
 }: let
+  inherit (import ../profiles/appearance.nix) fonts;
+  inherit (import ../lib/theme.nix self.theme) colors;
   mkWhichKey = pkgs: menu:
     (self.wrappersModules.which-key.apply {
       inherit pkgs;
       settings = {
         inherit menu;
 
-        font = "JetBrainsMono Nerd Font 12";
-        background = self.theme.base00;
+        font = "${fonts.mono} 12";
+        background = colors.background;
         color = self.theme.base06;
         border = self.theme.base0F;
         separator = " ➜ ";

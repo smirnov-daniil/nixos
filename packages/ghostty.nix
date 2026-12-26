@@ -13,6 +13,7 @@
     packages.terminal = self'.packages.ghostty;
 
     packages.ghostty = let
+      inherit (import ../lib/theme.nix self.theme) ansi hex;
       nixglhost = inputs.nix-gl-host.packages.${pkgs.stdenv.hostPlatform.system}.default;
       ghosttyWrapped =
         (inputs.wrappers.wrapperModules.ghostty.apply {
@@ -26,30 +27,13 @@
             quick-terminal-position = "center";
             quick-terminal-size = "25%";
 
-            palette = [
-              "0=${self.theme.base00}"
-              "1=${self.theme.base08}"
-              "2=${self.theme.base0B}"
-              "3=${self.theme.base0A}"
-              "4=${self.theme.base0D}"
-              "5=${self.theme.base0E}"
-              "6=${self.theme.base0C}"
-              "7=${self.theme.base05}"
-              "8=${self.theme.base03}"
-              "9=${self.theme.base08}"
-              "10=${self.theme.base0B}"
-              "11=${self.theme.base0A}"
-              "12=${self.theme.base0D}"
-              "13=${self.theme.base0E}"
-              "14=${self.theme.base0C}"
-              "15=${self.theme.base07}"
-            ];
+            palette = lib.imap0 (index: color: "${toString index}=${color}") ansi;
 
-            background = self.themeNoHash.base00;
-            cursor-color = self.themeNoHash.base05;
-            foreground = self.themeNoHash.base05;
-            selection-background = self.themeNoHash.base02;
-            selection-foreground = self.themeNoHash.base05;
+            background = hex.background;
+            cursor-color = hex.text;
+            foreground = hex.text;
+            selection-background = hex.selection;
+            selection-foreground = hex.text;
 
             # Multiplexing (splits/tabs/zoom) and scrollback are handled by the terminal workspace,
             # so ghostty's defaults for them are dropped wholesale: "clear"

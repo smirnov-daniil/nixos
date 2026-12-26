@@ -3,6 +3,7 @@
   pkgs,
 }: let
   inherit (lib) mkOption types;
+  inherit (import ../profiles/appearance.nix) cursor;
   optionalPackage = default:
     mkOption {
       type = types.nullOr types.package;
@@ -49,8 +50,8 @@ in {
           type = types.package;
           default = pkgs.vanilla-dmz;
         };
-        name = string "DMZ-Black";
-        size = positive 24;
+        name = string cursor.name;
+        size = positive cursor.size;
       };
     };
     default = {};

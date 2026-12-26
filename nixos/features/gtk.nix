@@ -30,7 +30,7 @@
       };
       name = lib.mkOption {
         type = lib.types.strMatching "[^/\n]+";
-        default = "Gruvbox-Green-Dark-Medium";
+        default = (import ../../profiles/appearance.nix).gtk;
       };
     };
 

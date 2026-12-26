@@ -9,6 +9,7 @@
     self',
     ...
   }: let
+    inherit (import ../lib/theme.nix self.theme) colors;
     defaultOptions = "--info inline --border rounded --height 40% --layout reverse";
   in {
     packages = {
@@ -35,22 +36,22 @@
           "--padding" = "1,2";
           "--prompt" = "History ❯ ";
           "--color" = builtins.concatStringsSep "," [
-            "bg:${self.theme.base00}"
-            "fg:${self.theme.base05}"
-            "bg+:${self.theme.base01}"
+            "bg:${colors.background}"
+            "fg:${colors.text}"
+            "bg+:${colors.surface}"
             "fg+:${self.theme.base07}"
             "hl:${self.theme.base0B}"
             "hl+:${self.theme.base0B}"
-            "border:${self.theme.base03}"
+            "border:${colors.muted}"
             "header:${self.theme.base04}"
-            "info:${self.theme.base03}"
-            "pointer:${self.theme.base0D}"
-            "marker:${self.theme.base0D}"
-            "prompt:${self.theme.base0D}"
-            "spinner:${self.theme.base0D}"
-            "separator:${self.theme.base02}"
-            "preview-bg:${self.theme.base00}"
-            "preview-fg:${self.theme.base05}"
+            "info:${colors.muted}"
+            "pointer:${colors.primary}"
+            "marker:${colors.primary}"
+            "prompt:${colors.primary}"
+            "spinner:${colors.primary}"
+            "separator:${colors.selection}"
+            "preview-bg:${colors.background}"
+            "preview-fg:${colors.text}"
           ];
         };
       };

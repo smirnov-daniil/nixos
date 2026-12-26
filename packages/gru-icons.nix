@@ -5,8 +5,11 @@
     ...
   }: let
     inherit (self.theme) base00 base06 base0A base0B base0D;
-    iconThemeName = "Gru-Retro";
-    fallback = "Gruvbox-Plus-Dark";
+    themes = (import ../profiles/appearance.nix).icons;
+    iconName = name:
+      assert lib.assertMsg (builtins.match "[A-Za-z0-9][A-Za-z0-9._-]*" name != null) "Invalid icon theme directory"; name;
+    iconThemeName = iconName themes.name;
+    fallback = iconName themes.fallback;
     icon = names: color: shape: detail: let
       name = builtins.head names;
     in ''

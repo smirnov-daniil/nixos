@@ -9,6 +9,7 @@
     self',
     ...
   }: let
+    inherit (import ../lib/theme.nix self.theme) colors;
     histdb = pkgs.zsh-histdb.overrideAttrs (old: {
       version = "0-unstable-2026-09-18";
       src = pkgs.fetchFromGitHub {
@@ -71,7 +72,7 @@
           };
           autoSuggestions = {
             enable = true;
-            highlight = "fg=${self.theme.base03}";
+            highlight = "fg=${colors.muted}";
           };
           history = {
             share = true;

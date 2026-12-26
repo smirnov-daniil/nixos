@@ -1,4 +1,6 @@
-{self, ...}: {
+{self, ...}: let
+  inherit (import ../../profiles/appearance.nix) fonts;
+in {
   flake.nixosModules.desktop = {pkgs, ...}: {
     imports = [
       self.nixosModules.desktop-session
@@ -17,9 +19,9 @@
     ];
 
     fonts.fontconfig.defaultFonts = {
-      serif = ["Ubuntu Sans"];
-      sansSerif = ["Ubuntu Sans"];
-      monospace = ["JetBrainsMono Nerd Font"];
+      serif = [fonts.sans];
+      sansSerif = [fonts.sans];
+      monospace = [fonts.mono];
     };
 
     time.timeZone = "Europe/Moscow";
