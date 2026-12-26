@@ -2,6 +2,7 @@
   pkgs,
   packages,
   wrapPackage,
+  editor ? (import ./_editors.nix).default packages,
 }: let
   inherit (pkgs) lib;
   tools = [
@@ -85,7 +86,7 @@ in {
       package = shell;
       runtimeInputs = tools;
       env = {
-        EDITOR = lib.getExe packages.kakoune;
+        EDITOR = lib.getExe editor;
         MANPAGER = lib.getExe packages.bat-man-pager;
         MANROFFOPT = "-c";
         # New shells inherit this environment instead of an older profile.

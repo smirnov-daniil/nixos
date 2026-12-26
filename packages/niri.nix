@@ -145,7 +145,7 @@
       imports = [self.wrappersModules.niri];
       terminal = lib.getExe self'.packages.terminal;
       env = {
-        EDITOR = lib.getExe self'.packages.kakoune;
+        EDITOR = lib.getExe ((import ./environment/_editors.nix).default self'.packages);
       };
     };
 

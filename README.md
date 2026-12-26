@@ -108,7 +108,9 @@ Settings and command symlinks under `.claude/` are generated from `tools/_claude
 
 ### Terminal workspace
 
-Ghostty opens a login shell. Kakoune is the default `$EDITOR`. In Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
+Ghostty opens a login shell. Kakoune is the default `$EDITOR`. Set `roles.editor = "helix";` on a data host to select Helix for its bundled shell. The [personal profile](profiles/personal.nix) selects the default for the standalone environment and desktop packages. Both editors remain installed. They share [editor settings](packages/_editor-settings.nix) for colors, Nix tooling and the file picker, save and quit keys.
+
+In Kakoune under Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
 
 The wrapped zsh aliases `c` to `clear`. Trust a project once with `devenv allow`;
 its environment also applies to nested repositories. The native hook does not

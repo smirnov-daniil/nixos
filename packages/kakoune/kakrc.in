@@ -70,11 +70,11 @@ hook global WinSetOption filetype=(nix|c|cpp|typst|json|qml|typescript|javascrip
 remove-hooks global lsp-filetype-nix
 hook -group lsp-filetype-nix global BufSetOption filetype=nix %{
     set-option buffer lsp_servers %{
-        [nixd]
+        [@server@]
         root_globs = ["flake.nix", "shell.nix", ".jj", ".git", ".hg"]
-        settings_section = "nixd"
-        [nixd.settings.nixd]
-        formatting.command = ["alejandra", "--quiet"]
+        settings_section = "@server@"
+        [@server@.settings.@server@]
+        formatting.command = [@formatter@]
     }
 }
 
@@ -125,11 +125,11 @@ map global goto r '<esc>: lsp-references<ret>' -docstring 'references'
 map global goto y '<esc>: lsp-type-definition<ret>' -docstring 'type definition'
 map global goto m '<esc>: lsp-implementation<ret>' -docstring 'implementation'
 
-map global user <space> ': fzf-file<ret>' -docstring 'open file'
+map global user @open@ ': fzf-file<ret>' -docstring 'open file'
 map global user b ': fzf-buffer<ret>' -docstring 'switch buffer'
 map global user / ': fzf-grep<ret>' -docstring 'grep project'
-map global user w ': write<ret>' -docstring 'write'
-map global user q ': quit<ret>' -docstring 'quit'
+map global user @save@ ': write<ret>' -docstring 'write'
+map global user @quit@ ': quit<ret>' -docstring 'quit'
 map global user k ': lsp-hover<ret>' -docstring 'hover'
 map global user r ': lsp-rename-prompt<ret>' -docstring 'rename symbol'
 map global user a ': lsp-code-actions<ret>' -docstring 'code actions'

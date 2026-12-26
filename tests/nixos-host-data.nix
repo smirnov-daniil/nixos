@@ -10,6 +10,7 @@
     ...
   }: let
     configuration = import ../nixos/hosts/_configuration.nix {inherit lib self;};
+    packages = self.packages.${system};
     directory = ../hosts/aku;
     host = import directory;
     personal = import ../profiles/personal.nix;
@@ -34,6 +35,7 @@
       {modules = "wsl";}
       {roles.shell = "fish";}
       {roles.editor = null;}
+      {roles.editor = "zsh";}
       {roles.browser = "zen";}
       {roles = [];}
       {
@@ -55,6 +57,7 @@
       {settings.networking.firewall.trustedInterfaces = ["eth0"];}
       {settings.features.deploy-rs.initiator.enable._type = "override";}
       {settings.environment.shellPackage = "bash";}
+      {settings.environment.editorPackage = "helix";}
       {settings.imports = [];}
       {settings = [];}
       {settings.user-environment.nhPackage = "nh";}
@@ -64,6 +67,7 @@
       {profiles = ["personal"];}
       {modules = example.profiles.system.modules ++ ["user-wheel"];}
       {roles.shell = "zsh";}
+      {roles.editor = "helix";}
       {settings.features.deploy-rs.initiator.enable = true;}
       {settings.security.sudo.wheelNeedsPassword = false;}
     ];
@@ -72,6 +76,12 @@
       // {
         host = host // {roles.shell = "bash";};
         profiles = example.profiles // {personal = lib.recursiveUpdate personal {roles.shell = "fish";};};
+      };
+    maskedEditor =
+      example
+      // {
+        host = host // {roles.editor = "helix";};
+        profiles = example.profiles // {personal = lib.recursiveUpdate personal {roles.editor = "unknown";};};
       };
     aku = self.nixosConfigurations.aku.config;
     other =
@@ -86,6 +96,7 @@
                 host
                 // {
                   roles.shell = "bash";
+                  roles.editor = "helix";
                   local = {
                     wheel = true;
                     incusAdmin = false;
@@ -105,6 +116,7 @@
         modules = [
           ({lib, ...}: {
             preferences.user.name = lib.mkForce "bob";
+            environment.editorPackage = packages.helix;
             virtualisation.incus.enable = false;
           })
         ];
@@ -112,6 +124,8 @@
     client = cfg: lib.elem cfg.features.deploy-rs.initiator.package cfg.environment.systemPackages;
   in {
     checks.nixos-host-data = assert lib.all badHost invalid && lib.all badProfile invalidProfiles && rejected overridden;
+    assert rejected maskedEditor;
+    assert disabled.environment.editorPackage == packages.helix;
     assert aku.networking.hostName == "aku" && aku.wsl.defaultUser == "ds2";
     assert aku.time.timeZone == null && aku.networking.wireless.iwd.enable;
     assert aku.features.vm.adminUser == "ds2" && aku.virtualisation.incus.enable;
@@ -121,10 +135,16 @@
     assert !(lib.elem "incus-admin" disabled.users.users.bob.extraGroups) && !(disabled.networking.firewall.interfaces ? incusbr0);
     assert other.programs.nh.package == pkgs.nh;
     assert other.wsl.defaultUser == "alice" && !(other.users.users ? ds2);
+    assert aku.environment.editorPackage == packages.${personal.roles.editor};
+    assert other.environment.editorPackage == packages.helix;
     assert other.environment.bundleShell == pkgs.bashInteractive;
     assert other.users.users.alice.shell == other.environment.shellPackage;
     assert other.features.vm.adminUser == null && !(lib.elem "incus-admin" other.users.users.alice.extraGroups);
     assert other.virtualisation.incus.enable && !client other;
-      builtins.seq other.system.build.toplevel.drvPath (pkgs.runCommand "nixos-host-data" {} "touch $out");
+      builtins.seq other.system.build.toplevel.drvPath (pkgs.runCommand "nixos-host-data" {} ''
+        export HOME="$TMPDIR"
+        ${lib.getExe other.users.users.alice.shell} -c 'test "$EDITOR" = ${lib.getExe packages.helix}'
+        touch "$out"
+      '');
   };
 }

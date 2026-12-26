@@ -6,10 +6,11 @@
 }: {
   perSystem = {pkgs, ...}: let
     inherit (self) theme;
+    inherit (import ./_editor-settings.nix theme) colors keys nix;
     # base16 -> helix theme generated from theme.nix (self.theme).
     flakeTheme = {
-      "ui.background" = {bg = "base00";};
-      "ui.text" = {fg = "base05";};
+      "ui.background" = {bg = colors.background;};
+      "ui.text" = {fg = colors.text;};
       "ui.text.focus" = {fg = "base06";};
       "ui.menu" = {
         fg = "base05";
@@ -23,7 +24,7 @@
         fg = "base04";
         bg = "base01";
       };
-      "ui.linenr" = {fg = "base03";};
+      "ui.linenr" = {fg = colors.lineNumber;};
       "ui.linenr.selected" = {fg = "base05";};
       "ui.popup" = {
         fg = "base05";
@@ -34,8 +35,8 @@
         bg = "base01";
       };
       "ui.window" = {fg = "base03";};
-      "ui.selection" = {bg = "base02";};
-      "ui.selection.primary" = {bg = "base02";};
+      "ui.selection" = {bg = colors.selection;};
+      "ui.selection.primary" = {bg = colors.selection;};
       "ui.cursor" = {
         fg = "base05";
         modifiers = ["reversed"];
@@ -49,10 +50,10 @@
         modifiers = ["underlined"];
       };
       "ui.cursorline.primary" = {bg = "base01";};
-      "ui.virtual.whitespace" = {fg = "base03";};
+      "ui.virtual.whitespace" = {fg = colors.whitespace;};
       "ui.virtual.ruler" = {bg = "base01";};
       "ui.virtual.indent-guide" = {fg = "base03";};
-      "ui.virtual.inlay-hint" = {fg = "base03";};
+      "ui.virtual.inlay-hint" = {fg = colors.inlayHint;};
       "ui.help" = {
         fg = "base06";
         bg = "base01";
@@ -80,35 +81,35 @@
       };
 
       "comment" = {
-        fg = "base03";
+        fg = colors.comment;
         modifiers = ["italic"];
       };
-      "variable" = "base08";
+      "variable" = colors.variable;
       "variable.builtin" = "base09";
-      "variable.parameter" = "base08";
-      "variable.other.member" = "base08";
+      "variable.parameter" = colors.variable;
+      "variable.other.member" = colors.variable;
       "constant" = "base09";
       "constant.builtin" = "base09";
       "constant.character" = "base0C";
       "constant.character.escape" = "base0C";
       "constant.numeric" = "base09";
-      "string" = "base0B";
+      "string" = colors.string;
       "string.regexp" = "base0C";
       "string.special" = "base0D";
       "label" = "base0E";
-      "type" = "base0A";
-      "type.builtin" = "base0A";
+      "type" = colors.type;
+      "type.builtin" = colors.type;
       "type.enum.variant" = "base09";
       "constructor" = "base0D";
-      "function" = "base0D";
-      "function.builtin" = "base0D";
-      "function.method" = "base0D";
+      "function" = colors.function;
+      "function.builtin" = colors.function;
+      "function.method" = colors.function;
       "function.macro" = "base0E";
-      "attribute" = "base0A";
-      "keyword" = "base0E";
-      "keyword.control" = "base0E";
-      "keyword.directive" = "base0E";
-      "operator" = "base05";
+      "attribute" = colors.attribute;
+      "keyword" = colors.keyword;
+      "keyword.control" = colors.keyword;
+      "keyword.directive" = colors.keyword;
+      "operator" = colors.operator;
       "punctuation" = "base05";
       "punctuation.delimiter" = "base05";
       "punctuation.bracket" = "base05";
@@ -140,31 +141,31 @@
       "diff.minus" = "base08";
       "diff.delta" = "base09";
 
-      "error" = "base08";
-      "warning" = "base0A";
-      "info" = "base0D";
-      "hint" = "base0C";
+      "error" = colors.error;
+      "warning" = colors.warning;
+      "info" = colors.info;
+      "hint" = colors.hint;
       "diagnostic.error" = {
         underline = {
-          color = "base08";
+          color = colors.error;
           style = "curl";
         };
       };
       "diagnostic.warning" = {
         underline = {
-          color = "base0A";
+          color = colors.warning;
           style = "curl";
         };
       };
       "diagnostic.info" = {
         underline = {
-          color = "base0D";
+          color = colors.info;
           style = "curl";
         };
       };
       "diagnostic.hint" = {
         underline = {
-          color = "base0C";
+          color = colors.hint;
           style = "curl";
         };
       };
@@ -192,8 +193,8 @@
       };
     };
   in {
-    packages.helix =
-      (inputs.wrappers.wrapperModules.helix.apply {
+    packages.helix = let
+      config = {
         inherit pkgs;
         themes.flake = flakeTheme;
         settings = {
@@ -220,9 +221,9 @@
           };
           keys.normal = {
             space = {
-              space = "file_picker";
-              w = ":w";
-              q = ":q";
+              ${keys.open} = "file_picker";
+              ${keys.save} = ":w";
+              ${keys.quit} = ":q";
             };
           };
         };
@@ -230,11 +231,11 @@
           language = [
             {
               name = "nix";
-              language-servers = ["nixd"];
+              language-servers = [nix.server];
               auto-format = true;
               formatter = {
-                command = "${pkgs.alejandra}/bin/alejandra";
-                args = ["--quiet"];
+                command = lib.getExe' pkgs.${nix.formatter} nix.formatter;
+                args = nix.formatterArgs;
               };
             }
             {
@@ -291,8 +292,8 @@
                 command = "clippy";
               };
             };
-            nixd = {
-              command = "${pkgs.nixd}/bin/nixd";
+            ${nix.server} = {
+              command = lib.getExe' pkgs.${nix.server} nix.server;
             };
             haskell-language-server = {
               command = "haskell-language-server";
@@ -321,6 +322,15 @@
             };
           };
         };
-      }).wrapper;
+      };
+      wrapped = (inputs.wrappers.wrapperModules.helix.apply config).wrapper;
+    in
+      wrapped.overrideAttrs (old: {
+        passthru =
+          (old.passthru or {})
+          // {
+            editorConfig = {inherit (config) themes settings languages;};
+          };
+      });
   };
 }

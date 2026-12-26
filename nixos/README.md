@@ -23,7 +23,7 @@ On WSL, set `local.wheel = true` explicitly. The upstream module already grants 
 
 ### Login shell
 
-Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.
+Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. This overrides the profile or host's `roles.editor`. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.
 
 Other package defaults can be overridden through `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `programs.zen-browser.package`, and `programs.browsec.package`. The desktop session passes its Quickshell package to the Niri wrapper. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 

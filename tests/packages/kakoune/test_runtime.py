@@ -173,6 +173,22 @@ class EditorRuntimeTests(unittest.TestCase):
                 self.wait_for(output.exists)
                 self.assertEqual(output.read_text(), expected)
 
+    def test_installed_colors(self):
+        observed = self.root / "config-dir"
+        self.kak_command(f"echo -to-file '{observed}' %val{{config}}")
+        self.wait_for(lambda: observed.exists() and observed.stat().st_size)
+        theme = Path(observed.read_text().strip()) / "colors" / "flake.kak"
+        faces = theme.read_text().splitlines()
+        for face in os.environ["KAK_TEST_FACES"].splitlines():
+            self.assertIn(face, faces)
+
+    def test_save_key(self):
+        self.kak_command("evaluate-commands -client client0 %{execute-keys '%cSAVED_CONTENT<esc>'}")
+        self.wait_for(lambda: any("SAVED_CONTENT" in row for row in self.screen.display))
+        self.assertEqual(self.fixture.read_text(), self.original)
+        self.send(" w")
+        self.wait_for(lambda: self.fixture.read_text() == "SAVED_CONTENT\n")
+
     def test_file_picker_preserves_editor_path(self):
         target = self.root / "selected файл.txt"
         target.write_text("PICKED_FILE_CONTENT\n")

@@ -53,7 +53,7 @@
   validRoles = source:
     fields "roles" roleNames source
     && check (!(source ? shell) || builtins.elem source.shell ["zsh" "bash"]) "unknown roles.shell"
-    && check (!(source ? editor) || source.editor == "kakoune") "unknown roles.editor";
+    && check (!(source ? editor) || builtins.elem source.editor (import ../../packages/environment/_editors.nix).names) "unknown roles.editor";
   validRole = key:
     check (lib.count (builtins.hasAttr key) defaults <= 1) "multiple profiles set roles.${key}"
     && check (builtins.hasAttr key roles) "missing roles.${key}";
@@ -68,12 +68,14 @@
     config = hostSettings;
   };
   environment = {pkgs, ...}: let
+    packages = self.packages.${pkgs.stdenv.hostPlatform.system};
     shells = {
-      zsh = self.packages.${pkgs.stdenv.hostPlatform.system}.zsh;
+      zsh = packages.zsh;
       bash = pkgs.bashInteractive;
     };
   in {
     environment.bundleShell = lib.mkDefault shells.${roles.shell};
+    environment.editorPackage = lib.mkDefault packages.${roles.editor};
   };
 in
   assert fields "host" (shared ++ ["platform" "profiles" "local"]) host;

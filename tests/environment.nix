@@ -54,11 +54,26 @@
     };
     zsh = standard.users.users.ds2.shell;
     alternate = bash.users.users.alice.shell;
+    helixShell = (evaluate {environment.editorPackage = packages.helix;}).environment.shellPackage;
+    probeShell =
+      (evaluate {
+        environment.editorPackage = pkgs.writeShellScriptBin "record-editor" ''
+          test "$#" -eq 1 || exit 1
+          printf '%s\n' "$1" > "$HOME/editor-argument"
+          if test -f "$1"; then
+            cp "$1" "$HOME/editor-buffer"
+          fi
+        '';
+      }).environment.shellPackage;
+    buildFixture = pkgs.writeShellScriptBin "nix" ''
+      test "$*" = "build .#fixture --no-link --print-out-paths" || exit 1
+      printf '%s\n' "$HOME/build result"
+    '';
     zshIntegrations = [packages.fzf pkgs.zoxide packages.oh-my-posh];
     zshTools = lib.subtractLists zshIntegrations bundle.tools;
     probe = pkgs.writeText "environment-probe" ''
       set -eu
-      test "$EDITOR" = ${lib.getExe packages.kakoune}
+      test "$EDITOR" = ${lib.getExe packages.${(import ../profiles/personal.nix).roles.editor}}
       test "$MANPAGER" = ${lib.getExe packages.bat-man-pager}
       test "$MANROFFOPT" = -c
       command -v pi
@@ -77,6 +92,27 @@
       fi
     '';
   in {
+    checks.editor-choice =
+      pkgs.runCommand "editor-choice" {
+        nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.pyte]))];
+      } ''
+        export HOME="$TMPDIR/home"
+        mkdir -p "$HOME/.local/bin"
+        ln -s ${lib.getExe buildFixture} "$HOME/.local/bin/nix"
+        ${lib.getExe probeShell} -c 'nix-check-bin .#fixture'
+        test "$(< "$HOME/editor-argument")" = "$HOME/build result/bin"
+        ${lib.getExe helixShell} -ic '
+          [[ "$EDITOR" = ${lib.getExe packages.helix} ]] &&
+          [[ "$(bindkey ^X^E)" = *edit-command-line ]] &&
+          [[ "$aliases[f]" = ${lib.getExe packages.fzf-files} ]]
+        '
+        cp ${./packages/rex/test_session.py} rex_fixture.py
+        cp ${./packages/helix.py} helix.py
+        python3 helix.py ${lib.getExe packages.rex} ${lib.getExe packages.rex-tui} \
+          ${lib.getExe pkgs.bash} ${lib.getExe helixShell} ${lib.getExe packages.helix} ${lib.getExe probeShell}
+        touch "$out"
+      '';
+
     checks.environment-bundle = assert zsh.drvPath == packages.environment.drvPath;
     assert alice.users.users.alice.shell.drvPath == zsh.drvPath;
     assert !(alice.users.users ? ds2);
