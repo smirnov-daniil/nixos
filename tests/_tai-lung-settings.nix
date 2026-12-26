@@ -168,7 +168,7 @@ in
   assert !lib.elem "tailscale0" custom.networking.firewall.trustedInterfaces;
   assert !lib.elem 25565 reduced.networking.firewall.allowedTCPPorts;
   assert custom.systemd.services.updaterr.environment.RADARR_URL == "http://127.0.0.1:18787";
-  assert custom.sanctum.services.homepage.allowedNetworks == ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
+  assert lib.all (name: custom.sanctum.services.${name}.allowedNetworks == custom.sanctum.services.ttyd.allowedNetworks) ["homepage" "updaterr"];
   assert custom.systemd.services.homepage-dashboard.environment.HOSTNAME == "127.0.0.1";
   assert (dashboard custom "Glances")."Media disk".widget.metric == "fs:${custom.sanctum.media.mediaDir}";
   assert (dashboard custom "Library").radarr.widget.url == "http://127.0.0.1:18787";

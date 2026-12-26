@@ -327,7 +327,6 @@
       vaultwarden = public;
       homepage = {
         enable = true;
-        allowedNetworks = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
         title = config.sanctum.displayName;
         networkInterface = lan;
         temperatureSensor = "Package id 0";

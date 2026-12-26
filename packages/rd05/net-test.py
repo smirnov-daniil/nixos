@@ -131,8 +131,8 @@ def reservations(plan):
             assert fqdn not in overrides
             overrides[fqdn] = address
             records.append(f'{address} {fqdn}\n')
-    assert overrides['jellyfin.ssmirnovd.online'] == plan['hosts']['tai-lung']['ip']
-    assert 'home.ssmirnovd.online' not in overrides
+    for name in ('jellyfin', 'home', 'updaterr', 'terminal'):
+        assert overrides[f'{name}.ssmirnovd.online'] == plan['hosts']['tai-lung']['ip']
     for section in sections:
         name = uci(section + '.name')
         names.add(name)

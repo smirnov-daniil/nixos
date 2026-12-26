@@ -77,7 +77,7 @@
   updaterr = let
     inherit (units.updaterr) environment serviceConfig;
   in
-    assert sanctum.services.updaterr.allowedNetworks == ["100.64.0.0/10"];
+    assert sanctum.services.updaterr.allowedNetworks == sanctum.services.ttyd.allowedNetworks;
     assert lib.all (name: environment."${lib.toUpper name}_URL" == layout.url name) layout.videos;
     assert environment.QBIT_URL == layout.url "qbittorrent" && !(environment ? QBIT_PASSWORD);
     assert serviceConfig.LoadCredential == layout.xmlCredentials layout.videos;

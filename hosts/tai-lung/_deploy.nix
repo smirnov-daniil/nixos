@@ -43,6 +43,8 @@ in {
       enable = cfg.authorizedKeys != [] && sources != [];
     };
     sanctum.ttyd.allowedNetworks = sources;
+    sanctum.homepage.allowedNetworks = sources;
+    sanctum.updaterr.allowedNetworks = sources;
     assertions = [
       {
         assertion = admin != "operator" && sources != [] && account.extraGroups == [] && account.hashedPassword == "!";
