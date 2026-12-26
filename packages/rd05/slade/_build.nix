@@ -16,7 +16,7 @@
     inherit pkgs source;
     inherit (firmware) configHash extraPackages;
   };
-  lab = import ../../../hosts/slade/_profile.nix {inherit pkgs host;};
+  lab = import ./_profile.nix {inherit pkgs host;};
   build = mode: import ../_firmware.nix {inherit pkgs downloads env source config lab mode;};
 in {
   inherit source config lab;
