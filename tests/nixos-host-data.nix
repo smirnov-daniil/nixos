@@ -46,6 +46,7 @@
       {local.wheel = false;}
       {local = {};}
       {modules = ["wsl" "deploy-rs-initiator"];}
+      {modules = ["wsl-no-wifi" "vm" "deploy-rs-initiator"];}
       {settings.system.stateVersion = "25.11";}
       {settings.networking.hostName = "alias";}
       {settings.preferences.hostname = "alias";}

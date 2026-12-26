@@ -19,6 +19,8 @@ The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggreg
 
 On WSL, set `local.wheel = true` explicitly. The upstream module already grants the default user wheel membership and defaults to passwordless sudo. Omitting that choice or setting it to false is an error, not a way to revoke access. The default user comes from `preferences.user.name`. With `vm` selected, `local.incusAdmin = true` grants this account access to Incus only when Incus is enabled. Omitting it leaves the Incus service available without that grant.
 
+[Lich](../hosts/lich/default.nix) also selects `system`, `personal` and WSL. Its [wsl-no-wifi](features/wsl-no-wifi.nix) module keeps Wi-Fi unmanaged in NetworkManager and forces both wireless and iwd off. This is not a WSL default: Aku keeps iwd. Lich has no Incus administrator or deploy client. Its [hardware module](hosts/lich/hardware.nix) mounts `/mnt/z` before binding `/mnt/z/workspace` at `/workspace`.
+
 ### Login shell
 
 Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.

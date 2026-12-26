@@ -27,7 +27,7 @@
 | `slade` | Роутер OpenWrt RD05, DHCP, DNS, Wi-Fi и firewall | [Настройки](../hosts/slade/default.nix), [оборудование](../openwrt/hosts/slade/hardware.nix), [модули](../openwrt/default.nix) |
 | `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
 | `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/default.nix), [виртуализация](../nixos/features/vm.nix) |
-| `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/configuration.nix), [общий модуль WSL](../nixos/features/wsl.nix) |
+| `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../nixos/hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
 
 Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. Для новых хостов в `hosts/<имя>/default.nix` задавай только значения. Общие данные хранятся в `profiles/`, код и оборудование в каталогах соответствующей платформы. Старые хосты до переноса перечислены в `legacyHosts` в [правилах поиска](../tools/_sources.nix). См. [пример для NixOS](../README.md#nixos).
 

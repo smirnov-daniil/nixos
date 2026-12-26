@@ -73,6 +73,21 @@
       assert !lib.any duplicates (builtins.attrNames fileSystems);
       assert !automount.enabled || !lib.any (fs: fs.fsType == "9p" && builtins.match "[A-Za-z]:.*" fs.device != null) (builtins.attrValues fileSystems);
         builtins.seq cfg.system.build.toplevel.drvPath true;
+    aku = self.nixosConfigurations.aku.config;
+    lich = self.nixosConfigurations.lich.config;
+    workspace = lich.fileSystems."/workspace";
+    wifiDisabled = config:
+      lib.elem "type:wifi" config.networking.networkmanager.unmanaged
+      && !config.networking.wireless.enable
+      && !config.networking.wireless.iwd.enable;
+    noWifi = wslNode {
+      imports = [self.nixosModules.wsl-no-wifi];
+      networking.networkmanager.enable = true;
+      networking.wireless = {
+        enable = true;
+        iwd.enable = true;
+      };
+    };
     shared.envSecret = "wireguard/wg0-env";
     sample = {
       vpn-1 = shared;
@@ -88,6 +103,17 @@
     keys = map (s: "VPN_1_${s}") ["PRIVATE_KEY" "MTU" "DNS" "ADDRESS" "PEER_PUBLIC_KEY" "PEER_ENDPOINT" "PEER_ALLOWED_IPS" "PEER_KEEPALIVE"];
   in {
     checks.wsl-network = assert integration windowsDns && integration custom;
+    assert integration noWifi && wifiDisabled noWifi;
+    assert lich.networking.hostName == "lich" && lich.wsl.defaultUser == "ds2";
+    assert lich.time.timeZone == null && !lich.virtualisation.incus.enable;
+    assert lib.elem "wheel" lich.users.users.ds2.extraGroups && !(lib.elem "incus-admin" lich.users.users.ds2.extraGroups);
+    assert lich.networking.networkmanager.enable && wifiDisabled lich;
+    assert !(lib.elem "type:wifi" aku.networking.networkmanager.unmanaged) && aku.networking.wireless.iwd.enable;
+    assert lich.fileSystems."/".device == "/dev/disk/by-uuid/e744ca5c-2d3c-4290-a361-4056c7ddc96c";
+    assert lich.fileSystems."/mnt/z".device == "/dev/disk/by-uuid/2602ef6c-b358-4ad1-9614-a3b3bb75ee58";
+    assert map (swap: swap.device) lich.swapDevices == ["/dev/disk/by-uuid/51d7fee0-114e-4695-9521-eae1f44f73af"];
+    assert lich.fileSystems."/mnt/z".fsType == "ext4" && workspace.device == "/mnt/z/workspace";
+    assert workspace.fsType == "none" && lib.elem "bind" workspace.options && lib.elem "/mnt/z" workspace.depends;
     assert integration alternate && alternate.wsl.wslConf.automount.options == "metadata,uid=1024,gid=2108";
     assert windowsDns.wsl.wslConf.network.generateResolvConf;
     assert custom.wsl.defaultUser == "operator" && custom.wsl.wslConf.automount.options == "metadata,uid=1023,gid=2107";

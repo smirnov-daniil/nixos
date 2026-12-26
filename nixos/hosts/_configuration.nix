@@ -25,7 +25,7 @@
   selected = map (key: profiles.${key}) profileNames;
   shared = ["modules" "roles" "settings"];
   sharedModules = ["net" "nix" "environment" "nh-clean"];
-  hostModules = sharedModules ++ ["wsl" "vm" "deploy-rs-initiator"];
+  hostModules = sharedModules ++ ["wsl" "wsl-no-wifi" "vm" "deploy-rs-initiator"];
   validProfile = profile:
     fields "profile" shared profile
     && names "profile modules" sharedModules (profile.modules or []);
@@ -87,6 +87,7 @@ in
   assert check (builtins.isBool incusAdmin) "local.incusAdmin must be a boolean";
   assert check (!wheel || has "environment") "local.wheel requires environment";
   assert check (!has "wsl" || wheel) "WSL grants wheel to the default user and requires local.wheel = true";
+  assert check (!has "wsl-no-wifi" || has "wsl") "wsl-no-wifi requires wsl";
   assert check (!incusAdmin || (has "vm" && has "environment")) "local.incusAdmin requires vm and environment";
   assert lib.all validRoles (defaults ++ [(host.roles or {})]);
   assert lib.all validRole roleNames;
