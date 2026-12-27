@@ -2,7 +2,7 @@
   inputs,
   self,
   ...
-}: {directory}: {
+}: {
   config,
   lib,
   ...
@@ -30,7 +30,6 @@
   };
 in {
   imports = [
-    {config = import directory;}
     (import ./_minecraft.nix {
       inherit inputs;
       inherit (local) minecraftVersion;
@@ -55,7 +54,6 @@ in {
     # self.nixosModules.general
     self.nixosModules.intel
     self.nixosModules.net
-    self.nixosModules.mesh-tailscale
     self.nixosModules.nix
     self.nixosModules.sanctum
     self.nixosModules.sanctum-media-browsec

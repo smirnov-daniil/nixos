@@ -61,7 +61,7 @@
     zshTools = lib.subtractLists zshIntegrations bundle.tools;
     probe = pkgs.writeText "environment-probe" ''
       set -eu
-      test "$EDITOR" = ${lib.getExe packages.${(import ../profiles/personal.nix).roles.editor}}
+      test "$EDITOR" = ${lib.getExe ((import ../packages/environment/_editors.nix).default packages)}
       test "$MANPAGER" = ${lib.getExe packages.bat-man-pager}
       test "$MANROFFOPT" = -c
       command -v pi

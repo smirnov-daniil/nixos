@@ -33,7 +33,7 @@
         size = 8192;
       }
     ];
-    assert host.zramSwap.enable == ((import ../hosts/gru).settings.zramSwap.enable or false);
+    assert host.zramSwap.enable == ((import ../hosts/gru).zramSwap.enable or false);
     assert host.boot.loader.efi.canTouchEfiVariables;
     assert !limine.enableEditor && !limine.efiInstallAsRemovable && limine.maxGenerations == 10;
     assert host.boot.kernelPackages.kernel == node.pkgs.linuxPackages_latest.kernel;

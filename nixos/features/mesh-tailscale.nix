@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.mesh-tailscale = {
+  flake.modules.nixos.mesh-tailscale = {
     config,
     lib,
     ...
@@ -9,7 +9,6 @@
   in {
     imports = [self.nixosModules.mesh];
 
-    services.tailscale.enable = true;
     features.mesh.link = lib.mkIf tailscale.enable {
       interface = tailscale.interfaceName;
       endpoint = config.networking.hostName;

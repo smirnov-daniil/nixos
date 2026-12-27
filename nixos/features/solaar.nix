@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.solaar = {
+  flake.modules.nixos.solaar = {
     config,
     lib,
     pkgs,
@@ -17,8 +17,20 @@
         default = config.preferences.user.name;
         description = "Desktop account running Solaar when rules are managed.";
       };
-      enable =
-        lib.mkEnableOption "Solaar and udev access to Logitech Unifying/Bolt receivers";
+      switch = lib.mkOption {
+        type = lib.types.nullOr (lib.types.submodule {
+          options = let
+            device = lib.mkOption {type = lib.types.strMatching "[0-9A-F]{8}";};
+            channel = lib.mkOption {type = lib.types.enum [0 1];};
+          in {
+            keyboard = device;
+            mouse = device;
+            from = channel;
+            to = channel;
+          };
+        });
+        default = null;
+      };
 
       rules = lib.mkOption {
         type = lib.types.nullOr lib.types.lines;
@@ -33,14 +45,18 @@
     # Solaar from systemPackages alone cannot open the receiver's root-only
     # /dev/hidraw* nodes; programs.solaar also enables
     # hardware.logitech.wireless, which installs the uaccess udev rules.
-    config = lib.mkIf cfg.enable {
+    config = lib.mkIf config.programs.solaar.enable {
+      features.solaar.rules = lib.mkIf (cfg.switch != null) (import ./_solaar-switch.nix {inherit lib;} cfg.switch);
       programs.solaar = {
-        enable = true;
         # Rules only run while Solaar is running: start it with the session.
-        userService.enable = true;
+        userService.enable = lib.mkIf (cfg.rules != null) (lib.mkDefault true);
       };
 
       assertions = [
+        {
+          assertion = cfg.rules == null || config.programs.solaar.userService.enable;
+          message = "Managed Solaar rules require programs.solaar.userService.enable.";
+        }
         {
           assertion = cfg.rules == null || (config.users.users.${cfg.user}.isNormalUser or false);
           message = "features.solaar.user must name a declared desktop user when rules are managed.";

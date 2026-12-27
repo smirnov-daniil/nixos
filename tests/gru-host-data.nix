@@ -9,59 +9,23 @@
     system,
     ...
   }: let
-    inherit (import ./_gru.nix {inherit lib self inputs;}) data configure evaluate fixture minimal variant;
+    inherit (import ./_gru.nix {inherit lib self inputs;}) data evaluate fixture minimal variant;
     gru = self.nixosConfigurations.gru.config;
     client = cfg: enabled: let
-      initiator = cfg.features.deploy-rs.initiator or {};
-      package = initiator.package or self.packages.${system}.deploy-rs;
+      initiator = cfg.features.deploy-rs.initiator;
     in
-      (initiator.enable or false)
-      == enabled
-      && lib.elem package cfg.environment.systemPackages == enabled;
+      initiator.enable == enabled && lib.elem initiator.package cfg.environment.systemPackages == enabled;
     matches = host: cfg:
       cfg.networking.hostName
       == "gru"
-      && cfg.time.timeZone == (host.settings.time.timeZone or null)
-      && client cfg (host.settings.features.deploy-rs.initiator.enable or false)
-      && cfg.desktop-session.compositors == host.sessions
-      && cfg.security.polkit.enablePkexecWrapper == host.local.polkitExec
-      && (
-        if builtins.elem "solaar" host.modules
-        then cfg.features.solaar.user == cfg.preferences.user.name
-        else !(cfg.features ? solaar)
-      );
+      && cfg.time.timeZone == (host.time.timeZone or null)
+      && client cfg (host.features.deploy-rs.initiator.enable or false)
+      && cfg.desktop-session.compositors == host.desktop-session.compositors
+      && cfg.security.polkit.enablePkexecWrapper == (host.security.polkit.enablePkexecWrapper or false)
+      && cfg.features.solaar.user == cfg.preferences.user.name;
     stripped = (evaluate minimal).config;
-    rejected = host: !(builtins.tryEval (configure {inherit host;})).success;
-    invalid = [
-      {sessions = [];}
-      {sessions = ["niri" "niri"];}
-      {sessions = ["unknown"];}
-      {sessions = "niri";}
-      {roles.terminal = null;}
-      {roles.browser = "missing";}
-      {roles.notifications = "missing";}
-      {roles.bypass = "browsec-media";}
-      {roles.mesh = "unknown";}
-      {local.polkitExec = "true";}
-      {local.tunnels = ["wg0" "wg0"];}
-      {local.tunnels = ["../wg0"];}
-      {local.meshRouting = "server";}
-      {local.bypassSource = "bad";}
-      {local.solaar.keyboard = "device\n";}
-      {local.solaar.mouse = fixture.local.solaar.keyboard;}
-      {local.solaar.from = fixture.local.solaar.to;}
-      {local.solaar.to = 2;}
-      {local.solaar.rules = "other";}
-      {settings.desktop-session.terminalPackage = "foot";}
-      {settings.desktop-session.compositors = ["niri"];}
-      {settings.security.polkit.enablePkexecWrapper = true;}
-      {settings.services.tailscale.enable = true;}
-      {settings.services.browsec-headless.enable = true;}
-      {settings.sops.secrets.other.owner = "root";}
-      {settings.features.solaar.user = "root";}
-      {settings.features.wireguard.interfaces.wg0.envSecret = "other";}
-      {settings.features.mesh.trustInterface = true;}
-    ];
+    invalidSwitch = change:
+      !(builtins.tryEval (variant {features.solaar.switch = change;}).config.features.solaar.rules).success;
     niriActive = cfg: let
       session = cfg.desktop-session.niri;
     in
@@ -76,7 +40,7 @@
       && !(cfg.desktop-session.niri.binds ? "Mod+P")
       && !lib.any (p: lib.elem p.name ["display-mode" "display-mirror"]) cfg.environment.systemPackages;
     checkOrder = sessions: let
-      cfg = (variant {inherit sessions;}).config;
+      cfg = (variant {desktop-session.compositors = sessions;}).config;
     in
       cfg.desktop-session.compositors
       == sessions
@@ -86,41 +50,31 @@
       && niriActive cfg;
     changed =
       (variant {
-        settings = {
-          zramSwap.enable = false;
-          features.deploy-rs.initiator.enable = false;
+        desktop-session = {
+          terminalPackage = pkgs.foot;
+          browserPackage = null;
+          notifications = "mako";
         };
-        local = {
-          wheel = false;
-          tunnels = ["wg0"];
-        };
+        zramSwap.enable = false;
+        features.deploy-rs.initiator.enable = false;
+        access.wheel = false;
+        features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
       }).config;
     first = variant {
-      sessions = ["niri"];
-      settings = {
-        zramSwap.enable = true;
-        features.deploy-rs.initiator.enable = true;
-      };
-      roles = {
-        terminal = "ghostty";
-        browser = "chromium";
-        notifications = "quickshell";
-      };
-      local = {
-        polkitExec = true;
-        tunnels = [];
-      };
+      desktop-session.compositors = ["niri"];
+      desktop-session.browserPackage = pkgs.chromium;
+      zramSwap.enable = true;
+      features.deploy-rs.initiator.enable = true;
+      security.polkit.enablePkexecWrapper = true;
     };
     niri = first.config;
     override = settings: (first.extendModules {modules = [settings];}).config;
     manual = override {features.display-mirror.enable = false;};
     switched = override {desktop-session.compositors = lib.mkForce ["umbriel"];};
-    check = assert lib.all (extra: rejected (lib.recursiveUpdate fixture extra)) invalid;
-    assert rejected (fixture // {local = removeAttrs fixture.local ["polkitExec"];});
-    assert rejected (fixture // {roles = removeAttrs fixture.roles ["terminal"];});
-    assert rejected (fixture // {modules = lib.remove "desktop" fixture.modules;});
+    check = assert invalidSwitch {mouse = fixture.features.solaar.switch.keyboard;};
+    assert invalidSwitch {from = fixture.features.solaar.switch.to;};
     assert matches data gru && matches minimal stripped;
-    assert !(stripped.features ? deploy-rs) && !(stripped.features ? display-mirror) && !(stripped.features ? wireguard);
+    assert !stripped.features.display-mirror.enable && stripped.features.wireguard.interfaces == {};
     assert stripped.sops.secrets == {} && !stripped.programs.solaar.enable;
     assert niri.zramSwap.enable && client niri true;
     assert !changed.zramSwap.enable && client changed false;
@@ -130,7 +84,7 @@
     assert niri.desktop-session.terminalPackage == self.packages.${system}.ghostty;
     assert niri.desktop-session.browserPackage == pkgs.chromium && niri.environment.sessionVariables.BROWSER == lib.getExe pkgs.chromium;
     assert niri.security.wrappers.pkexec.enable && niri.security.wrappers.pkexec.setuid && !(niri.desktop-session.quickshellPackage ? notificationDaemon);
-    assert !(niri.networking.networkmanager.ensureProfiles.profiles ? wg0) && !(builtins.hasAttr (import ../hosts/_secrets.nix).gru.wg0 niri.sops.secrets);
+    assert !(niri.networking.networkmanager.ensureProfiles.profiles ? wg0) && !(niri.sops.secrets ? "wireguard/wg0-env");
     assert noMirror changed && changed.desktop-session.niri.renderDrmDevice == null;
     assert !changed.programs.niri.enable && changed.programs.umbriel.enable && changed.services.displayManager.defaultSession == "umbriel";
     assert !changed.security.polkit.enablePkexecWrapper && !changed.security.wrappers.pkexec.enable;
@@ -141,7 +95,7 @@
     assert changed.desktop-session.quickshellPackage ? notificationDaemon;
     assert !changed.services.tailscale.enable && changed.features.mesh.link == null;
     assert changed.networking.networkmanager.ensureProfiles.profiles ? wg0 && !lib.elem "wg0" changed.networking.firewall.trustedInterfaces;
-    assert !(changed.services ? browsec-headless) && !(changed.sops.secrets ? "browsec/credentials");
+    assert !changed.services.browsec-headless.enable && !(changed.sops.secrets ? "browsec/credentials");
     assert !(changed.environment.etc ? "browsec-desktop.json") && !(changed.users.groups ? browsec-desktop);
     assert lib.all (cfg: builtins.isString cfg.system.build.toplevel.drvPath) [stripped niri changed];
       pkgs.runCommand "gru-host-data" {

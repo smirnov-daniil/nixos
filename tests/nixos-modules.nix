@@ -124,13 +124,11 @@
         solaar = {config, ...}: let
           unit = config.systemd.user.services.solaar;
         in {
-          imports = [self.nixosModules.solaar];
+          imports = [self.modules.nixos.solaar];
           preferences.user.name = "operator";
           users.users.operator.isNormalUser = true;
-          features.solaar = {
-            enable = true;
-            rules = "sample";
-          };
+          programs.solaar.enable = true;
+          features.solaar.rules = "sample";
           assertions = [
             {
               assertion = unit.unitConfig.ConditionUser == "operator" && lib.any (lib.hasSuffix ":%E/solaar/rules.yaml") unit.serviceConfig.BindReadOnlyPaths;

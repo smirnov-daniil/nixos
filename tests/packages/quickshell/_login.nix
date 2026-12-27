@@ -9,6 +9,7 @@
     ...
   }: {
     imports = [desktopSession];
+    security.polkit.enablePkexecWrapper = true;
     networking.useDHCP = false;
     virtualisation = {
       cores = 4;

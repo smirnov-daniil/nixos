@@ -12,7 +12,7 @@
     node = self.nixosConfigurations.gru;
     gru = node.config;
     data = import ../hosts/gru;
-    meshEnabled = data.roles.mesh == "tailscale";
+    meshEnabled = data.services.tailscale.enable or false;
     browsecProfile = inputs.browsec-headless.packages.${system}.desktop-profile;
     alternate = {
       environment.systemPackages = [pkgs.hello];
@@ -24,13 +24,8 @@
         };
       };
     };
-    select = secret: sourceCountry:
-      import ../hosts/gru/_bypass.nix {
-        inherit self inputs secret sourceCountry;
-        providers.test = [alternate];
-      };
-    unused = throw "An inactive bypass must not inspect Browsec credentials or the source country";
-    bypass = select unused unused;
+    binding = secret: import ../hosts/gru/_bypass.nix {inherit self inputs secret;};
+    unused = throw "An inactive bypass must not inspect Browsec credentials";
     fixture = modules:
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
@@ -43,21 +38,21 @@
             }
           ];
       }).config;
-    other = fixture (bypass "test");
-    none = fixture (bypass null);
     disabled = {services.browsec-headless.desktop.enable = lib.mkForce false;};
-    off =
-      if gru.services ? browsec-headless
-      then (node.extendModules {modules = [disabled];}).config
-      else gru;
-    unbound = fixture (bypass "browsec-desktop" ++ [disabled]);
-    alice = fixture (select "test-routing" "de" "browsec-desktop"
-      ++ [
-        {
-          preferences.user.name = "alice";
-          users.users.alice.isNormalUser = true;
-        }
-      ]);
+    off = (node.extendModules {modules = [disabled];}).config;
+    other = (node.extendModules {modules = [disabled alternate];}).config;
+    unbound = fixture [(binding unused)];
+    alice = fixture [
+      (binding "test-routing")
+      {
+        services.browsec-headless = {
+          desktop.enable = true;
+          auth.sourceCountry = "de";
+        };
+        preferences.user.name = "alice";
+        users.users.alice.isNormalUser = true;
+      }
+    ];
     noBrowsec = cfg:
       lib.all (attrs: !lib.any (lib.hasPrefix "browsec") (builtins.attrNames attrs)) [
         cfg.systemd.services
@@ -96,7 +91,7 @@
       assert lib.elem client.package cfg.environment.systemPackages && !lib.elem self.packages.${system}.browsec cfg.environment.systemPackages; true;
     checkSelection = cfg:
       if cfg.services.browsec-headless.desktop.enable or false
-      then checkDesktop cfg "browsec/credentials" data.local.bypassSource
+      then checkDesktop cfg "browsec/credentials" data.services.browsec-headless.auth.sourceCountry
       else noBrowsec cfg;
     check = let
       user = gru.preferences.user.name;
@@ -106,20 +101,17 @@
         else alice;
       client = target.services.browsec-headless;
     in
-      assert !(builtins.tryEval (bypass "unknown")).success;
-      assert lib.all noBrowsec [off unbound none other];
-      assert (gru.services.browsec-headless.desktop.enable or false) == (data.roles.bypass == "browsec-desktop");
-      assert lib.all checkSelection [gru off none];
-      assert !(other ? sops) && !(other.services ? browsec-headless);
-      assert !(none ? sops) && !(none.services ? browsec-headless);
+      assert lib.all noBrowsec [off unbound other];
+      assert (gru.services.browsec-headless.desktop.enable or false) == (data.services.browsec-headless.desktop.enable or false);
+      assert lib.all checkSelection [gru off];
       assert lib.elem pkgs.hello other.environment.systemPackages && other.systemd.services.test-routing.serviceConfig.ExecStart == lib.getExe pkgs.hello;
-      assert !lib.elem pkgs.hello none.environment.systemPackages && !(none.systemd.services ? test-routing);
+      assert !(off.systemd.services ? test-routing);
       assert !(off.services.browsec-headless.enable or false) && (off.services.browsec-headless.auth.credentialsFile or null) == null;
       assert !lib.elem "browsec-desktop" off.users.users.${user}.extraGroups;
       assert off.services.tailscale.enable == meshEnabled;
-      assert (off.networking.networkmanager.ensureProfiles.profiles ? wg0) == lib.elem "wg0" (data.local.tunnels or []);
+      assert (off.networking.networkmanager.ensureProfiles.profiles ? wg0) == ((data.features.wireguard.interfaces or {}) ? wg0);
       assert off.desktop-session.quickshellPackage == gru.desktop-session.quickshellPackage;
-      assert lib.all (cfg: builtins.isString cfg.system.build.toplevel.drvPath) [off none other];
+      assert lib.all (cfg: builtins.isString cfg.system.build.toplevel.drvPath) [off other];
       assert checkDesktop alice "test-routing" "de";
       assert alice.services.browsec-headless.desktop.user == "alice";
       assert gru.sops.age.keyFile == "${gru.users.users.${user}.home}/.config/sops/age/keys.txt";

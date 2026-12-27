@@ -2,49 +2,35 @@
   self,
   inputs,
   secret,
-  sourceCountry,
-  providers ? {},
+}: {
+  config,
+  lib,
+  ...
 }: let
-  binding = {
-    config,
-    lib,
-    ...
-  }: let
-    client = config.services.browsec-headless;
-    active = client.desktop.enable && client.enable;
-  in {
-    imports = [
-      self.nixosModules.preferences
-      inputs.sops-nix.nixosModules.default
-    ];
+  client = config.services.browsec-headless;
+  active = client.desktop.enable && client.enable;
+in {
+  imports = [
+    inputs.browsec-headless.nixosModules.desktop
+    self.nixosModules.preferences
+    inputs.sops-nix.nixosModules.default
+  ];
 
-    services.browsec-headless = {
-      enable = lib.mkDefault client.desktop.enable;
-      desktop = {
-        enable = true;
-        user = config.preferences.user.name;
-      };
-      auth = lib.mkIf active {
-        credentialsFile = config.sops.secrets.${secret}.path;
-        inherit sourceCountry;
-        autoLogin = true;
-        autoRelogin = true;
-      };
+  services.browsec-headless = {
+    enable = lib.mkDefault client.desktop.enable;
+    desktop = {
+      user = config.preferences.user.name;
     };
-    sops.secrets = lib.mkIf active {
-      ${secret} = {
-        owner = "root";
-        restartUnits = ["browsec-headless.service"];
-      };
+    auth = lib.mkIf active {
+      credentialsFile = config.sops.secrets.${secret}.path;
+      autoLogin = true;
+      autoRelogin = true;
     };
   };
-  adapters =
-    providers
-    // {
-      browsec-desktop = [inputs.browsec-headless.nixosModules.desktop binding];
+  sops.secrets = lib.mkIf active {
+    ${secret} = {
+      owner = "root";
+      restartUnits = ["browsec-headless.service"];
     };
-in
-  name:
-    if name == null
-    then []
-    else adapters.${name} or (throw "gru: unknown desktop bypass ${name}")
+  };
+}

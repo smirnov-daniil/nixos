@@ -23,7 +23,8 @@
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   connect = link: networks: policy:
     extend {
-      disabledModules = [self.nixosModules.mesh-tailscale] ++ lib.optional (policy != null) ../hosts/tai-lung/_ssh.nix;
+      services.tailscale.enable = mkForce false;
+      disabledModules = lib.optional (policy != null) ../hosts/tai-lung/_ssh.nix;
       imports = [self.nixosModules.mesh] ++ lib.optional (policy != null) (import ../hosts/tai-lung/_ssh.nix {deployFrom = policy;});
       features.mesh = {inherit link;};
       features.deploy-rs.server = {

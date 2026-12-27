@@ -108,7 +108,7 @@ Settings and command symlinks under `.claude/` are generated from `tools/_claude
 
 ### Terminal workspace
 
-Ghostty opens a login shell. Kakoune is the default `$EDITOR`. On Gru, set `roles.editor = "helix";` to select Helix for its bundled shell. The [legacy personal profile](profiles/personal.nix) still selects the default for the standalone environment and desktop packages. Both editors remain installed. They share [editor settings](packages/_editor-settings.nix) for colors, Nix tooling and the file picker, save and quit keys.
+Ghostty opens a login shell. Kakoune is the default `$EDITOR`. The [editor default](packages/environment/_editors.nix) is shared by the standalone environment and desktop packages. Both editors remain installed. They share [editor settings](packages/_editor-settings.nix) for colors, Nix tooling and the file picker, save and quit keys.
 
 In Kakoune under Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
 
@@ -294,9 +294,9 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 ### Desktop sessions
 
-[Gru](hosts/gru/default.nix) starts Niri through greetd. Set `sessions = ["umbriel" "niri"];` to install both and make Umbriel the default. Set `sessions = ["umbriel"];` to drop Niri, its render device, kanshi and the mirror shortcut. Select `roles.terminal` (`"ghostty"` or `"foot"`), `roles.browser` (`"zen"`, `"chromium"` or `null`) and `roles.notifications` (`"quickshell"` or `"mako"`) for all installed sessions.
+[Gru](hosts/gru/default.nix) starts Niri through greetd. Set `desktop-session.compositors = ["umbriel" "niri"];` to install both and make Umbriel the default. Set `desktop-session.compositors = ["umbriel"];` to drop Niri, its render device, kanshi and the mirror shortcut. Set `desktop-session.notifications = "mako";` for an external notification server.
 
-If importing the NixOS `desktop` module directly, use its options instead of the host data format:
+Use the same options in a NixOS module. Package values belong in a module, not in the host's literal `default.nix`:
 
 ```nix
 desktop-session = {
@@ -309,9 +309,9 @@ desktop-session = {
 };
 ```
 
-Press F2 in tuigreet to pick another installed session. Set `settings.desktop-session.loginManager = "ly";` on Gru to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
+Press F2 in tuigreet to pick another installed session. Set `desktop-session.loginManager = "ly";` on Gru to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
 
-The [terminal and browser adapters](packages/_desktop-roles.nix) select Ghostty or Foot and Zen, Chromium or no browser. The terminal shortcut runs the executable alone. Quickshell adds `terminalExecArgs` (default `["-e"]`) before a terminal application's arguments. `browserPackage = null` omits the browser package, `BROWSER` and web apps. `programs.zen-browser.package` is an alias for the same option.
+The [terminal and browser adapters](packages/_desktop-roles.nix) use the configured executables. The defaults are Ghostty and Zen. The terminal shortcut runs the executable alone. Quickshell adds `terminalExecArgs` (default `["-e"]`) before a terminal application's arguments. `browserPackage = null` omits the browser package, `BROWSER` and web apps. `programs.zen-browser.package` is an alias for the same option.
 
 Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. Set a shortcut to one key, a list of alternatives or `[]` to remove the binding without hiding the menu entry. The [menu and fallback](packages/_desktop-actions.nix) use the same commands as the shortcuts. Duplicate combinations, repeated modifiers and shortcuts for unavailable applications fail evaluation. The check resolves modifier and wheel aliases. Use one lowercase Russian or Latin letter or digit for each `webApps` entry's `ru` key. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent.
 

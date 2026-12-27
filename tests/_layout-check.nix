@@ -70,7 +70,7 @@ root: let
       then "Unexpected second host tree: ${platform}/hosts"
       else null) ["nixos" "openwrt"]);
 in
-  assert issues ["profiles/personal.nix" "hosts/test/default.nix" "packages/example/main.py" "nixos/base/_options.nix"] == [];
+  assert issues ["profiles/theme.nix" "hosts/test/default.nix" "packages/example/main.py" "nixos/base/_options.nix"] == [];
   assert builtins.length (issues [
     "hosts/example/start.sh"
     "hosts/example/stray.nix"

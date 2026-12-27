@@ -7,7 +7,6 @@
   }: let
     roles = import ../../packages/_desktop-roles.nix {inherit lib;};
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
-    defaults = roles.select {inherit pkgs packages;} {};
     package = config.desktop-session.browserPackage;
     browser = roles.browser package;
   in {
@@ -16,7 +15,7 @@
     ];
     options.desktop-session.browserPackage = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
-      default = defaults.browserPackage;
+      default = roles.defaultBrowser packages;
     };
     config.environment = lib.mkIf (browser != null) {
       systemPackages = [package];

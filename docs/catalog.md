@@ -20,11 +20,11 @@
 
 ## modules.nixos
 
-`access`, `deploy-rs-initiator`, `environment`, `net`, `nh-clean`, `nix`, `personal`, `system`, `user-account`, `vm`, `wsl`, `wsl-no-wifi`
+`access`, `deploy-rs-initiator`, `environment`, `mesh-tailscale`, `net`, `nh-clean`, `nix`, `personal`, `solaar`, `system`, `user-account`, `vm`, `wsl`, `wsl-no-wifi`
 
 ## nixosModules
 
-`aku`, `aku-configuration`, `aku-hardware`, `appearance`, `apps`, `base`, `browsec`, `browser`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `desktop`, `desktop-components`, `desktop-session`, `display-mirror`, `environment`, `gru`, `gru-configuration`, `gru-hardware`, `gtk`, `intel`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `mesh-tailscale`, `net`, `nh-clean`, `nix`, `pipewire`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `solaar`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`, `wireguard`, `zen-browser`
+`aku`, `aku-configuration`, `aku-hardware`, `appearance`, `apps`, `base`, `browsec`, `browser`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `desktop`, `desktop-components`, `desktop-session`, `display-mirror`, `environment`, `gru`, `gru-configuration`, `gru-hardware`, `gtk`, `intel`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `net`, `nh-clean`, `nix`, `pipewire`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`, `wireguard`, `zen-browser`
 
 ## wrappersModules
 

@@ -11,7 +11,7 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [environment nh-clean desktop-session display-mirror solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [environment nh-clean desktop-session display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
       preferences = {
         user.name = "alice";
         autostart = ["compat-start"];
@@ -24,6 +24,7 @@
       environment.shellPackage = pkgs.bashInteractive;
       programs.nh.package = pkgs.nh;
       users.users.alice.extraGroups = ["extra"];
+      programs.solaar.enable = true;
       programs.zen-browser.package = pkgs.chromium;
       desktop-session = {
         compositors = ["niri" "umbriel"];
@@ -42,7 +43,6 @@
           package = rex;
         };
         solaar = {
-          enable = true;
           user = "bob";
           rules = "---\n";
         };
@@ -61,7 +61,7 @@
     }).config;
   disabled =
     (evaluate {
-      imports = with modules; [environment nh-clean display-mirror solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [environment nh-clean display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
       features.deploy-rs.initiator.package = pkgs.hello;
       features.solaar.rules = "---\n";
       users.users.ds2.extraGroups = lib.mkDefault ["wheel"];
@@ -89,7 +89,7 @@ in
   assert configured.programs.nh.package == pkgs.nh;
   assert !(lib.elem "extra" configured.users.users.bob.extraGroups);
   assert desktop.time.timeZone == "Europe/Moscow" && desktop.networking.networkmanager.enable;
-  assert desktop.security.polkit.enablePkexecWrapper && desktop.security.wrappers.pkexec.enable && desktop.security.wrappers.pkexec.setuid;
+  assert !desktop.security.polkit.enablePkexecWrapper && !desktop.security.wrappers.pkexec.enable;
   assert configured.users.users.alice.shell == pkgs.bashInteractive;
   assert configured.users.users.alice.extraGroups == ["extra"];
   assert disabled.users.users.ds2.extraGroups == ["wheel"];
@@ -100,9 +100,9 @@ in
   assert services.solaar.unitConfig.ConditionUser == "bob" && services.solaar-rules.unitConfig.ConditionUser == "bob";
   assert configured.hardware.logitech.wireless.enable;
   assert rejects "features.solaar.user" {
-    imports = [modules.solaar];
+    imports = [self.modules.nixos.solaar];
+    programs.solaar.enable = true;
     features.solaar = {
-      enable = true;
       rules = "---\n";
       user = "unknown";
     };

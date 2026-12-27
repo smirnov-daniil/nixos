@@ -4,7 +4,6 @@ in {
   gru = {
     file = ./gru/secrets/secrets.yaml;
     browsec = "browsec/credentials";
-    wg0 = "wireguard/wg0-env";
   };
 
   tai-lung = {

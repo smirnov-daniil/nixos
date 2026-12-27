@@ -24,15 +24,10 @@
   data = name: let
     path = directory name + "/default.nix";
   in {
+    key = toString path;
     _file = toString path;
     config = import path;
   };
-  configuration = name: let
-    path = directory name + "/configuration.nix";
-  in
-    if regular name "configuration.nix"
-    then import path {inherit inputs lib self;} {directory = directory name;}
-    else data name;
   exports = name: {
     "${name}-hardware".imports =
       [(hardware name)]
@@ -43,8 +38,9 @@
     "${name}-configuration".imports =
       [
         {networking.hostName = name;}
-        (configuration name)
+        (data name)
       ]
+      ++ lib.optional (regular name "configuration.nix") (import (directory name + "/configuration.nix") {inherit inputs lib self;})
       ++ lib.attrValues (self.modules.nixos or {});
     ${name}.imports = [
       self.nixosModules."${name}-configuration"

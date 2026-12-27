@@ -1,45 +1,35 @@
 {
-  platform = "nixos";
-  profiles = ["system" "personal"];
-  modules = [
-    "intel"
-    "desktop"
-    "display-mirror"
-    "apps"
-    "solaar"
-    "wireguard"
-    "deploy-rs-initiator"
-  ];
-  sessions = ["niri"];
-  roles = {
-    terminal = "ghostty";
-    browser = "zen";
-    notifications = "quickshell";
-    bypass = "browsec-desktop";
-    mesh = "tailscale";
+  profiles.system.enable = true;
+  profiles.personal.enable = true;
+  access.wheel = true;
+  security.polkit.enablePkexecWrapper = true;
+  time.timeZone = "Europe/Moscow";
+
+  desktop-session.compositors = ["niri"];
+  desktop-session.loginManager = "greetd";
+  programs.solaar.enable = true;
+  features.solaar.switch = {
+    keyboard = "C2A1F3DE";
+    mouse = "64E42C7A";
+    from = 1;
+    to = 0;
   };
-  settings = {
-    time.timeZone = "Europe/Moscow";
-    desktop-session.loginManager = "greetd";
-    features.apps.enable = true;
-    features.solaar.enable = true;
-    features.deploy-rs.initiator.enable = true;
-    services.fstrim.enable = true;
-    services.fwupd.enable = true;
-    services.thermald.enable = true;
-    zramSwap.enable = true;
-  };
-  local = {
-    wheel = true;
-    polkitExec = true;
-    meshRouting = "client";
-    bypassSource = "ru";
-    tunnels = ["wg0"];
-    solaar = {
-      keyboard = "C2A1F3DE";
-      mouse = "64E42C7A";
-      from = 1;
-      to = 0;
+  features.apps.enable = true;
+  features.deploy-rs.initiator.enable = true;
+  features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
+
+  services = {
+    tailscale = {
+      enable = true;
+      useRoutingFeatures = "client";
     };
+    browsec-headless = {
+      desktop.enable = true;
+      auth.sourceCountry = "ru";
+    };
+    fstrim.enable = true;
+    fwupd.enable = true;
+    thermald.enable = true;
   };
+  zramSwap.enable = true;
 }

@@ -10,24 +10,18 @@
   alternative,
 }: let
   packages = self.packages.${system};
-  roles = import ../packages/_desktop-roles.nix {inherit lib;};
-  select = roles.select {inherit packages pkgs;};
-  rejected = role: !(builtins.tryEval (select role)).success;
   selected = variant {
     features.display-mirror.shortcut = null;
-    desktop-session =
-      select {
-        terminal = "foot";
-        browser = "chromium";
-      }
-      // {
-        compositors = ["niri" "umbriel"];
-        shortcuts = {
-          history = [];
-          menu = "Mod+P";
-          browser = "Mod+B";
-        };
+    desktop-session = {
+      terminalPackage = pkgs.foot;
+      browserPackage = pkgs.chromium;
+      compositors = ["niri" "umbriel"];
+      shortcuts = {
+        history = [];
+        menu = "Mod+P";
+        browser = "Mod+B";
       };
+    };
   };
   external = variant {
     features.display-mirror.enable = lib.mkForce false;
@@ -128,9 +122,6 @@ in
     repeatDelay = 250;
   };
   assert keys.workspaceNames == ["w0" "w1" "w2" "w3" "w4" "w5" "w6" "w7" "w8" "w9"];
-  assert rejected {terminal = "chromium";} && rejected {terminal = null;};
-  assert rejected {browser = "foot";} && rejected {browser = false;};
-  assert (select {browser = null;}).browserPackage == null;
   assert selected.environment.sessionVariables.TERMINAL == terminal;
   assert selected.environment.sessionVariables.BROWSER == browser;
   assert selected.programs.zen-browser.package == pkgs.chromium;

@@ -8,19 +8,17 @@
     pkgs,
     ...
   }: let
-    inherit (self.nixosModules) mesh mesh-tailscale;
+    inherit (self.nixosModules) mesh;
     inherit (self.nixosConfigurations) tai-lung;
     inherit (import ./_gru.nix {inherit lib self inputs;}) data variant;
     actual = self.nixosConfigurations.gru;
-    gru =
-      if data.roles.mesh == "tailscale" && data.local.meshRouting == "client" && data.local.tunnels or [] == ["wg0"]
-      then actual
-      else
-        variant {
-          roles.mesh = "tailscale";
-          local.meshRouting = "client";
-          local.tunnels = ["wg0"];
-        };
+    gru = variant {
+      services.tailscale = {
+        enable = true;
+        useRoutingFeatures = "client";
+      };
+      features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
+    };
     tailnet = name: {
       interface = "tailscale0";
       prefixes = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
@@ -39,7 +37,7 @@
     };
     replace = host: modules:
       (host.extendModules {
-        modules = [{disabledModules = [mesh-tailscale];}] ++ modules;
+        modules = [{services.tailscale.enable = lib.mkForce false;}] ++ modules;
       }).config;
     portOnly = (gru.extendModules {modules = [{services.tailscale.openFirewall = true;}];}).config;
     other = replace tai-lung [(provider alternate)];
@@ -62,13 +60,20 @@
       (builtins.tryEval (builtins.deepSeq cfg.features.mesh.link true)).success;
     rejects = link: !(accepts [(provider link)]);
     trusted = cfg: cfg.networking.firewall.trustedInterfaces;
+    clientFirewall = cfg: let
+      tailscale = cfg.services.tailscale;
+    in
+      trusted cfg
+      == ["lo"]
+      && !tailscale.openFirewall
+      && !lib.elem tailscale.port cfg.networking.firewall.allowedUDPPorts;
     host = gru.config;
     server = tai-lung.config;
   in {
-    checks.nixos-enabled-mesh = assert actual.config.services.tailscale.enable == (data.roles.mesh == "tailscale");
+    checks.nixos-enabled-mesh = assert actual.config.services.tailscale.enable == (data.services.tailscale.enable or false);
     assert host.features.mesh.link == tailnet "gru" && wg host;
-    assert host.services.tailscale.useRoutingFeatures == "client" && !host.services.tailscale.openFirewall;
-    assert trusted host == ["lo"] && !lib.elem host.services.tailscale.port host.networking.firewall.allowedUDPPorts;
+    assert host.services.tailscale.useRoutingFeatures == "client";
+    assert clientFirewall host && clientFirewall actual.config;
     assert portOnly.features.mesh.link == tailnet "gru" && trusted portOnly == ["lo"];
     assert lib.elem portOnly.services.tailscale.port portOnly.networking.firewall.allowedUDPPorts;
     assert server.features.mesh.link == tailnet "tai-lung";

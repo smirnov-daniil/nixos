@@ -12,10 +12,6 @@
   }: let
     selfpkgs = self.packages.${config.pkgs.stdenv.hostPlatform.system};
     roles = import ../_desktop-roles.nix {inherit lib;};
-    defaults = roles.select {
-      inherit pkgs;
-      packages = selfpkgs;
-    } {};
     terminal = roles.terminal config.terminal config.terminalExecArgs;
     keys = import ../_desktop-keys.nix {
       inherit lib;
@@ -42,7 +38,7 @@
       };
       browserPackage = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
-        default = defaults.browserPackage;
+        default = roles.defaultBrowser selfpkgs;
       };
       quickshell = lib.mkOption {
         type = lib.types.package;
