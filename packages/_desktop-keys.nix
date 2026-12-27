@@ -1,15 +1,21 @@
 {
   lib,
-  history ? true,
+  panelCommands ? null,
 }: let
   command = name: keys: {inherit name keys;};
+  panelAction = entry:
+    entry
+    // {
+      panel = true;
+      keys = lib.optionals (panelCommands == null || panelCommands ? ${entry.name}) entry.keys;
+    };
   repeating = name: key: (command name [key]) // {repeat = true;};
   item = name: keys: key: ru: desc: (command name keys) // {menu = {inherit key ru desc;};};
   common = [
     (command "terminal" ["Mod+Return"])
     (command "menu" ["Mod+D"])
-    (command "launcher" ["Mod+S"])
-    (command "session" ["Mod+Escape"])
+    (panelAction (command "launcher" ["Mod+S"]))
+    (panelAction (command "session" ["Mod+Escape"]))
     (command "microphone" ["Mod+Ctrl+V" "XF86AudioMicMute"])
     (command "screen" ["Mod+Ctrl+S"])
     (command "annotate" ["Mod+Shift+E"])
@@ -22,10 +28,10 @@
     (command "previous" ["XF86AudioPrev"])
     (repeating "brighter" "XF86MonBrightnessUp")
     (repeating "dimmer" "XF86MonBrightnessDown")
-    (item "control" [] "c" "с" "Control center")
-    (item "history" (lib.optional history "Mod+N") "n" "т" "Notifications")
-    (item "clipboard" ["Mod+V"] "v" "м" "Clipboard")
-    (item "windows" ["Mod+Tab"] "w" "ц" "Windows")
+    (panelAction (item "control" [] "c" "с" "Control center"))
+    (panelAction (item "history" ["Mod+N"] "n" "т" "Notifications"))
+    (panelAction (item "clipboard" ["Mod+V"] "v" "м" "Clipboard"))
+    (panelAction (item "windows" ["Mod+Tab"] "w" "ц" "Windows"))
     (item "browser" [] "f" "а" null)
     (item "telegram" [] "t" "е" "Telegram")
     {webApps = true;}
@@ -88,6 +94,7 @@
       lib.concatStringsSep "+" (lib.sort builtins.lessThan normalized);
 in {
   inherit workspaceNames;
+  panelActions = builtins.attrNames (lib.filterAttrs (_: entry: entry.panel or false) byName);
   mirror.niri = "Mod+P";
   menuItems = lib.filter (entry: entry ? menu || entry ? webApps) common;
   shortcuts = lib.mkOption {

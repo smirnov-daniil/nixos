@@ -5,7 +5,7 @@
   inherit (pkgs.lib) getExe;
   umbriel = session.programs.umbriel.package;
   config = session.environment.etc."xdg/umbriel/config.toml".source;
-  qs = getExe session.desktop-session.quickshellPackage;
+  qs = getExe session.desktop.panel.provider.package;
 in
   pkgs.testers.runNixOSTest {
     name = "umbriel-session";

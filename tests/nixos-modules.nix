@@ -45,6 +45,7 @@
     keys = map (module: module.key) (builtins.attrValues self.nixosModules);
     composition = evaluationCheck "composition" {
       desktop.enable = true;
+      desktop.panel.quickshell.enable = true;
       programs.niri.enable = true;
       desktop.foot.primary = true;
       features.environment.enable = true;
@@ -55,6 +56,7 @@
         net
         desktop-components
         self.modules.nixos.niri
+        self.modules.nixos.quickshell
         self.modules.nixos.foot
         self.modules.nixos.zen
         deploy-rs

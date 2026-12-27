@@ -7,13 +7,16 @@
     ...
   }: let
     cfg = config."desktop-session";
-    notifications = import ../../packages/_notifications.nix {inherit pkgs lib;};
+    panel = config.desktop.panel.provider;
+    notificationServer = config.desktop.notifications.external;
     keys = import ../../packages/_desktop-keys.nix {
       inherit lib;
-      history = !(cfg.quickshellPackage ? notificationDaemon);
+      panelCommands =
+        if panel == null
+        then {}
+        else panel.commands;
     };
     shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
-    terminalCommand = (import ./_session.nix {inherit config pkgs self;}).terminal.command;
     browserPackage = config.desktop.browser;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
@@ -26,7 +29,7 @@
       then cfg.commands.${primary}
       else "";
   in {
-    imports = [self.modules.nixos.terminal self.modules.nixos.browser self.modules.nixos.appearance];
+    imports = [self.modules.nixos.panel self.modules.nixos.terminal self.modules.nixos.browser self.modules.nixos.appearance];
 
     options.desktop.enable = lib.mkEnableOption "managed Wayland sessions";
     options."desktop-session" = {
@@ -38,10 +41,6 @@
         type = lib.types.attrsOf (lib.types.unique {message = "Session names must be distinct.";} lib.types.nonEmptyStr);
         default = {};
         internal = true;
-      };
-      notifications = lib.mkOption {
-        type = lib.types.enum (builtins.attrNames notifications);
-        default = "quickshell";
       };
       idle = {
         lockAfter = lib.mkOption {
@@ -57,21 +56,12 @@
         type = lib.types.enum ["greetd" "ly"];
         default = "greetd";
       };
-      quickshellPackage = lib.mkOption {
-        type = lib.types.package;
-        default = pkgs.quickshell;
-        apply = package:
-          notifications.${cfg.notifications} (self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped.override {
-            package = package.quickshellBase or package;
-            inherit terminalCommand;
-            iconTheme = cfg.icons.name;
-          });
-      };
     };
 
     config = lib.mkIf config.desktop.enable {
       desktop.appearance.enable = true;
       assertions = [
+        ((import ../../packages/_panel.nix lib).check panel notificationServer)
         {
           assertion = valid;
           message = "Enable a Wayland session and explicitly set services.displayManager.defaultSession to an enabled session when several are installed.";
@@ -89,8 +79,6 @@
         };
         soteria.enable = true;
       };
-
-      environment.systemPackages = [cfg.quickshellPackage];
 
       services = {
         displayManager = {

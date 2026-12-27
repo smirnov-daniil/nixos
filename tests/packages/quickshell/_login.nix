@@ -2,7 +2,10 @@
   pkgs,
   desktopSession,
 }: let
-  node = notifications: defaultSession: {
+  node = {
+    mako ? false,
+    waybar ? false,
+  }: defaultSession: {
     pkgs,
     config,
     lib,
@@ -17,7 +20,15 @@
     };
     desktop.foot.primary = true;
     desktop.enable = true;
-    desktop-session = {inherit notifications;};
+    desktop.panel.quickshell.enable = !waybar;
+    desktop.notifications.mako.enable = mako;
+    desktop.panel.provider = lib.mkIf waybar {
+      package = pkgs.waybar;
+      lock = pkgs.writeShellScriptBin "desktop-lock" ''
+        exec ${lib.getExe pkgs.swaylock} -f
+      '';
+    };
+    security.pam.services.swaylock = lib.mkIf waybar {};
     programs.niri.enable = true;
     programs.umbriel.enable = true;
     services.displayManager = {inherit defaultSession;};
@@ -28,7 +39,7 @@
       extraGroups = ["video"];
     };
     environment.systemPackages = with pkgs; [python3 wl-clipboard cliphist libnotify];
-    environment.etc."session-panel".source = lib.getExe config.desktop-session.quickshellPackage;
+    environment.etc."session-panel".source = lib.getExe config.desktop.panel.provider.package;
     environment.etc."probe-session.py".source = ./probe_session.py;
     environment.sessionVariables = {
       LIBGL_ALWAYS_SOFTWARE = "1";
@@ -47,10 +58,14 @@ in
     name = "desktop-login";
     qemu.forceAccel = true;
     nodes = {
-      nirifirst = node "quickshell" "niri";
-      umbrielfirst = node "quickshell" "umbriel";
-      makoniri = node "mako" "niri";
-      makoumbriel = node "mako" "umbriel";
+      waybarfirst = node {
+        mako = true;
+        waybar = true;
+      } "niri";
+      nirifirst = node {} "niri";
+      umbrielfirst = node {} "umbriel";
+      makoniri = node {mako = true;} "niri";
+      makoumbriel = node {mako = true;} "umbriel";
     };
     testScript = builtins.readFile ./desktop_login.py;
   }

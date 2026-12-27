@@ -20,6 +20,20 @@
       inherit default;
     };
 in {
+  defaultPanel = packages: {
+    terminal,
+    terminalExecArgs,
+    notificationServer,
+    ...
+  }: let
+    roles = import ./_desktop-roles.nix {inherit lib;};
+    command = (roles.terminal terminal terminalExecArgs).command;
+  in
+    import ./_quickshell-panel.nix {
+      inherit pkgs;
+      external = notificationServer != null;
+      shell = packages.quickshellWrapped.override {terminalCommand = command;};
+    };
   apps = lib.mapAttrs (_: optionalPackage) {
     inherit (pkgs) localsend mpv obs-studio vscode;
     telegram = pkgs.telegram-desktop;

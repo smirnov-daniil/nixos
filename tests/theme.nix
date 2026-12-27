@@ -13,7 +13,7 @@
       inherit (changed) theme;
     };
     gru = self.nixosConfigurations.gru.config;
-    inherit (gru.desktop-session) cursor icons gtkTheme quickshellPackage;
+    inherit (gru.desktop-session) cursor icons gtkTheme;
     inherit (gru.fonts.fontconfig) defaultFonts;
     inherit (gru.environment) sessionVariables;
     gtk = version: let
@@ -71,7 +71,7 @@
     assert icons.name == appearance.icons.name && gtkTheme.name == appearance.gtk;
     assert lib.all gtk ["3" "4"] && lib.any dconf gru.programs.dconf.profiles.user.databases;
     assert sessionVariables.XCURSOR_THEME == cursor.name && sessionVariables.XCURSOR_SIZE == toString cursor.size;
-    assert quickshellPackage.iconTheme == icons.name;
+    assert !gru.desktop.panel.quickshell.enable || gru.desktop.panel.provider.package.iconTheme == icons.name;
     assert builtins.length resourceChecks == 2;
       pkgs.runCommand "theme" {
         inherit resourceChecks;

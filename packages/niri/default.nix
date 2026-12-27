@@ -11,16 +11,14 @@
     ...
   }: let
     selfpkgs = self.packages.${config.pkgs.stdenv.hostPlatform.system};
-    roles = import ../_desktop-roles.nix {inherit lib;};
-    terminal = roles.terminal config.terminal config.terminalExecArgs;
     keys = import ../_desktop-keys.nix {
       inherit lib;
-      history = !(config.quickshell ? notificationDaemon);
+      panelCommands = config.panel.commands;
     };
     shared = import ../_desktop-settings.nix {inherit lib pkgs;};
     desktop = import ../_desktop-actions.nix {
       inherit self pkgs;
-      inherit (config) terminal quickshell browserPackage webApps telegramPackage audioPackage;
+      inherit (config) terminal panel notificationServer browserPackage webApps telegramPackage audioPackage;
     };
   in {
     options = {
@@ -40,11 +38,13 @@
         type = lib.types.nullOr lib.types.package;
         default = selfpkgs.zen-browser-plain;
       };
-      quickshell = lib.mkOption {
-        type = lib.types.package;
-        default = selfpkgs.quickshellWrapped.override {
-          terminalCommand = terminal.command;
-        };
+      panel = lib.mkOption {
+        type = (import ../_panel.nix lib).type;
+        default = shared.defaultPanel selfpkgs config;
+      };
+      notificationServer = lib.mkOption {
+        type = lib.types.nullOr lib.types.package;
+        default = null;
       };
     };
     options.autostart = lib.mkOption {

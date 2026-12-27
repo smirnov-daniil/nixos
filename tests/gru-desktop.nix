@@ -19,6 +19,8 @@
           self.modules.nixos.umbriel
           self.modules.nixos.ghostty
           self.modules.nixos.foot
+          self.modules.nixos.quickshell
+          self.modules.nixos.mako
           self.modules.nixos.zen
           self.modules.nixos.chromium
           self.nixosModules.apps
@@ -26,6 +28,7 @@
           self.nixosModules.display-mirror
           {
             desktop.enable = true;
+            desktop.panel.quickshell.enable = lib.mkDefault true;
             programs.niri.enable = lib.mkDefault true;
             desktop.ghostty.primary = lib.mkDefault true;
             boot.isContainer = true;
@@ -60,8 +63,8 @@
       };
       programs.umbriel.enable = true;
       services.displayManager.defaultSession = "niri";
+      desktop.panel.quickshell.package = pkgs.quickshell;
       desktop-session = {
-        quickshellPackage = pkgs.quickshell;
         icons = {
           name = "Adwaita";
           package = pkgs.adwaita-icon-theme;
@@ -109,7 +112,7 @@
     sessions = both.services.displayManager.sessionData.desktops;
     alt = configToml alternative;
     toml = configToml both;
-    shell = both.desktop-session.quickshellPackage;
+    shell = both.desktop.panel.provider.package;
     foot = lib.getExe pkgs.foot;
     browser = lib.getExe pkgs.chromium;
   in {
@@ -118,7 +121,7 @@
     };
     checks.desktop-login-vm = import ./packages/quickshell/_login.nix {
       inherit pkgs;
-      desktopSession.imports = [self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot];
+      desktopSession.imports = [self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.quickshell self.modules.nixos.mako];
     };
     checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
       inherit pkgs;
@@ -147,7 +150,7 @@
     assert lib.hasSuffix "--cmd niri-session" forward.services.greetd.settings.default_session.command;
     assert reverse.programs.niri.package.drvPath == forward.programs.niri.package.drvPath;
     assert (configToml reverse).drvPath == (configToml forward).drvPath;
-    assert reverse.desktop-session.quickshellPackage.drvPath == forward.desktop-session.quickshellPackage.drvPath;
+    assert reverse.desktop.panel.provider.package.drvPath == forward.desktop.panel.provider.package.drvPath;
     assert primary.programs.niri.enable && !primary.programs.umbriel.enable;
     assert (variant {
       desktop.zen.primary = true;
@@ -158,15 +161,15 @@
     assert both.services.displayManager.defaultSession == "niri";
     assert both.desktop.browser == pkgs.chromium;
     assert lib.elem pkgs.hello both.environment.systemPackages && !lib.elem pkgs.mpv both.environment.systemPackages;
-    assert failed {notifications = "unknown";};
-    assert failed {
-      notifications = "mako";
-      shortcuts.history = "Mod+N";
+    assert rejected {desktop.panel.quickshell.enable = false;};
+    assert rejected {
+      desktop.notifications.mako.enable = true;
+      desktop-session.shortcuts.history = "Mod+N";
     };
     assert failed {shortcuts.telegram = "Mod+Y";};
     assert both.environment.sessionVariables.BROWSER == browser;
     assert both.environment.sessionVariables.TERMINAL == foot;
-    assert both.desktop-session.quickshellPackage.iconTheme == "Adwaita";
+    assert both.desktop.panel.provider.package.iconTheme == "Adwaita";
     assert lib.elem pkgs.adwaita-icon-theme both.environment.systemPackages;
     assert lib.all (version: lib.hasInfix "gtk-icon-theme-name=Adwaita" both.environment.etc."xdg/gtk-${version}.0/settings.ini".text) ["3" "4"];
     assert !alternative.programs.niri.enable && alternative.programs.umbriel.enable;

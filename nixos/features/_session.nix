@@ -8,10 +8,10 @@
     if config.desktop.terminal == null
     then throw "A desktop session requires a primary terminal."
     else config.desktop.terminal;
-  lock = import ../../packages/_quickshell-lock.nix {
-    inherit pkgs;
-    shell = cfg.quickshellPackage;
-  };
+  panel =
+    if config.desktop.panel.provider == null
+    then throw "A desktop session requires a panel."
+    else config.desktop.panel.provider;
 in {
   inherit terminal;
   common = {
@@ -25,11 +25,13 @@ in {
         then config.features.apps.packages.telegram
         else null;
       inherit (cfg) webApps audioPackage;
-      quickshell = cfg.quickshellPackage;
+      inherit panel;
+      notificationServer = config.desktop.notifications.external;
     };
   };
   idle = import ../../packages/_desktop-idle.nix {
-    inherit pkgs lock;
+    inherit pkgs;
+    inherit (panel) lock;
     settings = cfg.idle;
   };
 }

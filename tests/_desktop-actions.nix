@@ -31,15 +31,18 @@
     features.display-mirror.enable = lib.mkForce false;
     desktop.ghostty.primary = false;
     desktop.foot.primary = true;
+    desktop.panel.quickshell.install = false;
     programs.umbriel.enable = true;
     services.displayManager.defaultSession = "niri";
+    desktop.notifications.mako.enable = true;
     desktop-session = {
-      notifications = "mako";
       idle = {
         lockAfter = 41;
         blankAfter = 81;
       };
-      quickshellPackage = packages.quickshellWrapped;
+    };
+    desktop.panel.quickshell = {
+      package = packages.quickshellWrapped;
     };
   };
   separate = variant {
@@ -53,7 +56,7 @@
       chromium.enable = true;
     };
   };
-  panel = external.desktop-session.quickshellPackage;
+  panel = external.desktop.panel.provider.package;
   badIdle = variant {
     desktop-session.idle = {
       lockAfter = 10;
@@ -78,7 +81,10 @@
     inherit (defaults) keyboard shortcuts;
     actions = {
       terminal = lib.getExe pkgs.foot;
-      quickshell = packages.quickshellWrapped;
+      panel = import ../packages/_quickshell-panel.nix {
+        inherit pkgs;
+        shell = packages.quickshellWrapped;
+      };
       browserPackage = null;
       telegramPackage = null;
       audioPackage = null;
@@ -86,6 +92,18 @@
     };
     autostart = [pkgs.hello];
   };
+  validServer = notifications: notificationServer: let
+    session = inputs.wrapper-modules.wrappers.niri.wrap {
+      inherit pkgs notificationServer;
+      imports = [self.wrappersModules.niri];
+      panel = {
+        inherit notifications;
+        package = pkgs.waybar;
+        lock = pkgs.swaylock;
+      };
+    };
+  in
+    (builtins.tryEval session.drvPath).success;
   standalone.niriPackage = import ../packages/niri/_session.nix (common
     // {
       inherit inputs;
@@ -123,9 +141,14 @@
   browser = lib.getExe pkgs.chromium;
 in
   assert lib.any (check: !check.assertion && lib.hasPrefix "desktop-session.idle." check.message) badIdle.assertions;
-  assert primary.desktop-session.notifications == "quickshell";
-  assert !(primary.desktop-session.quickshellPackage ? notificationDaemon);
+  assert validServer false pkgs.mako;
+  assert !(validServer false null);
+  assert !(validServer true pkgs.mako);
+  assert primary.desktop.panel.provider.notifications;
+  assert primary.desktop.notifications.external == null;
   assert primary.desktop-session.shortcuts.history == ["Mod+N"];
+  assert lib.elem primary.desktop.panel.provider.package primary.environment.systemPackages;
+  assert !(lib.elem panel external.environment.systemPackages);
   assert panel.quickshellBase == pkgs.quickshell;
   assert external.desktop-session.shortcuts.history == [];
   assert separate.environment.sessionVariables.TERMINAL == lib.getExe packages.ghostty;
@@ -156,7 +179,7 @@ in
       nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.pyyaml]))];
       inherit terminal browser;
       terminalCommand = both.environment.sessionVariables.FLAKE_TERMINAL_COMMAND;
-      actions = both.desktop-session.quickshellPackage.actionsFile;
+      actions = both.desktop.panel.provider.package.actionsFile;
     } ''
       export HOME="$TMPDIR"
       kdl=${standalone.niriPackage}/niri-config.kdl
@@ -182,6 +205,6 @@ in
       grep -Fq 'BatteryAlerts {}' ${panel.configDir}/shell.qml
       if grep -Eq 'Notifs|notificationHistory|History |"history"|Popups ' ${panel.configDir}/{shell.qml,Modules/Bar/Bar.qml}; then exit 1; fi
       python3 ${./packages/desktop_actions.py} ${niri both} ${toml both} ${niri selected} ${toml selected} \
-        ${niri external} ${toml external} ${lib.getExe panel.notificationDaemon}
+        ${niri external} ${toml external} ${lib.getExe external.desktop.notifications.external}
       touch "$out"
     ''

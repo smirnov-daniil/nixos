@@ -11,10 +11,11 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
       features.environment.enable = true;
       preferences.user.name = "alice";
       desktop.enable = true;
+      desktop.panel.quickshell.enable = true;
       programs.niri.enable = true;
       programs.umbriel.enable = true;
       services.displayManager.defaultSession = "niri";

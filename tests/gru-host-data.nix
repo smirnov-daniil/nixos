@@ -56,9 +56,7 @@
       (variant {
         desktop.ghostty.primary = false;
         desktop.foot.primary = true;
-        desktop-session = {
-          notifications = "mako";
-        };
+        desktop.notifications.mako.enable = true;
         zramSwap.enable = false;
         features.deploy-rs.initiator.enable = false;
         access.wheel = false;
@@ -91,7 +89,7 @@
     assert noMirror switched && switched.desktop-session.niri.renderDrmDevice == null;
     assert niri.desktop.terminal.package == self.packages.${system}.ghostty;
     assert niri.desktop.browser == pkgs.chromium && niri.environment.sessionVariables.BROWSER == lib.getExe pkgs.chromium;
-    assert niri.security.wrappers.pkexec.enable && niri.security.wrappers.pkexec.setuid && !(niri.desktop-session.quickshellPackage ? notificationDaemon);
+    assert niri.security.wrappers.pkexec.enable && niri.security.wrappers.pkexec.setuid && niri.desktop.panel.provider.notifications;
     assert !(niri.networking.networkmanager.ensureProfiles.profiles ? wg0) && !(niri.sops.secrets ? "wireguard/wg0-env");
     assert noMirror changed && changed.desktop-session.niri.renderDrmDevice == null;
     assert !changed.programs.niri.enable && changed.programs.umbriel.enable && changed.services.displayManager.defaultSession == "umbriel";
@@ -100,7 +98,7 @@
     assert !(lib.elem "wheel" changed.users.users.${changed.preferences.user.name}.extraGroups);
     assert changed.desktop.terminal.package == pkgs.foot && changed.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
     assert changed.desktop.browser == null && !(changed.environment.sessionVariables ? BROWSER);
-    assert changed.desktop-session.quickshellPackage ? notificationDaemon;
+    assert changed.desktop.notifications.external != null && !changed.desktop.panel.provider.notifications;
     assert !changed.services.tailscale.enable && changed.features.mesh.link == null;
     assert changed.networking.networkmanager.ensureProfiles.profiles ? wg0 && !lib.elem "wg0" changed.networking.firewall.trustedInterfaces;
     assert !changed.services.browsec-headless.enable && !(changed.sops.secrets ? "browsec/credentials");

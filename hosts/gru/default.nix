@@ -8,6 +8,7 @@
   desktop.ghostty.primary = true;
   desktop.zen.primary = true;
   desktop.enable = true;
+  desktop.panel.quickshell.enable = true;
   programs.niri.enable = true;
   desktop-session.loginManager = "greetd";
   programs.solaar.enable = true;

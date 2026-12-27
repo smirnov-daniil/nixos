@@ -17,6 +17,7 @@
     profiles.personal.enable = true;
     desktop.ghostty.primary = true;
     desktop.enable = true;
+    desktop.panel.quickshell.enable = true;
     programs.umbriel.enable = true;
   };
   fixture = lib.recursiveUpdate minimal {

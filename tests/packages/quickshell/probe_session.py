@@ -64,23 +64,31 @@ def check(name, notifications):
     launcher = one(Path(arg).name for _, args in procs for arg in args[:2]
                    if Path(arg).name in ("niri-session", "start-umbriel"))
     assert launcher == start, launcher
-    panel = one(path for path, args in procs if "quickshell" in Path(args[0]).name)
+    shells = [path for path, args in procs if "quickshell" in Path(args[0]).name]
+    if notifications == "waybar":
+        assert not shells and not Path("/run/current-system/sw/bin/quickshell").exists()
+        panel = one(path for path, args in procs if "waybar" in Path(args[0]).name)
+        assert "waybar" in panel.joinpath("exe").readlink().name
+    else:
+        panel = one(shells)
     daemons = [path for path, args in procs if Path(args[0]).name == "mako"]
-    if notifications == "mako":
+    if notifications in ("mako", "waybar"):
         owner = one(daemons)
     else:
         assert not daemons and notifications == "quickshell"
         owner = panel
     assert notification_owner() == f"u {owner.name}"
-    targets = run("/etc/session-panel", "ipc", "show")
-    assert "lock" in targets and ("history" in targets) == (notifications == "quickshell"), targets
+    if notifications != "waybar":
+        targets = run("/etc/session-panel", "ipc", "show")
+        assert "lock" in targets and ("history" in targets) == (notifications == "quickshell"), targets
     session = dict(entry.split(b"=", 1) for entry in panel.joinpath("environ").read_bytes().split(b"\0")
                    if entry.startswith((b"NIRI_SOCKET=", b"UMBRIEL_SOCKET=", b"XDG_CURRENT_DESKTOP=", b"WAYLAND_DISPLAY=")))
     for key in (socket, "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY"):
         assert session[key.encode()] == os.environ[key].encode()
     assert stale.encode() not in session
-    stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
-    assert Path(stream[0]).name == name, stream
+    if notifications != "waybar":
+        stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
+        assert Path(stream[0]).name == name, stream
     idle, _ = idle_lock(procs)
     blank = idle.index("600") + 1
     if name == "niri":
@@ -91,7 +99,8 @@ def check(name, notifications):
         assert idle[blank + 1] == "resume"
         assert idle[blank + 2].endswith("/bin/umbriel msg dpms-on")
     one(path for path, args in procs if Path(args[0]).name == "wl-paste" and "--watch" in args and "cliphist" in args)
-    assert run("/etc/session-panel", "ipc", "call", "lock", "secure") == "false"
+    if notifications != "waybar":
+        assert run("/etc/session-panel", "ipc", "call", "lock", "secure") == "false"
     assert int(run("notify-send", "--print-id", f"{name} notifications")) > 0
     assert notification_owner() == f"u {owner.name}"
     print(ipc)
@@ -106,12 +115,19 @@ def clean(ipc):
         assert var not in os.environ, var
     for path, args in processes():
         exe = Path(args[0]).name
-        assert exe not in ("swayidle", "wl-paste", "niri", "umbriel", "mako") and "quickshell" not in exe, path
+        assert exe not in ("swayidle", "wl-paste", "niri", "umbriel", "mako") and "quickshell" not in exe and "waybar" not in exe and "swaylock" not in exe, path
     assert "org.freedesktop.Notifications" not in run("busctl", "--user", "--acquired", "list")
 
 
 if sys.argv[1] == "clean":
     clean(sys.argv[2])
+elif sys.argv[1] == "swaylock":
+    _, command = idle_lock(processes())
+    run("systemd-run", "--user", "--collect", "--unit=test-lock", "--service-type=forking", command)
+    group = run("systemctl", "--user", "show", "test-lock.service", "-p", "ControlGroup", "--value")
+    assert group.endswith("/test-lock.service"), group
+    pids = Path(f"/sys/fs/cgroup{group}/cgroup.procs").read_text().split()
+    assert any("swaylock" in Path(f"/proc/{pid}/exe").readlink().name for pid in pids), pids
 elif sys.argv[1] == "lock":
     _, command = idle_lock(processes())
     run(command)

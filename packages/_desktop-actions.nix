@@ -2,30 +2,24 @@
   self,
   pkgs,
   terminal,
-  quickshell,
+  panel,
+  notificationServer ? null,
   browserPackage,
   telegramPackage,
   audioPackage,
   webApps,
 }: let
   inherit (pkgs) lib;
-  qs = lib.getExe quickshell;
   # Media keys must not depend on session PATH — bare `wpctl` silently
   # fails when wireplumber's bin isn't in systemPackages.
   wpctl = "${pkgs.wireplumber}/bin/wpctl";
   playerctl = lib.getExe pkgs.playerctl;
   inherit (import ./_desktop-keys.nix {inherit lib;}) menuItems;
   browser = (import ./_desktop-roles.nix {inherit lib;}).browser browserPackage;
-  ipc = target: [qs "ipc" "call" target "toggle"];
   commands =
     (import ./_screenshots.nix {inherit pkgs;})
     // {
       terminal = [terminal];
-      launcher = ipc "launcher";
-      clipboard = ipc "clipboard";
-      windows = ipc "windows";
-      session = ipc "session";
-      control = ipc "controlcenter";
       microphone = [wpctl "set-mute" "@DEFAULT_AUDIO_SOURCE@" "toggle"];
       louder = [wpctl "set-volume" "-l" "1.4" "@DEFAULT_AUDIO_SINK@" "5%+"];
       quieter = [wpctl "set-volume" "-l" "1.4" "@DEFAULT_AUDIO_SINK@" "5%-"];
@@ -35,13 +29,16 @@
       previous = [playerctl "previous"];
       brighter = [(lib.getExe pkgs.brightnessctl) "set" "5%+"];
       dimmer = [(lib.getExe pkgs.brightnessctl) "set" "5%-"];
-      menu = [
-        (toString (pkgs.writeShellScript "desktop-menu" ''
-          ${qs} ipc call shortcuts toggle ${lib.escapeShellArg (builtins.toJSON {inherit menu;})} || exec ${fallback}
-        ''))
-      ];
+      menu =
+        if panel.menu == null
+        then [fallback]
+        else [
+          (toString (pkgs.writeShellScript "desktop-menu" ''
+            ${lib.escapeShellArgs panel.menu} ${lib.escapeShellArg (builtins.toJSON {inherit menu;})} || exec ${fallback}
+          ''))
+        ];
     }
-    // lib.optionalAttrs (!(quickshell ? notificationDaemon)) {history = ipc "history";}
+    // panel.commands
     // lib.optionalAttrs (telegramPackage != null) {telegram = [(lib.getExe telegramPackage)];}
     // lib.optionalAttrs (audioPackage != null) {audio = [(lib.getExe audioPackage)];}
     // lib.optionalAttrs (browser != null) {browser = [browser.exe];};
@@ -77,11 +74,13 @@
       exec wl-paste --watch cliphist store
     '';
   };
-in {
-  inherit commands menu;
-  startup = lib.optional (quickshell ? notificationDaemon) quickshell.notificationDaemon ++ [quickshell clipboardWatcher];
-  startCommands = map (entry:
-    if lib.isDerivation entry
-    then lib.getExe entry
-    else entry);
-}
+  check = (import ./_panel.nix lib).check panel notificationServer;
+in
+  assert lib.assertMsg check.assertion check.message; {
+    inherit commands menu;
+    startup = lib.optional (notificationServer != null) notificationServer ++ [panel.package clipboardWatcher];
+    startCommands = map (entry:
+      if lib.isDerivation entry
+      then lib.getExe entry
+      else entry);
+  }

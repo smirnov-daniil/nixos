@@ -56,9 +56,12 @@ def login(machine, first, second, notifications):
                 f"systemd-run --user -M desktop@.host --quiet --collect {bin_dir}/wl-copy --foreground login-{name}"
             )
             machine.wait_until_succeeds(f"{user} {bin_dir}/cliphist list | grep -F login-{name}", timeout=timeout)
-            if name == second:
-                machine.succeed(f"{probe} lock")
-                machine.wait_until_succeeds(f"{user} /etc/session-panel ipc call lock secure | grep -Fx true", timeout=timeout)
+            if name == second or notifications == "waybar":
+                if notifications == "waybar":
+                    machine.succeed(f"{probe} swaylock")
+                else:
+                    machine.succeed(f"{probe} lock")
+                    machine.wait_until_succeeds(f"{user} /etc/session-panel ipc call lock secure | grep -Fx true", timeout=timeout)
             quit_cmd = "niri msg action quit -s" if name == "niri" else "umbriel msg session-quit skip-confirmation"
             status, diagnostic = machine.execute(f"{user} {bin_dir}/{quit_cmd} 2>&1")
             if status:
@@ -69,6 +72,7 @@ def login(machine, first, second, notifications):
     machine.shutdown()
 
 
+login(waybarfirst, "niri", "umbriel", "waybar")
 login(makoniri, "niri", "umbriel", "mako")
 login(makoumbriel, "umbriel", "niri", "mako")
 login(nirifirst, "niri", "umbriel", "quickshell")

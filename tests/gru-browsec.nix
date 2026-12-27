@@ -110,7 +110,7 @@
       assert !lib.elem "browsec-desktop" off.users.users.${user}.extraGroups;
       assert off.services.tailscale.enable == meshEnabled;
       assert (off.networking.networkmanager.ensureProfiles.profiles ? wg0) == ((data.features.wireguard.interfaces or {}) ? wg0);
-      assert off.desktop-session.quickshellPackage == gru.desktop-session.quickshellPackage;
+      assert off.desktop.panel.provider.package == gru.desktop.panel.provider.package;
       assert lib.all (cfg: builtins.isString cfg.system.build.toplevel.drvPath) [off other];
       assert checkDesktop alice "test-routing" "de";
       assert alice.services.browsec-headless.desktop.user == "alice";

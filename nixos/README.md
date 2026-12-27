@@ -33,11 +33,11 @@ The bundle passes `preferences.user.fullname` to Git and jj as a default for `us
 
 ### Desktop programs
 
-Outside this flake, import `modules.nixos.niri` or `modules.nixos.umbriel` alongside a terminal module, for example `modules.nixos.foot` with `desktop.foot.primary = true;`. Other choices are `modules.nixos.ghostty`, `modules.nixos.zen` and `modules.nixos.chromium`. Hosts in this flake import these program modules automatically. See [Gru](../hosts/gru/default.nix) for selection. Use each program's `package` option in a NixOS module to substitute a package.
+Outside this flake, import `modules.nixos.niri` or `modules.nixos.umbriel` alongside a terminal and a panel. For example, import `modules.nixos.foot` and `modules.nixos.quickshell`, then set `desktop.enable = true; desktop.foot.primary = true; desktop.panel.quickshell.enable = true;` and enable the compositor. Other choices are `modules.nixos.ghostty`, `modules.nixos.zen` and `modules.nixos.chromium`. Hosts in this flake import these program modules automatically. See [Gru](../hosts/gru/default.nix) for selection. Use each program's `package` option in a NixOS module to substitute a package.
 
 For another terminal, follow [Foot](features/foot.nix). Its module supplies `desktop.terminal` with a package and an argument list. A browser supplies `desktop.browser` with a package. A program can be installed without claiming either role. A primary program with explicit `enable = false` stays in the closure for direct invocation but is not added to the system profile.
 
-The desktop session passes `desktop-session.quickshellPackage` to both compositors. Override `programs.browsec.package` to change the GUI package. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
+Override `programs.browsec.package` to change the GUI package. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
 
@@ -47,9 +47,13 @@ Set `desktop.enable = true` to manage the desktop. Enable sessions with `program
 
 Add commands or packages to `desktop-session.autostart` for both sessions. Use `desktop-session.niri.autostart` and `desktop-session.niri.binds` for Niri only. [Display mirroring](features/display-mirror.nix) uses these for kanshi and the monitor shortcut. Set `desktop-session.niri.renderDrmDevice` to select the Niri render device. With managed sessions, `programs.niri.package` selects the underlying Niri executable. The module wraps it with the session configuration and uses it for monitor control.
 
+On Gru, `desktop.panel.quickshell.enable = true;` selects the panel for both sessions. Set `desktop.panel.quickshell.install = false;` to keep it out of the system profile without changing the selection. Setting `desktop.panel.quickshell.install = true;` without enabling the panel installs the wrapper without a notification server and does not start it. Change its base executable with `desktop.panel.quickshell.package`. To replace it, disable Quickshell and provide [desktop.panel.provider](../packages/_panel.nix) in another module. Supply a package and a lock command that waits for the compositor to confirm the lock. The menu falls back to which-key. Actions missing from the panel have no default shortcuts.
+
+Exactly one notification server must run. A panel that handles notifications sets `notifications = true` only when `desktop.notifications.external` is null. A panel without a server needs an external one, for example `desktop.notifications.mako.enable = true;`.
+
 With [mako selected](../README.md#desktop-sessions), the compositor starts one mako process alongside the panel. Do not start a second notification server in `autostart`. Quickshell still provides the lock screen and sends battery alerts through D-Bus.
 
-The [idle timer](../packages/_desktop-idle.nix) requests the [Quickshell lock](../packages/_quickshell-lock.nix) after `desktop-session.idle.lockAfter` seconds (default 300). The lock command waits for confirmation from the compositor. The timer blanks the outputs after `blankAfter` seconds (default 600). Both intervals must be positive and blanking must come after locking.
+On Gru the [idle timer](../packages/_desktop-idle.nix) requests the [Quickshell lock](../packages/_quickshell-lock.nix) after `desktop-session.idle.lockAfter` seconds (default 300). The lock command waits for confirmation from the compositor. The timer blanks the outputs after `blankAfter` seconds (default 600). Both intervals must be positive and blanking must come after locking.
 
 ## Tai Lung server integrations
 
