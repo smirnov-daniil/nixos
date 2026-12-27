@@ -4,14 +4,14 @@
 
 `base` is the compatibility aggregate for `preferences`; import `preferences` directly when a feature only needs shared host and user settings.
 
-The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggregates and host modules. `environment`, `desktop-session`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
+The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggregates and host modules. `environment`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
 `rex` re-exports the pinned upstream module and stays disabled until `services.rex.enable = true`. No host imports it. It manages a system server under a separate account, not the personal server used by `rex-tui` in Ghostty. See [Rex setup](../packages/rex/README.md); importing the module alone does not start a service or change SSH configuration.
 
 [user-account](features/user-account.nix) creates the account named by `preferences.user.name` without choosing a shell or granting administrative groups. [access.wheel](features/access.nix) grants that account `wheel`, plus `networkmanager` only when NetworkManager is enabled. Set additional groups directly in `users.users.<name>.extraGroups`. Importing `user-account` or `environment` alone leaves existing group assignments untouched.
 
 [nh-clean](features/nh-clean.nix) selects the wrapped package when `programs.nh.enable` is set. `programs.nh.clean.enable` separately enables cleanup with `--keep 5 --keep-since 7d`. Override the package with `programs.nh.package`. The wrapper takes precedence over the nixpkgs default but not over a caller's `mkDefault`.
 
-`deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator. `desktop` remains a compatibility aggregate for `desktop-session`, `gtk`, `pipewire`, and `browser`, plus workstation networking, fonts, Bluetooth, and timezone policy.
+`deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator.
 
 ### Host profiles
 
@@ -33,7 +33,7 @@ The bundle passes `preferences.user.fullname` to Git and jj as a default for `us
 
 ### Desktop programs
 
-Outside this flake, import a terminal module alongside `nixosModules.desktop-session`, for example `modules.nixos.foot` with `desktop.foot.primary = true;`. Other choices are `modules.nixos.ghostty`, `modules.nixos.zen` and `modules.nixos.chromium`. Hosts in this flake import these program modules automatically. See [Gru](../hosts/gru/default.nix) for selection. Use each program's `package` option in a NixOS module to substitute a package.
+Outside this flake, import `modules.nixos.niri` or `modules.nixos.umbriel` alongside a terminal module, for example `modules.nixos.foot` with `desktop.foot.primary = true;`. Other choices are `modules.nixos.ghostty`, `modules.nixos.zen` and `modules.nixos.chromium`. Hosts in this flake import these program modules automatically. See [Gru](../hosts/gru/default.nix) for selection. Use each program's `package` option in a NixOS module to substitute a package.
 
 For another terminal, follow [Foot](features/foot.nix). Its module supplies `desktop.terminal` with a package and an argument list. A browser supplies `desktop.browser` with a package. A program can be installed without claiming either role. A primary program with explicit `enable = false` stays in the closure for direct invocation but is not added to the system profile.
 
@@ -43,9 +43,9 @@ See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment co
 
 ### Desktop session startup
 
-The [desktop-session module](features/desktop-session.nix) selects the first entry in `desktop-session.compositors` as the default. The [greeter](../README.md#desktop-sessions) can start either installed session. Only the running compositor starts its panel, clipboard watcher and idle timer.
+Set `desktop.enable = true` to manage the desktop. Enable sessions with `programs.niri.enable` and `programs.umbriel.enable`. The [desktop-session module](features/desktop-session.nix) selects a single enabled session automatically. With both, set `services.displayManager.defaultSession` explicitly to `"niri"` or `"umbriel"`. The upstream Niri default does not count as an explicit choice. The [greeter](../README.md#desktop-sessions) can start either installed session. Only the running compositor starts its panel, clipboard watcher and idle timer.
 
-Add commands or packages to `desktop-session.autostart` for both sessions. Use `desktop-session.niri.autostart` and `desktop-session.niri.binds` for Niri only. [Display mirroring](features/display-mirror.nix) uses these for kanshi and the monitor shortcut. Set `desktop-session.niri.renderDrmDevice` to select the Niri render device. The former `preferences.autostart` and `preferences.niri` options remain aliases.
+Add commands or packages to `desktop-session.autostart` for both sessions. Use `desktop-session.niri.autostart` and `desktop-session.niri.binds` for Niri only. [Display mirroring](features/display-mirror.nix) uses these for kanshi and the monitor shortcut. Set `desktop-session.niri.renderDrmDevice` to select the Niri render device. With managed sessions, `programs.niri.package` selects the underlying Niri executable. The module wraps it with the session configuration and uses it for monitor control.
 
 With [mako selected](../README.md#desktop-sessions), the compositor starts one mako process alongside the panel. Do not start a second notification server in `autostart`. Quickshell still provides the lock screen and sends battery alerts through D-Bus.
 

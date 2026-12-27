@@ -82,7 +82,14 @@ def check(name, notifications):
     stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
     assert Path(stream[0]).name == name, stream
     idle, _ = idle_lock(procs)
-    assert f"/bin/{name} msg" in " ".join(idle)
+    blank = idle.index("600") + 1
+    if name == "niri":
+        assert idle[blank].endswith("/bin/niri msg action power-off-monitors")
+        assert "resume" not in idle
+    else:
+        assert idle[blank].endswith("/bin/umbriel msg dpms-off")
+        assert idle[blank + 1] == "resume"
+        assert idle[blank + 2].endswith("/bin/umbriel msg dpms-on")
     one(path for path, args in procs if Path(args[0]).name == "wl-paste" and "--watch" in args and "cliphist" in args)
     assert run("/etc/session-panel", "ipc", "call", "lock", "secure") == "false"
     assert int(run("notify-send", "--print-id", f"{name} notifications")) > 0

@@ -2,7 +2,7 @@
   pkgs,
   desktopSession,
 }: let
-  node = notifications: compositors: {
+  node = notifications: defaultSession: {
     pkgs,
     config,
     lib,
@@ -16,7 +16,11 @@
       memorySize = 3072;
     };
     desktop.foot.primary = true;
-    desktop-session = {inherit compositors notifications;};
+    desktop.enable = true;
+    desktop-session = {inherit notifications;};
+    programs.niri.enable = true;
+    programs.umbriel.enable = true;
+    services.displayManager = {inherit defaultSession;};
     users.users.desktop = {
       uid = 1000;
       isNormalUser = true;
@@ -43,10 +47,10 @@ in
     name = "desktop-login";
     qemu.forceAccel = true;
     nodes = {
-      nirifirst = node "quickshell" ["niri" "umbriel"];
-      umbrielfirst = node "quickshell" ["umbriel" "niri"];
-      makoniri = node "mako" ["niri" "umbriel"];
-      makoumbriel = node "mako" ["umbriel" "niri"];
+      nirifirst = node "quickshell" "niri";
+      umbrielfirst = node "quickshell" "umbriel";
+      makoniri = node "mako" "niri";
+      makoumbriel = node "mako" "umbriel";
     };
     testScript = builtins.readFile ./desktop_login.py;
   }

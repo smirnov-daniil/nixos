@@ -9,7 +9,7 @@
   ...
 }: let
   secrets = (import ../_secrets.nix).gru;
-  niri = lib.elem "niri" config.desktop-session.compositors;
+  niri = config.desktop.enable && config.programs.niri.enable;
 in {
   imports = [
     self.nixosModules.intel

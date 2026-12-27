@@ -20,7 +20,8 @@
       == "gru"
       && cfg.time.timeZone == (host.time.timeZone or null)
       && client cfg (host.features.deploy-rs.initiator.enable or false)
-      && cfg.desktop-session.compositors == host.desktop-session.compositors
+      && cfg.programs.niri.enable == (host.programs.niri.enable or false)
+      && cfg.programs.umbriel.enable == (host.programs.umbriel.enable or false)
       && cfg.security.polkit.enablePkexecWrapper == (host.security.polkit.enablePkexecWrapper or false)
       && cfg.features.solaar.user == cfg.preferences.user.name;
     stripped = (evaluate minimal).config;
@@ -39,12 +40,15 @@
       && cfg.desktop-session.niri.autostart == []
       && !(cfg.desktop-session.niri.binds ? "Mod+P")
       && !lib.any (p: lib.elem p.name ["display-mode" "display-mirror"]) cfg.environment.systemPackages;
-    checkOrder = sessions: let
-      cfg = (variant {desktop-session.compositors = sessions;}).config;
+    checkOrder = defaultSession: let
+      cfg =
+        (variant {
+          programs.niri.enable = true;
+          services.displayManager.defaultSession = defaultSession;
+        }).config;
     in
-      cfg.desktop-session.compositors
-      == sessions
-      && cfg.services.displayManager.defaultSession == builtins.head sessions
+      cfg.services.displayManager.defaultSession
+      == defaultSession
       && cfg.programs.niri.enable
       && cfg.programs.umbriel.enable
       && niriActive cfg;
@@ -61,7 +65,8 @@
         features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
       }).config;
     first = variant {
-      desktop-session.compositors = ["niri"];
+      programs.umbriel.enable = false;
+      programs.niri.enable = true;
       desktop.chromium.primary = true;
       zramSwap.enable = true;
       features.deploy-rs.initiator.enable = true;
@@ -70,7 +75,10 @@
     niri = first.config;
     override = settings: (first.extendModules {modules = [settings];}).config;
     manual = override {features.display-mirror.enable = false;};
-    switched = override {desktop-session.compositors = lib.mkForce ["umbriel"];};
+    switched = override {
+      programs.niri.enable = lib.mkForce false;
+      programs.umbriel.enable = lib.mkForce true;
+    };
     check = assert invalidSwitch {mouse = fixture.features.solaar.switch.keyboard;};
     assert invalidSwitch {from = fixture.features.solaar.switch.to;};
     assert matches data gru && matches minimal stripped;
@@ -78,7 +86,7 @@
     assert stripped.sops.secrets == {} && !stripped.programs.solaar.enable;
     assert niri.zramSwap.enable && client niri true;
     assert !changed.zramSwap.enable && client changed false;
-    assert lib.all checkOrder [["niri" "umbriel"] ["umbriel" "niri"]];
+    assert lib.all checkOrder ["niri" "umbriel"];
     assert niriActive niri && noMirror manual && manual.desktop-session.niri.renderDrmDevice != null;
     assert noMirror switched && switched.desktop-session.niri.renderDrmDevice == null;
     assert niri.desktop.terminal.package == self.packages.${system}.ghostty;

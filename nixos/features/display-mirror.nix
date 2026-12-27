@@ -1,4 +1,4 @@
-{self, ...}: {
+{...}: {
   flake.nixosModules.display-mirror = {
     config,
     lib,
@@ -82,7 +82,7 @@
       '';
     };
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [./_niri-options.nix];
 
     options.features.display-mirror = {
       enable = lib.mkEnableOption "mirroring the internal screen to any single external output";

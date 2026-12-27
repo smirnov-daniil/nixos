@@ -16,19 +16,18 @@
     profiles.system.enable = true;
     profiles.personal.enable = true;
     desktop.ghostty.primary = true;
-    desktop-session.compositors = ["umbriel"];
+    desktop.enable = true;
+    programs.umbriel.enable = true;
   };
-  fixture =
-    minimal
-    // {
-      programs.solaar.enable = true;
-      features.solaar.switch = {
-        keyboard = "01234567";
-        mouse = "12345678";
-        from = 0;
-        to = 1;
-      };
+  fixture = lib.recursiveUpdate minimal {
+    programs.solaar.enable = true;
+    features.solaar.switch = {
+      keyboard = "01234567";
+      mouse = "12345678";
+      from = 0;
+      to = 1;
     };
+  };
 in {
   inherit evaluate fixture minimal;
   data = import ../hosts/gru;

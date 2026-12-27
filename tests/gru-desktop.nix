@@ -15,7 +15,8 @@
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
-          self.nixosModules.desktop-session
+          self.modules.nixos.niri
+          self.modules.nixos.umbriel
           self.modules.nixos.ghostty
           self.modules.nixos.foot
           self.modules.nixos.zen
@@ -24,6 +25,8 @@
           self.nixosModules.gtk
           self.nixosModules.display-mirror
           {
+            desktop.enable = true;
+            programs.niri.enable = lib.mkDefault true;
             desktop.ghostty.primary = lib.mkDefault true;
             boot.isContainer = true;
             system.stateVersion = "25.11";
@@ -33,13 +36,14 @@
           options
         ];
       }).config;
-    ordered = compositors:
+    ordered = defaultSession:
       variant {
-        desktop-session = {inherit compositors;};
+        programs.umbriel.enable = true;
+        services.displayManager.defaultSession = defaultSession;
       };
-    reverse = ordered ["umbriel" "niri"];
-    forward = ordered ["niri" "umbriel"];
-    invalid = compositors: !(builtins.tryEval (builtins.deepSeq (ordered compositors).desktop-session.compositors true)).success;
+    reverse = ordered "umbriel";
+    forward = ordered "niri";
+    invalid = settings: lib.any (check: !check.assertion && lib.hasPrefix "Enable a Wayland session" check.message) (variant settings).assertions;
     configToml = cfg: cfg.environment.etc."xdg/umbriel/config.toml".source;
     primary = variant {desktop.zen.primary = true;};
     both = variant {
@@ -54,8 +58,9 @@
         packages.telegram = pkgs.hello;
         packages.mpv = null;
       };
+      programs.umbriel.enable = true;
+      services.displayManager.defaultSession = "niri";
       desktop-session = {
-        compositors = ["niri" "umbriel"];
         quickshellPackage = pkgs.quickshell;
         icons = {
           name = "Adwaita";
@@ -86,8 +91,9 @@
     };
     alternative = variant {
       features.display-mirror.enable = lib.mkForce false;
+      programs.niri.enable = false;
+      programs.umbriel.enable = true;
       desktop-session = {
-        compositors = ["umbriel"];
         loginManager = "ly";
         audioPackage = null;
       };
@@ -112,7 +118,7 @@
     };
     checks.desktop-login-vm = import ./packages/quickshell/_login.nix {
       inherit pkgs;
-      desktopSession.imports = [self.nixosModules.desktop-session self.modules.nixos.foot];
+      desktopSession.imports = [self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot];
     };
     checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
       inherit pkgs;
@@ -121,16 +127,20 @@
         desktop.ghostty.primary = false;
         desktop.foot.primary = true;
         desktop.browser = pkgs.foot;
-        desktop-session.compositors = ["umbriel"];
+        programs.niri.enable = false;
+        programs.umbriel.enable = true;
       };
     };
-    checks.gru-desktop = assert gru.programs.niri.enable == lib.elem "niri" host.compositors;
-    assert gru.programs.umbriel.enable == lib.elem "umbriel" host.compositors;
-    assert gru.services.displayManager.defaultSession == builtins.head host.compositors;
+    checks.gru-desktop = assert lib.elem gru.services.displayManager.defaultSession gru.services.displayManager.sessionData.sessionNames;
     assert gru.services.greetd.enable == (host.loginManager == "greetd");
     assert gru.services.displayManager.ly.enable == (host.loginManager == "ly");
-    assert invalid [] && invalid ["niri" "niri"] && invalid ["niri" "missing"] && invalid "niri";
-    assert invalid (lib.mkMerge [["niri"] ["niri"]]);
+    assert invalid {programs.niri.enable = false;};
+    assert invalid {programs.umbriel.enable = true;};
+    assert invalid {services.displayManager.defaultSession = "umbriel";};
+    assert invalid {
+      programs.umbriel.enable = true;
+      services.displayManager.defaultSession = "missing";
+    };
     assert !(primary.environment.etc ? "xdg/umbriel/config.toml");
     assert reverse.services.displayManager.defaultSession == "umbriel";
     assert lib.hasSuffix "--cmd ${reverse.programs.umbriel.package}/bin/start-umbriel" reverse.services.greetd.settings.default_session.command;
@@ -139,6 +149,11 @@
     assert (configToml reverse).drvPath == (configToml forward).drvPath;
     assert reverse.desktop-session.quickshellPackage.drvPath == forward.desktop-session.quickshellPackage.drvPath;
     assert primary.programs.niri.enable && !primary.programs.umbriel.enable;
+    assert (variant {
+      desktop.zen.primary = true;
+      programs.niri.package = pkgs.niri;
+    }).programs.niri.package.drvPath
+    == niri.drvPath;
     assert lib.hasInfix "--kb-sessions 2" both.services.greetd.settings.default_session.command;
     assert both.services.displayManager.defaultSession == "niri";
     assert both.desktop.browser == pkgs.chromium;

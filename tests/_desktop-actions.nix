@@ -17,8 +17,9 @@
       primary = true;
       package = pkgs.chromium;
     };
+    programs.umbriel.enable = true;
+    services.displayManager.defaultSession = "niri";
     desktop-session = {
-      compositors = ["niri" "umbriel"];
       shortcuts = {
         history = [];
         menu = "Mod+P";
@@ -30,8 +31,9 @@
     features.display-mirror.enable = lib.mkForce false;
     desktop.ghostty.primary = false;
     desktop.foot.primary = true;
+    programs.umbriel.enable = true;
+    services.displayManager.defaultSession = "niri";
     desktop-session = {
-      compositors = ["niri" "umbriel"];
       notifications = "mako";
       idle = {
         lockAfter = 41;
@@ -71,10 +73,9 @@
         }
       ];
     }).config;
-  standalone = import ../packages/_desktop-sessions.nix {
-    inherit inputs lib pkgs self;
-    inherit (defaults) cursor keyboard shortcuts terminalExecArgs;
-    compositors = ["umbriel" "niri"];
+  common = {
+    inherit pkgs self;
+    inherit (defaults) keyboard shortcuts;
     actions = {
       terminal = lib.getExe pkgs.foot;
       quickshell = packages.quickshellWrapped;
@@ -84,17 +85,19 @@
       webApps = [];
     };
     autostart = [pkgs.hello];
-    niri = {
-      autostart = ["niri-only"];
-      renderDrmDevice = null;
-      binds = {};
-    };
-    inherit (pkgs) umbriel;
-    idle = {
-      niri = "niri-idle";
-      umbriel = "umbriel-idle";
-    };
   };
+  standalone.niriPackage = import ../packages/niri/_session.nix (common
+    // {
+      inherit inputs;
+      inherit (defaults) cursor terminalExecArgs;
+      idle = "niri-idle";
+      niri = {
+        autostart = ["niri-only"];
+        renderDrmDevice = null;
+        binds = {};
+      };
+    });
+  standalone.umbrielConfig = import ../packages/umbriel/_session.nix (common // {idle = "umbriel-idle";});
   invalid = compositor: overrides:
     !(builtins.tryEval (keys.bind ({
         inherit compositor;
@@ -148,8 +151,6 @@ in
   assert !lib.any (pkg: lib.elem pkg selected.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
   assert alternative.desktop-session.webApps == [];
   assert !lib.elem packages.zen-browser-plain alternative.environment.systemPackages;
-  assert standalone.primary == "umbriel" && standalone.hasUmbriel && standalone.hasNiri;
-  assert standalone.command == "${pkgs.umbriel}/bin/start-umbriel";
   assert lib.all conflicts ["niri" "umbriel"];
     pkgs.runCommand "desktop-actions" {
       nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.pyyaml]))];

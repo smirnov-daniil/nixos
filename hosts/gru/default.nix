@@ -7,7 +7,8 @@
 
   desktop.ghostty.primary = true;
   desktop.zen.primary = true;
-  desktop-session.compositors = ["niri"];
+  desktop.enable = true;
+  programs.niri.enable = true;
   desktop-session.loginManager = "greetd";
   programs.solaar.enable = true;
   features.solaar.switch = {

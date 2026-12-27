@@ -1,9 +1,6 @@
-{
-  self,
-  inputs,
-  ...
-}: {
-  flake.nixosModules.desktop-session = {
+{self, ...}: {
+  flake.modules.nixos.desktop-session = {
+    options,
     pkgs,
     config,
     lib,
@@ -11,56 +8,36 @@
   }: let
     cfg = config."desktop-session";
     notifications = import ../../packages/_notifications.nix {inherit pkgs lib;};
-    lock = import ../../packages/_quickshell-lock.nix {
-      inherit pkgs;
-      shell = cfg.quickshellPackage;
-    };
     keys = import ../../packages/_desktop-keys.nix {
       inherit lib;
       history = !(cfg.quickshellPackage ? notificationDaemon);
     };
     shared = import ../../packages/_desktop-settings.nix {inherit lib pkgs;};
-    telegramPackage =
-      if config.features.apps.enable or false
-      then config.features.apps.packages.telegram
-      else null;
-    selected =
-      if config.desktop.terminal == null
-      then throw "A desktop session requires a primary terminal."
-      else config.desktop.terminal;
-    terminal = selected.exe;
-    terminalCommand = selected.command;
+    terminalCommand = (import ./_session.nix {inherit config pkgs self;}).terminal.command;
     browserPackage = config.desktop.browser;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
-    umbriel = config.programs.umbriel.package;
-    render = import ../../packages/_desktop-sessions.nix {
-      inherit pkgs lib self inputs umbriel;
-      inherit (cfg) compositors keyboard shortcuts cursor autostart niri;
-      terminalExecArgs = selected.execArgs;
-      actions = {
-        inherit terminal telegramPackage browserPackage;
-        inherit (cfg) webApps audioPackage;
-        quickshell = cfg.quickshellPackage;
-      };
-      idle = lib.genAttrs render.names idle;
-    };
-    idle = import ../../packages/_desktop-idle.nix {
-      inherit pkgs lock umbriel;
-      settings = cfg.idle;
-    };
+    names = builtins.attrNames cfg.commands;
+    primary = config.services.displayManager.defaultSession;
+    explicit = options.services.displayManager.defaultSession.highestPrio < (lib.mkDefault null).priority;
+    valid = primary != null && lib.elem primary names && (builtins.length names == 1 || explicit);
+    command =
+      if valid
+      then cfg.commands.${primary}
+      else "";
   in {
-    imports = [self.nixosModules.preferences self.modules.nixos.terminal self.modules.nixos.browser self.nixosModules.appearance];
+    imports = [self.modules.nixos.terminal self.modules.nixos.browser self.modules.nixos.appearance];
 
+    options.desktop.enable = lib.mkEnableOption "managed Wayland sessions";
     options."desktop-session" = {
+      autostart = import ./_session-startup.nix lib;
       inherit (keys) shortcuts;
       inherit (shared) keyboard audioPackage;
       webApps = shared.webApps browserPackage;
-      compositors = lib.mkOption {
-        type = lib.types.nonEmptyListOf (lib.types.enum render.names);
-        apply = sessions: assert lib.assertMsg (lib.allUnique sessions) "desktop-session.compositors must not contain duplicates"; sessions;
-        default = ["niri"];
-        description = "Wayland sessions to install, default first.";
+      commands = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.unique {message = "Session names must be distinct.";} lib.types.nonEmptyStr);
+        default = {};
+        internal = true;
       };
       notifications = lib.mkOption {
         type = lib.types.enum (builtins.attrNames notifications);
@@ -92,22 +69,18 @@
       };
     };
 
-    config = {
+    config = lib.mkIf config.desktop.enable {
+      desktop.appearance.enable = true;
       assertions = [
+        {
+          assertion = valid;
+          message = "Enable a Wayland session and explicitly set services.displayManager.defaultSession to an enabled session when several are installed.";
+        }
         {
           assertion = cfg.idle.blankAfter > cfg.idle.lockAfter;
           message = "desktop-session.idle.blankAfter must be greater than lockAfter (seconds).";
         }
       ];
-      programs.niri = {
-        enable = render.hasNiri;
-        package = render.niriPackage;
-      };
-      programs.umbriel.enable = render.hasUmbriel;
-      environment.etc."xdg/umbriel/config.toml" = lib.mkIf config.programs.umbriel.enable {
-        source = render.umbrielConfig;
-      };
-
       security = {
         polkit = {
           enable = true;
@@ -121,7 +94,7 @@
 
       services = {
         displayManager = {
-          defaultSession = render.primary;
+          defaultSession = lib.mkIf (builtins.length names == 1) (lib.mkDefault (builtins.head names));
           ly = lib.mkIf (!useGreetd) {
             enable = true;
             x11Support = false;
@@ -131,7 +104,7 @@
           enable = true;
           useTextGreeter = true;
           settings.default_session = {
-            command = "${lib.getExe pkgs.tuigreet} --time --remember --kb-sessions 2 --sessions ${sessions}/share/wayland-sessions --cmd ${render.command}";
+            command = "${lib.getExe pkgs.tuigreet} --time --remember --kb-sessions 2 --sessions ${sessions}/share/wayland-sessions --cmd ${command}";
             user = "greeter";
           };
         };

@@ -11,12 +11,16 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean desktop-session self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
       features.environment.enable = true;
-      preferences = {
-        user.name = "alice";
-        autostart = ["compat-start"];
-        niri.autostart = ["only-niri"];
+      preferences.user.name = "alice";
+      desktop.enable = true;
+      programs.niri.enable = true;
+      programs.umbriel.enable = true;
+      services.displayManager.defaultSession = "niri";
+      desktop-session = {
+        autostart = ["common-start" "compat-start"];
+        niri.autostart = lib.mkBefore ["only-niri"];
         niri.renderDrmDevice = "/dev/dri/test-device";
         niri.binds."Mod+F8".spawn = ["old-action"];
       };
@@ -28,11 +32,6 @@
       programs.solaar.enable = true;
       desktop.chromium.primary = true;
       desktop.foot.primary = true;
-      desktop-session = {
-        compositors = ["niri" "umbriel"];
-        autostart = lib.mkBefore ["common-start"];
-        niri.renderDrmDevice = lib.mkDefault "/dev/dri/default-device";
-      };
       features = {
         deploy-rs.initiator = {
           enable = true;
@@ -78,15 +77,10 @@
   clean = (evaluate modules.nh-clean).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
-  desktop =
-    (evaluate {
-      imports = [modules.desktop self.modules.nixos.foot];
-      desktop.foot.primary = true;
-    }).config;
   services = configured.systemd.user.services;
   graphics = configured.hardware.graphics;
   hybrid = packages: packages.intel-vaapi-driver.override {enableHybridCodec = true;};
-  kanshi = lib.findSingle (p: lib.isDerivation p && p.name == "kanshi-session") null null configured.preferences.niri.autostart;
+  kanshi = lib.findSingle (p: lib.isDerivation p && p.name == "kanshi-session") null null configured.desktop-session.niri.autostart;
   mirror = lib.findSingle (p: p.name == "display-mirror") null null configured.environment.systemPackages;
 in
   assert account.users.users.alice.isNormalUser && account.users.users.alice.extraGroups == [];
@@ -94,8 +88,7 @@ in
   assert clean.programs.nh.clean.enable && !(clean.users.users ? ds2);
   assert configured.programs.nh.package == pkgs.nh;
   assert !(lib.elem "extra" configured.users.users.bob.extraGroups);
-  assert desktop.time.timeZone == "Europe/Moscow" && desktop.networking.networkmanager.enable;
-  assert !desktop.security.polkit.enablePkexecWrapper && !desktop.security.wrappers.pkexec.enable;
+  assert !configured.security.polkit.enablePkexecWrapper && !configured.security.wrappers.pkexec.enable;
   assert configured.users.users.alice.shell == pkgs.bashInteractive;
   assert configured.users.users.alice.extraGroups == ["extra"];
   assert disabled.users.users.ds2.extraGroups == ["wheel"];
@@ -116,11 +109,10 @@ in
   assert !(disabled.systemd.user.services ? rex);
   assert !(disabled.systemd.user.services ? solaar) && !(disabled.systemd.user.services ? solaar-rules);
   assert !disabled.hardware.logitech.wireless.enable;
-  assert configured.preferences.autostart == ["common-start" "compat-start"];
-  assert configured.desktop-session.autostart == configured.preferences.autostart;
+  assert configured.desktop-session.autostart == ["common-start" "compat-start"];
   assert configured.desktop-session.niri.renderDrmDevice == "/dev/dri/test-device";
   assert configured.desktop-session.niri.binds."Mod+F8".spawn == ["old-action"];
-  assert configured.preferences.niri.binds ? "Mod+F11" && disabled.preferences.niri.autostart == [];
+  assert configured.desktop-session.niri.binds ? "Mod+F11" && disabled.desktop-session.niri.autostart == [];
   assert lib.elem "xe" configured.boot.initrd.kernelModules && !lib.elem "i915" disabled.boot.initrd.kernelModules;
   assert rejects "Intel Xe" {
     imports = [modules.intel];

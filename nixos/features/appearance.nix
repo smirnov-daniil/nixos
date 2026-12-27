@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.appearance = {
+  flake.modules.nixos.appearance = {
     pkgs,
     lib,
     config,
@@ -23,7 +23,8 @@
       };
     };
 
-    config = {
+    options.desktop.appearance.enable = lib.mkEnableOption "desktop icons and cursor";
+    config = lib.mkIf config.desktop.appearance.enable {
       environment = {
         systemPackages = [cursor.package icons.package];
         sessionVariables = {

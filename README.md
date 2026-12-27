@@ -287,22 +287,25 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 - [packages/environment.nix](packages/environment.nix) exports a wrapped Zsh login shell and its completions. Use `packages.environment.override { shell = pkgs.bashInteractive; editor = packages.helix; }` to change the standalone defaults. Add CLI tools (including [Bitwarden CLI](#bitwarden-cli)) to the [shared list](packages/environment/_bundle.nix). The [NixOS module](nixos/features/environment.nix) selects the same shell for the configured user. See [shell selection](nixos/README.md#login-shell) and [Git and jj defaults](docs/README.md#git-и-jj).
 - [Git](packages/git.nix) uses its build-time `ETC_GITCONFIG` path to read defaults before `/etc/gitconfig`. This keeps the path out of child processes, but changing those defaults rebuilds Git. [jj](packages/jujutsu.nix) needs a [small patch](packages/jj-system-defaults.patch) because jj 0.47.1 writes `config set --user` to the first user file, even if it is in the store. Replace the patch with a native system defaults path once jj supports one. Run `devenv shell flake-test vcs-config-precedence` when updating either program.
 - [Niri](packages/niri/default.nix) exports `desktop` with the terminal and editor configured. [ghostty.nix](packages/ghostty.nix) provides `terminal`. [nix-check-bin.nix](packages/nix-check-bin.nix) opens a package's executables in the selected editor.
-- Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri](packages/niri/default.nix) exports the reusable Niri module for `inputs.wrapper-modules`. The [session builder](packages/_desktop-sessions.nix) accepts explicit arguments for both the [Niri KDL](packages/niri/_settings.nix) and [Umbriel TOML](packages/umbriel/_settings.nix) renderers.
+- Packages use `inputs.wrappers` for flags, environment and runtime dependencies. [parts.nix](parts.nix) declares `flake.wrappersModules`; [packages/niri](packages/niri/default.nix) exports the reusable Niri module for `inputs.wrapper-modules`. The [Niri](packages/niri/_session.nix) and [Umbriel](packages/umbriel/_session.nix) renderers accept explicit arguments without a NixOS configuration.
 - [Ghostty](packages/ghostty.nix) runs directly on NixOS and through `nixglhost` on Ubuntu. Keep the NixOS bypass: scanning `/run/opengl-driver/lib` can force NVIDIA EGL on PRIME offload hosts.
 - [Quickshell](packages/quickshell/default.nix) wraps both `quickshell` and `qs`. The wrapper passes the packaged QML directory with `-p`. `devenv shell flake-test quickshell-config` checks that the directory is a runtime dependency and that both commands use the same wrapper. After a QML update, start a new desktop session so the shell and IPC bindings use the same path. [shell.qml](packages/quickshell/shell.qml) owns IPC targets and needs `UseQApplication` for tray menus. `Common/Theme.qml` reads the [palette](theme.nix) via `QS_FLAKE_THEME_FILE` and `QML_XHR_ALLOW_FILE_READ`.
 - [Compositor.qml](packages/quickshell/Services/Compositor.qml) follows Niri events or Umbriel snapshots for windows, workspaces, keyboard layouts and focused screens. [Network.qml](packages/quickshell/Services/Network.qml) polls NetworkManager. The [lock screen](packages/quickshell/Modules/Lock/LockScreen.qml) uses the `login` PAM configuration. Suspend and hibernate from the menu wait for the compositor to confirm the lock. External sleep requests can outlast logind's inhibitor timeout.
 
 ### Desktop sessions
 
-[Gru](hosts/gru/default.nix) starts Niri through greetd. Set `desktop-session.compositors = ["umbriel" "niri"];` to install both and make Umbriel the default. Set `desktop-session.compositors = ["umbriel"];` to drop Niri, its render device, kanshi and the mirror shortcut. Set `desktop-session.notifications = "mako";` for an external notification server.
+[Gru](hosts/gru/default.nix) starts Niri through greetd. Add `programs.umbriel.enable = true;` and `services.displayManager.defaultSession = "umbriel";` to keep both sessions and start Umbriel by default. To use only Umbriel, remove `programs.niri.enable` and the default selection. This also removes the Niri render device setting, kanshi and the mirror shortcut. Set `desktop-session.notifications = "mako";` for an external notification server.
 
 To replace Gru's Ghostty and Zen selections with Foot and Chromium, use these literal host options:
 
 ```nix
 desktop.foot.primary = true;
 desktop.chromium.primary = true;
+desktop.enable = true;
+programs.niri.enable = true;
+programs.umbriel.enable = true;
+services.displayManager.defaultSession = "niri";
 desktop-session = {
-  compositors = ["niri" "umbriel"];
   loginManager = "greetd";
   keyboard.modifier = "Super";
   shortcuts.menu = "Mod+I";

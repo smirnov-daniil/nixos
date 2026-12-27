@@ -3,7 +3,7 @@
 in {
   flake.nixosModules.desktop-components = {pkgs, ...}: {
     imports = [
-      self.nixosModules.desktop-session
+      self.modules.nixos.desktop-session
       self.nixosModules.gtk
       self.nixosModules.pipewire
     ];

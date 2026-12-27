@@ -22,7 +22,7 @@
       };
     };
   in {
-    imports = [self.nixosModules.appearance];
+    imports = [self.modules.nixos.appearance];
     options.desktop-session.gtkTheme = {
       package = lib.mkOption {
         type = lib.types.package;
@@ -35,6 +35,7 @@
     };
 
     config = {
+      desktop.appearance.enable = true;
       system.checks = [
         (pkgs.runCommand "gtk-theme" {} ''
           test -d ${gtkTheme.package}/share/themes/${lib.escapeShellArg gtkTheme.name} || {
