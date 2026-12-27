@@ -1,25 +1,15 @@
-{self, ...}: {
-  flake.nixosModules.browser = {
-    pkgs,
-    lib,
+{
+  flake.modules.nixos.browser = {
     config,
+    lib,
     ...
   }: let
-    roles = import ../../packages/_desktop-roles.nix {inherit lib;};
-    packages = self.packages.${pkgs.stdenv.hostPlatform.system};
-    package = config.desktop-session.browserPackage;
-    browser = roles.browser package;
+    browser = config.desktop.browser;
   in {
-    imports = [
-      (lib.mkAliasOptionModule ["programs" "zen-browser" "package"] ["desktop-session" "browserPackage"])
-    ];
-    options.desktop-session.browserPackage = lib.mkOption {
-      type = lib.types.nullOr lib.types.package;
-      default = roles.defaultBrowser packages;
+    options.desktop.browser = lib.mkOption {
+      type = lib.types.unique {message = "Select only one primary browser.";} (lib.types.nullOr lib.types.package);
+      default = null;
     };
-    config.environment = lib.mkIf (browser != null) {
-      systemPackages = [package];
-      sessionVariables.BROWSER = browser.exe;
-    };
+    config.environment.sessionVariables.BROWSER = lib.mkIf (browser != null) (lib.getExe browser);
   };
 }

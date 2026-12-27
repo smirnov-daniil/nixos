@@ -17,6 +17,4 @@ in {
       label = lib.toUpper (lib.substring 0 1 name) + lib.substring 1 (-1) name;
       open = url: [exe url];
     };
-
-  defaultBrowser = packages: packages.zen-browser-plain;
 }

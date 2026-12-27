@@ -11,7 +11,7 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean desktop-session display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean desktop-session self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
       features.environment.enable = true;
       preferences = {
         user.name = "alice";
@@ -26,10 +26,10 @@
       programs.nh.package = pkgs.nh;
       users.users.alice.extraGroups = ["extra"];
       programs.solaar.enable = true;
-      programs.zen-browser.package = pkgs.chromium;
+      desktop.chromium.primary = true;
+      desktop.foot.primary = true;
       desktop-session = {
         compositors = ["niri" "umbriel"];
-        terminalPackage = pkgs.foot;
         autostart = lib.mkBefore ["common-start"];
         niri.renderDrmDevice = lib.mkDefault "/dev/dri/default-device";
       };
@@ -78,7 +78,11 @@
   clean = (evaluate modules.nh-clean).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
-  desktop = (evaluate modules.desktop).config;
+  desktop =
+    (evaluate {
+      imports = [modules.desktop self.modules.nixos.foot];
+      desktop.foot.primary = true;
+    }).config;
   services = configured.systemd.user.services;
   graphics = configured.hardware.graphics;
   hybrid = packages: packages.intel-vaapi-driver.override {enableHybridCodec = true;};
@@ -95,7 +99,7 @@ in
   assert configured.users.users.alice.shell == pkgs.bashInteractive;
   assert configured.users.users.alice.extraGroups == ["extra"];
   assert disabled.users.users.ds2.extraGroups == ["wheel"];
-  assert configured.desktop-session.browserPackage == pkgs.chromium;
+  assert configured.desktop.browser == pkgs.chromium;
   assert configured.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
   assert lib.elem pkgs.hello configured.environment.systemPackages && !lib.elem pkgs.hello disabled.environment.systemPackages;
   assert services.rex.serviceConfig.ExecStart == "${rex}/bin/rex server run";

@@ -31,7 +31,13 @@ Import `modules.nixos.environment` outside this flake. Set `features.environment
 
 The bundle passes `preferences.user.fullname` to Git and jj as a default for `user.name`. It does not set an email or export author variables. A standalone shell supplied through `environment.shellPackage` owns its own tools and settings. See [Git and jj defaults](../docs/README.md#git-и-jj).
 
-Other package defaults can be overridden through `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `desktop-session.browserPackage`, and `programs.browsec.package`. The `browser` module installs the selected package and sets `BROWSER` unless the package is `null`. The `zen-browser` module and `programs.zen-browser.package` remain compatible. The desktop session passes its Quickshell package to both compositors. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
+### Desktop programs
+
+Outside this flake, import a terminal module alongside `nixosModules.desktop-session`, for example `modules.nixos.foot` with `desktop.foot.primary = true;`. Other choices are `modules.nixos.ghostty`, `modules.nixos.zen` and `modules.nixos.chromium`. Hosts in this flake import these program modules automatically. See [Gru](../hosts/gru/default.nix) for selection. Use each program's `package` option in a NixOS module to substitute a package.
+
+For another terminal, follow [Foot](features/foot.nix). Its module supplies `desktop.terminal` with a package and an argument list. A browser supplies `desktop.browser` with a package. A program can be installed without claiming either role. A primary program with explicit `enable = false` stays in the closure for direct invocation but is not added to the system profile.
+
+The desktop session passes `desktop-session.quickshellPackage` to both compositors. Override `programs.browsec.package` to change the GUI package. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
 

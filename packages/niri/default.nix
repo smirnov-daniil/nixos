@@ -38,7 +38,7 @@
       };
       browserPackage = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
-        default = roles.defaultBrowser selfpkgs;
+        default = selfpkgs.zen-browser-plain;
       };
       quickshell = lib.mkOption {
         type = lib.types.package;

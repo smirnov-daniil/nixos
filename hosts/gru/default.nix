@@ -5,6 +5,8 @@
   security.polkit.enablePkexecWrapper = true;
   time.timeZone = "Europe/Moscow";
 
+  desktop.ghostty.primary = true;
+  desktop.zen.primary = true;
   desktop-session.compositors = ["niri"];
   desktop-session.loginManager = "greetd";
   programs.solaar.enable = true;

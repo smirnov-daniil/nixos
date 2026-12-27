@@ -12,9 +12,12 @@
   packages = self.packages.${system};
   selected = variant {
     features.display-mirror.shortcut = null;
+    desktop.ghostty.package = pkgs.foot;
+    desktop.zen = {
+      primary = true;
+      package = pkgs.chromium;
+    };
     desktop-session = {
-      terminalPackage = pkgs.foot;
-      browserPackage = pkgs.chromium;
       compositors = ["niri" "umbriel"];
       shortcuts = {
         history = [];
@@ -25,6 +28,8 @@
   };
   external = variant {
     features.display-mirror.enable = lib.mkForce false;
+    desktop.ghostty.primary = false;
+    desktop.foot.primary = true;
     desktop-session = {
       compositors = ["niri" "umbriel"];
       notifications = "mako";
@@ -32,9 +37,18 @@
         lockAfter = 41;
         blankAfter = 81;
       };
-      terminalPackage = pkgs.foot;
       quickshellPackage = packages.quickshellWrapped;
-      browserPackage = null;
+    };
+  };
+  separate = variant {
+    desktop = {
+      ghostty.enable = false;
+      foot.enable = true;
+      zen = {
+        primary = true;
+        enable = false;
+      };
+      chromium.enable = true;
     };
   };
   panel = external.desktop-session.quickshellPackage;
@@ -111,8 +125,13 @@ in
   assert primary.desktop-session.shortcuts.history == ["Mod+N"];
   assert panel.quickshellBase == pkgs.quickshell;
   assert external.desktop-session.shortcuts.history == [];
-  assert primary.desktop-session.terminalPackage == packages.ghostty;
-  assert primary.desktop-session.browserPackage == packages.zen-browser-plain;
+  assert separate.environment.sessionVariables.TERMINAL == lib.getExe packages.ghostty;
+  assert separate.environment.sessionVariables.BROWSER == lib.getExe packages.zen-browser-plain;
+  assert lib.all (pkg: lib.elem pkg separate.environment.systemPackages) [pkgs.foot pkgs.chromium];
+  assert !lib.any (pkg: lib.elem pkg separate.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
+  assert primary.desktop.terminal.package == packages.ghostty;
+  assert primary.desktop.browser == packages.zen-browser-plain;
+  assert lib.all (pkg: lib.elem pkg primary.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
   assert primary.desktop-session.keyboard
   == {
     layout = "us,ru";
@@ -124,7 +143,7 @@ in
   assert keys.workspaceNames == ["w0" "w1" "w2" "w3" "w4" "w5" "w6" "w7" "w8" "w9"];
   assert selected.environment.sessionVariables.TERMINAL == terminal;
   assert selected.environment.sessionVariables.BROWSER == browser;
-  assert selected.programs.zen-browser.package == pkgs.chromium;
+  assert selected.desktop.browser == pkgs.chromium;
   assert lib.all (pkg: lib.elem pkg selected.environment.systemPackages) [pkgs.foot pkgs.chromium];
   assert !lib.any (pkg: lib.elem pkg selected.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
   assert alternative.desktop-session.webApps == [];

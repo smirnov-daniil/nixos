@@ -15,6 +15,7 @@
   minimal = {
     profiles.system.enable = true;
     profiles.personal.enable = true;
+    desktop.ghostty.primary = true;
     desktop-session.compositors = ["umbriel"];
   };
   fixture =

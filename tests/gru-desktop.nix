@@ -16,10 +16,15 @@
         inherit system;
         modules = [
           self.nixosModules.desktop-session
+          self.modules.nixos.ghostty
+          self.modules.nixos.foot
+          self.modules.nixos.zen
+          self.modules.nixos.chromium
           self.nixosModules.apps
           self.nixosModules.gtk
           self.nixosModules.display-mirror
           {
+            desktop.ghostty.primary = lib.mkDefault true;
             boot.isContainer = true;
             system.stateVersion = "25.11";
             nixpkgs.config.allowUnfree = true;
@@ -36,9 +41,14 @@
     forward = ordered ["niri" "umbriel"];
     invalid = compositors: !(builtins.tryEval (builtins.deepSeq (ordered compositors).desktop-session.compositors true)).success;
     configToml = cfg: cfg.environment.etc."xdg/umbriel/config.toml".source;
-    primary = variant {};
+    primary = variant {desktop.zen.primary = true;};
     both = variant {
-      programs.zen-browser.package = pkgs.chromium;
+      desktop.chromium.primary = true;
+      desktop.ghostty.primary = false;
+      desktop.foot = {
+        primary = true;
+        execArgs = ["--title=Menu item" "-e"];
+      };
       features.apps = {
         enable = true;
         packages.telegram = pkgs.hello;
@@ -46,9 +56,7 @@
       };
       desktop-session = {
         compositors = ["niri" "umbriel"];
-        terminalPackage = pkgs.foot;
         quickshellPackage = pkgs.quickshell;
-        terminalExecArgs = ["--title=Menu item" "-e"];
         icons = {
           name = "Adwaita";
           package = pkgs.adwaita-icon-theme;
@@ -81,11 +89,15 @@
       desktop-session = {
         compositors = ["umbriel"];
         loginManager = "ly";
-        browserPackage = null;
         audioPackage = null;
       };
     };
-    failed = settings: !(builtins.tryEval ((variant {desktop-session = settings;}).programs.niri.package.drvPath)).success;
+    rejected = options: !(builtins.tryEval (variant options).programs.niri.package.drvPath).success;
+    failed = settings:
+      rejected {
+        desktop.zen.primary = true;
+        desktop-session = settings;
+      };
     niri = primary.programs.niri.package;
     other = both.programs.niri.package;
     sessions = both.services.displayManager.sessionData.desktops;
@@ -100,17 +112,16 @@
     };
     checks.desktop-login-vm = import ./packages/quickshell/_login.nix {
       inherit pkgs;
-      desktopSession = self.nixosModules.desktop-session;
+      desktopSession.imports = [self.nixosModules.desktop-session self.modules.nixos.foot];
     };
     checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
       inherit pkgs;
       session = variant {
         features.display-mirror.enable = lib.mkForce false;
-        desktop-session = {
-          compositors = ["umbriel"];
-          terminalPackage = pkgs.foot;
-          browserPackage = pkgs.foot;
-        };
+        desktop.ghostty.primary = false;
+        desktop.foot.primary = true;
+        desktop.browser = pkgs.foot;
+        desktop-session.compositors = ["umbriel"];
       };
     };
     checks.gru-desktop = assert gru.programs.niri.enable == lib.elem "niri" host.compositors;
@@ -130,7 +141,7 @@
     assert primary.programs.niri.enable && !primary.programs.umbriel.enable;
     assert lib.hasInfix "--kb-sessions 2" both.services.greetd.settings.default_session.command;
     assert both.services.displayManager.defaultSession == "niri";
-    assert both.desktop-session.browserPackage == pkgs.chromium;
+    assert both.desktop.browser == pkgs.chromium;
     assert lib.elem pkgs.hello both.environment.systemPackages && !lib.elem pkgs.mpv both.environment.systemPackages;
     assert failed {notifications = "unknown";};
     assert failed {
@@ -167,9 +178,12 @@
           }
         ];
       }) ["ц" "Ц" "ва"];
-    assert failed {
-      shortcuts.browser = "Mod+B";
-      browserPackage = null;
+    assert rejected {desktop-session.shortcuts.browser = "Mod+B";};
+    assert rejected {desktop.ghostty.primary = false;};
+    assert rejected {desktop.foot.primary = true;};
+    assert rejected {
+      desktop.zen.primary = true;
+      desktop.chromium.primary = true;
     };
     assert failed {
       webApps = [

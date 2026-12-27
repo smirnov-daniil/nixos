@@ -296,14 +296,14 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 [Gru](hosts/gru/default.nix) starts Niri through greetd. Set `desktop-session.compositors = ["umbriel" "niri"];` to install both and make Umbriel the default. Set `desktop-session.compositors = ["umbriel"];` to drop Niri, its render device, kanshi and the mirror shortcut. Set `desktop-session.notifications = "mako";` for an external notification server.
 
-Use the same options in a NixOS module. Package values belong in a module, not in the host's literal `default.nix`:
+To replace Gru's Ghostty and Zen selections with Foot and Chromium, use these literal host options:
 
 ```nix
+desktop.foot.primary = true;
+desktop.chromium.primary = true;
 desktop-session = {
   compositors = ["niri" "umbriel"];
   loginManager = "greetd";
-  terminalPackage = pkgs.foot;
-  browserPackage = pkgs.chromium;
   keyboard.modifier = "Super";
   shortcuts.menu = "Mod+I";
 };
@@ -311,7 +311,9 @@ desktop-session = {
 
 Press F2 in tuigreet to pick another installed session. Set `desktop-session.loginManager = "ly";` on Gru to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
 
-The [terminal and browser adapters](packages/_desktop-roles.nix) use the configured executables. The defaults are Ghostty and Zen. The terminal shortcut runs the executable alone. Quickshell adds `terminalExecArgs` (default `["-e"]`) before a terminal application's arguments. `browserPackage = null` omits the browser package, `BROWSER` and web apps. `programs.zen-browser.package` is an alias for the same option.
+Choose one primary terminal and at most one primary browser. Setting `primary = true` installs the program by default. Set `enable = false` on that program to keep its absolute command without adding it to the system profile. Set only `enable = true` to install a second program without selecting it. With no primary browser, the session omits `BROWSER` and web apps.
+
+The terminal shortcut starts the executable alone. Quickshell inserts the selected terminal's `execArgs` before the child command, for example `desktop.foot.execArgs = ["--title=Menu item" "-e"];`. See [desktop program modules](nixos/README.md#desktop-programs).
 
 Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. Set a shortcut to one key, a list of alternatives or `[]` to remove the binding without hiding the menu entry. The [menu and fallback](packages/_desktop-actions.nix) use the same commands as the shortcuts. Duplicate combinations, repeated modifiers and shortcuts for unavailable applications fail evaluation. The check resolves modifier and wheel aliases. Use one lowercase Russian or Latin letter or digit for each `webApps` entry's `ru` key. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent.
 

@@ -33,7 +33,7 @@
     leaves = removeAttrs self.nixosModules (builtins.attrNames aggregates ++ hostModules);
     aggregates = {
       base = self.nixosModules.base;
-      desktop = self.nixosModules.desktop;
+      desktop = withTerminal self.nixosModules.desktop;
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
     };
@@ -44,7 +44,12 @@
     services = lib.filter (lib.hasPrefix "sanctum-") (builtins.attrNames (removeAttrs leaves extensions));
     unregistered = lib.subtractLists (builtins.attrNames sanctumLeaves) services;
     keys = map (module: module.key) (builtins.attrValues self.nixosModules);
+    withTerminal = module: {
+      imports = [module self.modules.nixos.foot];
+      desktop.foot.primary = true;
+    };
     composition = evaluationCheck "composition" {
+      desktop.foot.primary = true;
       features.environment.enable = true;
       imports = with self.nixosModules; [
         self.modules.nixos.environment
@@ -53,8 +58,8 @@
         net
         desktop
         desktop-session
-        browser
-        zen-browser
+        self.modules.nixos.foot
+        self.modules.nixos.zen
         deploy-rs
         deploy-rs-initiator
         sanctum
@@ -233,7 +238,14 @@
           name = "nixos-module-${name}";
           value = evaluationCheck name module;
         })
-        (lib.zipAttrs [leaves self.modules.nixos]))
+        (lib.zipAttrs [
+          (leaves
+            // {
+              desktop-session = withTerminal leaves.desktop-session;
+              desktop-components = withTerminal leaves.desktop-components;
+            })
+          self.modules.nixos
+        ]))
       (lib.mapAttrs' (name: module: {
           name = "nixos-aggregate-${name}";
           value = evaluationCheck "aggregate-${name}" module;

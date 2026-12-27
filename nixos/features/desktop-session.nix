@@ -24,19 +24,23 @@
       if config.features.apps.enable or false
       then config.features.apps.packages.telegram
       else null;
-    roles = import ../../packages/_desktop-roles.nix {inherit lib;};
-    selected = roles.terminal (lib.getExe cfg.terminalPackage) cfg.terminalExecArgs;
+    selected =
+      if config.desktop.terminal == null
+      then throw "A desktop session requires a primary terminal."
+      else config.desktop.terminal;
     terminal = selected.exe;
     terminalCommand = selected.command;
+    browserPackage = config.desktop.browser;
     useGreetd = cfg.loginManager == "greetd";
     sessions = config.services.displayManager.sessionData.desktops;
     umbriel = config.programs.umbriel.package;
     render = import ../../packages/_desktop-sessions.nix {
       inherit pkgs lib self inputs umbriel;
-      inherit (cfg) compositors keyboard shortcuts cursor terminalExecArgs autostart niri;
+      inherit (cfg) compositors keyboard shortcuts cursor autostart niri;
+      terminalExecArgs = selected.execArgs;
       actions = {
-        inherit terminal telegramPackage;
-        inherit (cfg) browserPackage webApps audioPackage;
+        inherit terminal telegramPackage browserPackage;
+        inherit (cfg) webApps audioPackage;
         quickshell = cfg.quickshellPackage;
       };
       idle = lib.genAttrs render.names idle;
@@ -46,12 +50,12 @@
       settings = cfg.idle;
     };
   in {
-    imports = [self.nixosModules.preferences self.nixosModules.browser self.nixosModules.appearance];
+    imports = [self.nixosModules.preferences self.modules.nixos.terminal self.modules.nixos.browser self.nixosModules.appearance];
 
     options."desktop-session" = {
       inherit (keys) shortcuts;
-      inherit (shared) keyboard terminalExecArgs audioPackage;
-      webApps = shared.webApps cfg.browserPackage;
+      inherit (shared) keyboard audioPackage;
+      webApps = shared.webApps browserPackage;
       compositors = lib.mkOption {
         type = lib.types.nonEmptyListOf (lib.types.enum render.names);
         apply = sessions: assert lib.assertMsg (lib.allUnique sessions) "desktop-session.compositors must not contain duplicates"; sessions;
@@ -75,10 +79,6 @@
       loginManager = lib.mkOption {
         type = lib.types.enum ["greetd" "ly"];
         default = "greetd";
-      };
-      terminalPackage = lib.mkOption {
-        type = lib.types.package;
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.terminal;
       };
       quickshellPackage = lib.mkOption {
         type = lib.types.package;
@@ -117,14 +117,7 @@
         soteria.enable = true;
       };
 
-      environment.sessionVariables = {
-        TERMINAL = terminal;
-        FLAKE_TERMINAL_COMMAND = lib.escapeShellArgs terminalCommand;
-      };
-      environment.systemPackages = [
-        cfg.terminalPackage
-        cfg.quickshellPackage
-      ];
+      environment.systemPackages = [cfg.quickshellPackage];
 
       services = {
         displayManager = {

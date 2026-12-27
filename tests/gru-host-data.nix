@@ -50,9 +50,9 @@
       && niriActive cfg;
     changed =
       (variant {
+        desktop.ghostty.primary = false;
+        desktop.foot.primary = true;
         desktop-session = {
-          terminalPackage = pkgs.foot;
-          browserPackage = null;
           notifications = "mako";
         };
         zramSwap.enable = false;
@@ -62,7 +62,7 @@
       }).config;
     first = variant {
       desktop-session.compositors = ["niri"];
-      desktop-session.browserPackage = pkgs.chromium;
+      desktop.chromium.primary = true;
       zramSwap.enable = true;
       features.deploy-rs.initiator.enable = true;
       security.polkit.enablePkexecWrapper = true;
@@ -81,8 +81,8 @@
     assert lib.all checkOrder [["niri" "umbriel"] ["umbriel" "niri"]];
     assert niriActive niri && noMirror manual && manual.desktop-session.niri.renderDrmDevice != null;
     assert noMirror switched && switched.desktop-session.niri.renderDrmDevice == null;
-    assert niri.desktop-session.terminalPackage == self.packages.${system}.ghostty;
-    assert niri.desktop-session.browserPackage == pkgs.chromium && niri.environment.sessionVariables.BROWSER == lib.getExe pkgs.chromium;
+    assert niri.desktop.terminal.package == self.packages.${system}.ghostty;
+    assert niri.desktop.browser == pkgs.chromium && niri.environment.sessionVariables.BROWSER == lib.getExe pkgs.chromium;
     assert niri.security.wrappers.pkexec.enable && niri.security.wrappers.pkexec.setuid && !(niri.desktop-session.quickshellPackage ? notificationDaemon);
     assert !(niri.networking.networkmanager.ensureProfiles.profiles ? wg0) && !(niri.sops.secrets ? "wireguard/wg0-env");
     assert noMirror changed && changed.desktop-session.niri.renderDrmDevice == null;
@@ -90,8 +90,8 @@
     assert !changed.security.polkit.enablePkexecWrapper && !changed.security.wrappers.pkexec.enable;
     assert changed.security.polkit.enable && changed.security.soteria.enable;
     assert !(lib.elem "wheel" changed.users.users.${changed.preferences.user.name}.extraGroups);
-    assert changed.desktop-session.terminalPackage == pkgs.foot && changed.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
-    assert changed.desktop-session.browserPackage == null && !(changed.environment.sessionVariables ? BROWSER);
+    assert changed.desktop.terminal.package == pkgs.foot && changed.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
+    assert changed.desktop.browser == null && !(changed.environment.sessionVariables ? BROWSER);
     assert changed.desktop-session.quickshellPackage ? notificationDaemon;
     assert !changed.services.tailscale.enable && changed.features.mesh.link == null;
     assert changed.networking.networkmanager.ensureProfiles.profiles ? wg0 && !lib.elem "wg0" changed.networking.firewall.trustedInterfaces;

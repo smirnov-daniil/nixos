@@ -1,5 +1,7 @@
 {self, ...}: {
-  flake.nixosModules.zen-browser = {
-    imports = [self.nixosModules.browser];
+  flake.modules.nixos.zen = import ./_browser.nix {
+    inherit self;
+    name = "zen";
+    package = pkgs: self.packages.${pkgs.stdenv.hostPlatform.system}.zen-browser-plain;
   };
 }

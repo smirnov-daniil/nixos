@@ -15,11 +15,8 @@
       cores = 4;
       memorySize = 3072;
     };
-    desktop-session = {
-      inherit compositors notifications;
-      terminalPackage = pkgs.foot;
-      browserPackage = null;
-    };
+    desktop.foot.primary = true;
+    desktop-session = {inherit compositors notifications;};
     users.users.desktop = {
       uid = 1000;
       isNormalUser = true;
