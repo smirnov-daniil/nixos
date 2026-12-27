@@ -29,7 +29,7 @@ format_nix() {
 
 build_output() {
   local attribute=$1 link=$2 source
-  source=$(source_snapshot)
+  source=${3:-$(source_snapshot)}
   mkdir -p .devenv/builds
   nix build "path:$source#$attribute" --no-write-lock-file --show-trace \
     "${skinem_input_flags[@]}" --out-link "$PWD/.devenv/builds/$link"
@@ -182,10 +182,18 @@ case "$command" in
       echo 'Choose an existing host with flake-host NAME or a devenv host profile.' >&2
       exit 2
     fi
-    if [[ $host == slade ]]; then
-      build_output slade-firmware slade-firmware
+    source=$(source_snapshot)
+    routers=$(nix eval --json "path:$source#openwrtConfigurations" --no-write-lock-file \
+      "${skinem_input_flags[@]}" --apply 'builtins.attrNames')
+    platform=$(jq -er --arg host "$host" 'if index($host) then "openwrt" else "nixos" end' <<<"$routers")
+    if [[ $platform == openwrt ]]; then
+      if [[ $host != slade ]]; then
+        echo "No firmware target for OpenWrt host $host." >&2
+        exit 2
+      fi
+      build_output slade-firmware slade-firmware "$source"
     else
-      build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host"
+      build_output "nixosConfigurations.$host.config.system.build.toplevel" "host-$host" "$source"
     fi
     ;;
   upgrade)

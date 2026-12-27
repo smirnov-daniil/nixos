@@ -9,7 +9,7 @@
     system,
     ...
   }: let
-    configuration = import ../nixos/hosts/_configuration.nix {inherit lib self;};
+    configuration = import ../hosts/_configuration.nix {inherit lib self;};
     packages = self.packages.${system};
     directory = ../hosts/aku;
     host = import directory;

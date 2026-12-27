@@ -78,12 +78,18 @@
   outputs = inputs: let
     inherit (import ./tools/_sources.nix) moduleFiles;
 
+    keyed = module: module // {key = module._file;};
     outputs = inputs.flake-parts.lib.mkFlake {inherit inputs;} {
       imports = [./parts.nix ./theme.nix] ++ moduleFiles ./.;
     };
   in
     outputs
     // {
-      nixosModules = builtins.mapAttrs (_: module: module // {key = module._file;}) outputs.nixosModules;
+      nixosModules = builtins.mapAttrs (_: keyed) outputs.nixosModules;
+      modules = builtins.mapAttrs (class: modules:
+        if class == "nixos"
+        then builtins.mapAttrs (_: module: args: keyed (module args)) modules
+        else modules)
+      outputs.modules;
     };
 }

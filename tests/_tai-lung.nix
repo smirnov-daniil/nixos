@@ -10,7 +10,7 @@
   units = config.systemd.services;
   inherit (media) preferences;
   layout = import ../nixos/features/sanctum/media/_layout.nix {inherit config lib;};
-  volumes = import ../nixos/hosts/tai-lung/_volumes.nix {inherit lib;};
+  volumes = import ../hosts/tai-lung/_volumes.nix {inherit lib;};
   operator = config.preferences.user.name;
   deploy = config.features.deploy-rs.server;
   account = config.users.users.${deploy.user};

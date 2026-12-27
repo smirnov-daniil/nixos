@@ -63,6 +63,7 @@
     };
     inventory = assert lib.assertMsg (lib.allUnique keys) "NixOS modules must have distinct import keys.";
     assert lib.assertMsg (hostNames == lib.sort builtins.lessThan (builtins.attrNames self.nixosConfigurations ++ builtins.attrNames self.openwrtConfigurations)) "Host profiles must match NixOS and OpenWrt configurations";
+    assert builtins.deepSeq self.openwrtConfigurations true;
     assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
     assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate entry in Sanctum serviceNames.";
@@ -225,28 +226,29 @@
       );
     hostsForSystem = lib.filterAttrs (_: host: host.pkgs.stdenv.hostPlatform.system == system) self.nixosConfigurations;
   in {
-    checks =
-      lib.mapAttrs' (name: module: {
-        name = "nixos-module-${name}";
-        value = evaluationCheck name module;
-      })
-      leaves
-      // lib.mapAttrs' (name: module: {
-        name = "nixos-aggregate-${name}";
-        value = evaluationCheck "aggregate-${name}" module;
-      })
-      aggregates
-      // lib.mapAttrs' (name: module: {
-        name = "nixos-enabled-${name}";
-        value = evaluationCheck "enabled-${name}" module;
-      })
-      enabledLeaves
-      // lib.mapAttrs hostEvaluationCheck hostsForSystem
-      // {
+    checks = lib.mkMerge [
+      (lib.mapAttrs hostEvaluationCheck hostsForSystem)
+      (lib.mapAttrs' (name: module: {
+          name = "nixos-module-${name}";
+          value = evaluationCheck name module;
+        })
+        leaves)
+      (lib.mapAttrs' (name: module: {
+          name = "nixos-aggregate-${name}";
+          value = evaluationCheck "aggregate-${name}" module;
+        })
+        aggregates)
+      (lib.mapAttrs' (name: module: {
+          name = "nixos-enabled-${name}";
+          value = evaluationCheck "enabled-${name}" module;
+        })
+        enabledLeaves)
+      {
         module-compatibility = import ./_module-compatibility.nix {inherit evaluate lib pkgs self;};
         nixos-inventory = inventory;
         nixos-module-composition = composition;
         nixos-enabled-browsec = browsecAccess;
-      };
+      }
+    ];
   };
 }

@@ -9,7 +9,7 @@
 }: let
   inherit (lib) mkForce;
   cfg = node.config;
-  local = import ../nixos/hosts/tai-lung/_local.nix;
+  local = import ../hosts/tai-lung/_local.nix;
   other = {
     endpoint = "10.17.0.2";
     interface = "mesh-test";
@@ -17,14 +17,14 @@
   };
   lanNetworks = ["192.168.42.0/24"];
   sources = link: deployFrom:
-    import ../nixos/hosts/tai-lung/_ssh-sources.nix {
+    import ../hosts/tai-lung/_ssh-sources.nix {
       inherit lib lanNetworks link deployFrom;
     };
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   connect = link: networks: policy:
     extend {
-      disabledModules = [self.nixosModules.mesh-tailscale] ++ lib.optional (policy != null) ../nixos/hosts/tai-lung/_ssh.nix;
-      imports = [self.nixosModules.mesh] ++ lib.optional (policy != null) (import ../nixos/hosts/tai-lung/_ssh.nix {deployFrom = policy;});
+      disabledModules = [self.nixosModules.mesh-tailscale] ++ lib.optional (policy != null) ../hosts/tai-lung/_ssh.nix;
+      imports = [self.nixosModules.mesh] ++ lib.optional (policy != null) (import ../hosts/tai-lung/_ssh.nix {deployFrom = policy;});
       features.mesh = {inherit link;};
       features.deploy-rs.server = {
         lanNetworks = mkForce networks;

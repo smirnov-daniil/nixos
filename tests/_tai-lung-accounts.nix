@@ -6,8 +6,8 @@
   extend,
 }: let
   inherit (node) config pkgs;
-  local = import ../nixos/hosts/tai-lung/_local.nix;
-  keys = import ../nixos/hosts/tai-lung/_ssh-keys.nix {inherit lib;};
+  local = import ../hosts/tai-lung/_local.nix;
+  keys = import ../hosts/tai-lung/_ssh-keys.nix {inherit lib;};
   selected = keys.resolve local.sshKeys;
   original = {
     admin = ["server"];
@@ -46,8 +46,8 @@
     assert !deploy.enable || (users.${deploy.user}.isNormalUser && users.${deploy.user}.extraGroups == ["wheel"] && users.${deploy.user}.hashedPassword == "!" && users.${deploy.user}.openssh.authorizedKeys.keys == deploy.authorizedKeys);
     assert !ctx.sanctum.git.enable || (users.git.isSystemUser && users.git.extraGroups == [] && users.git.openssh.authorizedKeys.keys == ctx.sanctum.git.authorizedKeys); true;
 in
-  assert initial.admin == [(public ../nixos/hosts/tai-lung/keys/server.pub)];
-  assert initial.deploy == [(public ../nixos/hosts/tai-lung/keys/deploy.pub)];
+  assert initial.admin == [(public ../hosts/tai-lung/keys/server.pub)];
+  assert initial.deploy == [(public ../hosts/tai-lung/keys/deploy.pub)];
   assert initial.git == [] && initial.operator == [] && keys.distinct initial;
   assert rejects (original // {admin = [];});
   assert rejects (original // {deploy = ["../server"];});

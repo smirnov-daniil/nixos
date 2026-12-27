@@ -8,7 +8,7 @@
   local,
   settings,
 }: let
-  validate = import ../../../lib/settings.nix {inherit lib;};
+  validate = import ../../lib/settings.nix {inherit lib;};
   direct =
     validate [
       "networking.wan"
@@ -38,18 +38,12 @@
         then "tai-lung"
         else null
       )) "Invalid Slade local.dnsHost"; {
-      features.ssh.authorizedKey = ../../../packages/rd05/slade/admin.pub;
-      firmware.publicKey = ../../../packages/rd05/slade/firmware.pub;
+      features.ssh.authorizedKey = ../../packages/rd05/slade/admin.pub;
+      firmware.publicKey = ../../packages/rd05/slade/firmware.pub;
     };
   components = {
-    home-lan = {config, ...}: {
-      networking = {
-        lan = import ../../../lib/lan-plan.nix {inherit lib;} (import ../../../profiles/home-lan.nix);
-        hostName = "slade";
-      };
-      features.dhcp.leaseHours = config.networking.lan.leaseHours;
-    };
-    sanctum-dns = import ../../features/_sanctum-dns.nix {
+    home-lan.networking.lan = import ../../profiles/home-lan.nix;
+    sanctum-dns = import ../../openwrt/features/_sanctum-dns.nix {
       host = local.dnsHost;
       server = nixosConfigurations.${local.dnsHost}.config;
     };

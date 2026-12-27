@@ -28,8 +28,7 @@ let
       else [];
   in
     builtins.concatMap visit (builtins.attrNames entries);
-  legacyHosts = ["tai-lung"];
-  layoutRoots = ["hosts" "profiles" "nixos" "openwrt" "packages"];
+  layoutRoots = ["modules" "hosts" "profiles" "nixos" "openwrt" "packages"];
   isNix = path: builtins.match ".*\\.nix" (builtins.baseNameOf path) != null;
   outsideSecrets = path: builtins.baseNameOf path != "secrets" || builtins.baseNameOf (builtins.dirOf (builtins.dirOf path)) != "hosts";
   nixFiles = root: builtins.filter isNix (sourceFiles outsideSecrets root);
@@ -53,19 +52,15 @@ let
     then nixFiles (root + "/${name}")
     else [];
 in {
-  inherit nixFiles sourceFiles layoutRoots hostNames legacyHosts validHostName outsideSecrets;
+  inherit nixFiles sourceFiles layoutRoots hostNames validHostName outsideSecrets;
 
   dataFiles = root:
     under root "profiles"
     ++ map (name: root + "/hosts/${name}/default.nix")
-    (builtins.filter (name: !builtins.elem name legacyHosts) (hostNames root));
+    (hostNames root);
 
   moduleFiles = root: let
-    legacy =
-      if (builtins.readDir root).hosts or null == "directory"
-      then builtins.concatMap (under (root + "/hosts")) legacyHosts
-      else [];
-    files = under root "tests" ++ legacy ++ under root "nixos" ++ under root "packages";
+    files = under root "tests" ++ under root "modules" ++ under root "nixos" ++ under root "packages";
   in
     builtins.filter (path: let
       name = builtins.baseNameOf path;

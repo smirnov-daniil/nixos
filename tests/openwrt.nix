@@ -6,7 +6,7 @@
   perSystem = {pkgs, ...}: let
     inherit (self.openwrtConfigurations) slade;
     data = import ../hosts/slade;
-    fromData = import ../openwrt/hosts/slade/configuration.nix {
+    fromData = import ../hosts/slade/configuration.nix {
       inherit lib;
       inherit (self) nixosConfigurations;
     };
@@ -28,7 +28,7 @@
         allowedNetworks = [];
       };
       configuration =
-        import ../openwrt/hosts/slade/configuration.nix {
+        import ../hosts/slade/configuration.nix {
           inherit lib;
           nixosConfigurations.tai-lung.config = {
             services.nginx.virtualHosts = lib.genAttrs ["public.example.org" "disabled.example.org"] (_: {});
@@ -88,6 +88,7 @@
       }
     ];
     invalid = [
+      {networking.lan = lib.mkForce (slade.plan // {gateway = "192.168.42.1";});}
       {features.dns.overrides."example.org" = "unknown";}
       {features.dns.overrides."bad'.example.org" = "gru";}
       {features.dns.overrides."*.example.org" = "gru";}
@@ -118,6 +119,7 @@
     assert lib.all (changes: !(builtins.tryEval (evaluateData changes)).success) invalidData;
     assert !(self.nixosConfigurations ? slade);
     assert slade.plan.hostname == "slade";
+    assert (evaluate {networking.lan = lib.mkForce (import ../profiles/home-lan.nix);}).plan == slade.plan;
     assert withoutDNS.config.features.dns.overrides == {};
     assert dnsRecords (nginx // {enable = false;}) == {};
     assert dnsRecords (nginx // {sshOverTls.enable = false;}) == public;

@@ -32,7 +32,7 @@ devenv --profile gru tasks run flake:host # build Gru, never switch it
 
 `flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `kakoune-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
 
-Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. Each `hosts/<name>/default.nix` creates a devenv profile that selects the default host for `flake-host`. An explicit argument overrides the profile. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
+Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. Each `hosts/<name>/default.nix` creates a devenv profile that selects the default host for `flake-host`. An explicit argument overrides the profile. `flake-host` builds a NixOS toplevel or the explicitly supported `slade-firmware` for Slade. Other OpenWrt hosts can be evaluated but have no firmware target. `rd05-firmware` is a lab image, never a host target. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
 Checks and builds use a filtered source snapshot. An explicit `FLAKE_SKINEM_SOURCE` applies the same filter to an absolute local checkout, including for deployment. Unset it to use the locked revision. It includes new/uncommitted sources and `.sops.yaml`, but excludes VCS metadata, `.devenv`, `.direnv`, local overrides, `.env` and `.env.*`, build result links, `.tasks` and `node_modules`. The filter also skips hidden files and directories except `.github`, `.gitignore`, SOPS policies under `secrets/`, and declared project resources. Under `.pi/`, `.agents/` and `.claude/`, only project resources listed in `tools/_sources.nix` are included (such as skills and handwritten Claude commands). Keep plaintext credentials outside the source tree; this filter is not a general secret scanner. `devenv.local.nix` and `devenv.local.yaml` are ignored personal overrides. No services or containers are needed for maintaining this repository, so use `devenv shell` and tasks, not `devenv up`.
 
@@ -228,7 +228,7 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 
 ## Architecture
 
-`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively under `tests/`, `nixos/` and `packages/`. During migration it also imports the old module trees listed in `legacyHosts` under `hosts/`. Remove a host from that list when converting it. New hosts are data, not modules. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
+`flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules recursively under `tests/`, `modules/`, `nixos/` and `packages/`. [Host discovery](hosts/_hosts.nix) handles `hosts/` separately. It skips `flake.nix`, `devenv.nix`, underscore-prefixed helpers, hidden paths, local overrides, generated state, `node_modules` and symlinks. Formatting still covers helpers and Nix sources outside the module roots.
 
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and must be imported explicitly.
@@ -242,7 +242,7 @@ Repository layout:
 
 - `hosts/<name>/default.nix`: host choices and facts. Keep encrypted files (`secrets.yaml` or `*.enc.yaml`) and SOPS/SecretSpec policy in `hosts/<name>/secrets/`. The layout check inspects names only. Discovery and formatting skip this directory.
 - `profiles/*.nix`: shared data, imported explicitly by the component using it.
-- `nixos/hosts/<name>/`: machine-specific modules and exports. OpenWrt uses explicit imports under `openwrt/`.
+- `hosts/<name>/hardware.nix`: machine hardware. Keep Disko and local bindings beside it. Only a static hardware module with `_class = "openwrt"` selects the OpenWrt evaluator. Its LAN hostname must match the directory.
 - `nixos/base/`: shared options and minimal foundations.
 - `nixos/features/`: independently reusable NixOS features and compatibility aggregates.
 - `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime; personal Pi resources live in a separate local package.
@@ -263,7 +263,7 @@ See [the catalog](docs/catalog.md) for exact output names and [nixos/README.md](
 
 In the change description, identify the setting owner and the behavior you verified. Include the recovery procedure for changes to persistent state. For temporary workarounds, record the upstream limitation and the condition for removal.
 
-The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` without private inputs. It checks test placement under both platforms, packages, hosts and profiles. The [data check](tests/tools/test_data.py) parses profile and migrated host files with tree-sitter-nix and Nix, without importing them. Run `devenv shell flake-test module-compatibility` to test external module overrides. The check skips hidden files and symlinks like module discovery. Review inline scripts and state changes manually.
+The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` without private inputs. It checks test placement under both platforms, packages, hosts and profiles. The [data check](tests/tools/test_data.py) parses profile and host data with tree-sitter-nix and Nix, without importing them. Run `devenv shell flake-test module-compatibility` to test external module overrides. The check skips hidden files and symlinks like module discovery. Review inline scripts and state changes manually.
 
 ### Package map
 
@@ -327,22 +327,23 @@ The `gru-desktop` check validates both configs and alternate applications. `quic
 
 For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.nix` and add the name to `serviceNames` in [the Sanctum aggregate](nixos/features/sanctum/default.nix). That list also generates both module checks. Skip the manual `enabledLeaves` fixture below.
 
-For other features, create `nixos/features/<name>.nix` as a flake-parts module:
+For an opt-in feature, create `modules/banner.nix` as a flake-parts module:
 
 ```nix
 {self, ...}: {
-  flake.nixosModules.example = {
+  flake.nixosModules.banner = self.modules.nixos.banner;
+  flake.modules.nixos.banner = {
     config,
     lib,
     pkgs,
     ...
   }: let
-    cfg = config.features.example;
+    cfg = config.features.banner;
   in {
-    options.features.example.enable = lib.mkEnableOption "example";
+    options.features.banner.enable = lib.mkEnableOption "banner";
 
     config = lib.mkIf cfg.enable {
-      environment.systemPackages = [pkgs.example];
+      environment.systemPackages = [pkgs.figlet];
     };
   };
 }
@@ -355,7 +356,7 @@ Then:
 3. [Module checks](tests/nixos-modules.nix) discover exported leaves automatically. Register only aggregate modules under `aggregates`.
 4. Add an `enabledLeaves` fixture when its enabled configuration should be evaluated too.
 5. Add it to an aggregate only when every consumer of that aggregate should receive it.
-6. Import it from the selected host's `<host>-configuration` module and enable its options there.
+6. Set `features.banner.enable = true;` on the selected host. `flake.modules.nixos` is already imported. The separate `nixosModules` export allows standalone use.
 
 Run `devenv shell flake-test nixos-inventory` to check the Sanctum registry, aggregate exports and three module names per host. To evaluate the new module itself, run `devenv shell flake-test nixos-module-<name>` and, if applicable, `devenv shell flake-test nixos-enabled-<name>`.
 
@@ -408,7 +409,7 @@ The `f` picker, Zsh's Ctrl-T and Kakoune's file/grep pickers use themed bat prev
 
 ### OpenWrt
 
-The [Slade export](openwrt/hosts/slade/default.nix) composes [hardware](openwrt/hosts/slade/hardware.nix) and [configuration](openwrt/hosts/slade/configuration.nix) with `lib.evalModules`. Only the Realtek RD05 backend is supported. The shared [LAN data](profiles/home-lan.nix) sets addresses and DHCP policy. The [plan](lib/lan-plan.nix) validates them and derives the same gateway and CIDR for Slade and Tai Lung. Change Wi-Fi, DNS, SSH password authentication and TCP forwards in [Slade data](hosts/slade/default.nix), and DHCP lease duration in the LAN data. The [Sanctum DNS integration](openwrt/features/_sanctum-dns.nix) looks up enabled services with an nginx virtual host and checks their access lists against the final LAN subnet. Run `devenv shell flake-test openwrt-slade` and `devenv tasks run rd05:net-test`. Applying settings requires the current administrator key and a second SSH connection for confirmation. Before applying any changes, Slade compares the staged `wireless` file, including the passphrase from SOPS, with the current file. If they differ and Gru is not connected through `eno2`, Slade rejects the entire deployment. SSH password authentication is disabled by the settings deployment, not by the signed image.
+The [Slade export](hosts/_hosts.nix) composes [hardware](hosts/slade/hardware.nix) and [configuration](hosts/slade/configuration.nix) with `lib.evalModules`. Only the Realtek RD05 backend is supported. The shared [LAN data](profiles/home-lan.nix) sets addresses and DHCP policy. Set `networking.lan` to these input values, not independently chosen IP addresses. Existing complete plans are accepted only if they match the derived plan. The [plan](lib/lan-plan.nix) validates them and derives the same gateway and CIDR for Slade and Tai Lung. Change Wi-Fi, DNS, SSH password authentication and TCP forwards in [Slade data](hosts/slade/default.nix), and DHCP lease duration in the LAN data. The [Sanctum DNS integration](openwrt/features/_sanctum-dns.nix) looks up enabled services with an nginx virtual host and checks their access lists against the final LAN subnet. Run `devenv shell flake-test openwrt-slade` and `devenv tasks run rd05:net-test`. Applying settings requires the current administrator key and a second SSH connection for confirmation. Before applying any changes, Slade compares the staged `wireless` file, including the passphrase from SOPS, with the current file. If they differ and Gru is not connected through `eno2`, Slade rejects the entire deployment. SSH password authentication is disabled by the settings deployment, not by the signed image.
 
 `firmware.packages` lists required packages in addition to the pinned board baseline. Adding a package requests a built-in OpenWrt package, not an opkg installation at deployment time. Review the dependency archives and update the pinned `firmware.configHash` for changed defconfigs. Missing required packages in ROM block deployment. This check is not a full comparison of kernel or package versions. New board settings, package contents or trust keys require a separate release. Use `nix eval --json .#openwrtConfigurations.slade.config.features` to inspect the public configuration. Do not put secret values in Nix.
 
@@ -418,61 +419,24 @@ Create `hosts/example/default.nix` with literal data:
 
 ```nix
 {
-  platform = "nixos";
-  settings.system.stateVersion = "25.11";
+  system.stateVersion = "25.11";
 }
 ```
 
-Under `nixos/hosts/example/`, create three files. Separate files give each exported module a distinct import key. `configuration.nix` reads the data:
-
-```nix
-{lib, self, ...}: {
-  flake.nixosModules.example-configuration = import ../_configuration.nix {inherit lib self;} {
-    directory = ../../../hosts/example;
-  };
-}
-```
-
-The [NixOS adapter](nixos/hosts/_configuration.nix) derives `networking.hostName` from the directory. It accepts known `profiles` and `modules`, checks each source's `settings` separately and rejects duplicate settings. A host can replace a profile's `roles.shell` with `"bash"`; two profiles cannot define the same role. Profiles cannot set `local`, import other profiles or grant groups. See [Aku](hosts/aku/default.nix) for WSL and Incus, [Gru](hosts/gru/default.nix) for desktop roles and [the access rules](nixos/README.md#host-profiles) before adding a host.
-
-Wrap generated hardware configuration as another flake-parts module in `hardware.nix`:
+Add `hosts/example/hardware.nix`. For an evaluation-only container:
 
 ```nix
 {
-  flake.nixosModules.example-hardware = {config, lib, modulesPath, ...}: {
-    imports = [(modulesPath + "/installer/scan/not-detected.nix")];
-  };
+  boot.isContainer = true;
+  nixpkgs.hostPlatform = "x86_64-linux";
 }
 ```
 
-Do not copy raw `nixos-generate-config` output over `hardware.nix` without preserving this wrapper.
+The directory supplies the host name. Choose a name free in `nixosModules` and `checks` (see [the catalog](docs/catalog.md)). The devenv profiles `ci`, `full` and `claude` are reserved. A collision fails evaluation rather than replacing an existing module or check. The loader exports `nixosConfigurations.example`, `nixosModules.example`, `example-configuration` and `example-hardware`. Host evaluation checks are automatic. An optional `_node.nix` returns a single deploy target or `null`. Only the directory name determines its key in `deploy.nodes`. Add another platform to `systems` in `parts.nix` if it needs per-system outputs.
 
-Compose the host explicitly in `nixos/hosts/example/default.nix`:
+A file under `modules/` can contribute to `flake.modules.nixos.<feature>`. Every NixOS host imports these modules. Gate additional behavior with the appropriate option. Keep modules that activate on import in `flake.nixosModules`, outside automatic imports.
 
-```nix
-{
-  inputs,
-  self,
-  ...
-}: let
-  inherit (import ../_lib.nix {inherit inputs;}) mkHost;
-  modules = [
-    self.nixosModules.example-configuration
-    self.nixosModules.example-hardware
-  ];
-in {
-  flake = {
-    nixosModules.example.imports = modules;
-    nixosConfigurations.example = mkHost {
-      modules = [self.nixosModules.example];
-    };
-  };
-}
-```
-
-The aggregate `nixosModules.example` is retained as a reusable compatibility output. The directory name, devenv profile and `nixosConfigurations` output must match. Every exported host automatically gets an evaluation check. Add host-specific assertions separately when persistence, secrets, deployment, or package-footprint invariants need protection.
-
-`mkHost` defaults to `x86_64-linux`. Pass `system` explicitly for another architecture and add that architecture to `systems` in `parts.nix` if per-system outputs are required.
+Existing machines temporarily use local `configuration.nix` adapters. See [Aku](hosts/aku/default.nix), [Gru](hosts/gru/default.nix) and [host access rules](nixos/README.md#host-profiles). Do not copy the adapters for new machines.
 
 ## Validate changes
 

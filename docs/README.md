@@ -36,21 +36,21 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 
 | Профиль | Для чего нужен | Где менять |
 | --- | --- | --- |
-| `gru` | Рабочая станция с Niri, greetd, Quickshell, гибридной графикой и клиентом deploy-rs | [Настройки](../hosts/gru/default.nix), [оборудование](../nixos/hosts/gru/hardware.nix), [рабочий стол](../README.md#desktop-sessions), [Browsec](../nixos/README.md#browsec-on-gru) |
-| `slade` | Роутер OpenWrt RD05, DHCP, DNS, Wi-Fi и firewall | [Настройки](../hosts/slade/default.nix), [оборудование](../openwrt/hosts/slade/hardware.nix), [модули](../openwrt/default.nix) |
-| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../nixos/hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
+| `gru` | Рабочая станция с Niri, greetd, Quickshell, гибридной графикой и клиентом deploy-rs | [Настройки](../hosts/gru/default.nix), [оборудование](../hosts/gru/hardware.nix), [рабочий стол](../README.md#desktop-sessions), [Browsec](../nixos/README.md#browsec-on-gru) |
+| `slade` | Роутер OpenWrt RD05, DHCP, DNS, Wi-Fi и firewall | [Настройки](../hosts/slade/default.nix), [оборудование](../hosts/slade/hardware.nix), [модули](../openwrt/default.nix) |
+| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
 | `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/default.nix), [виртуализация](../nixos/features/vm.nix) |
-| `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../nixos/hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
+| `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
 
-Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. Для новых хостов в `hosts/<имя>/default.nix` задавай только значения. Общие данные хранятся в `profiles/`, код и оборудование в каталогах соответствующей платформы. До переноса Tai Lung его модули попадают в сборку через `legacyHosts` в [правилах поиска](../tools/_sources.nix). См. [пример для NixOS](../README.md#nixos).
+Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. Для новых хостов в `hosts/<имя>/default.nix` задавай только значения. Общие данные хранятся в `profiles/`, оборудование и локальные привязки рядом с `default.nix`. [Загрузчик](../hosts/_hosts.nix) определяет платформу по `hardware.nix`. См. [пример для NixOS](../README.md#nixos).
 
 Адреса домашней сети и резервирования DHCP меняй в [общих данных LAN](../profiles/home-lan.nix). Slade и Tai Lung используют [один расчёт адресов](../lib/lan-plan.nix).
 
 ### Диски и данные
 
-[Gru](../nixos/hosts/gru/_disko.nix) и [Tai Lung](../nixos/hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
+[Gru](../hosts/gru/_disko.nix) и [Tai Lung](../hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
 
-На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../nixos/hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
+На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
 
 ### Сервисы Tai Lung
 

@@ -25,7 +25,7 @@
       };
     };
     select = secret: sourceCountry:
-      import ../nixos/hosts/gru/_bypass.nix {
+      import ../hosts/gru/_bypass.nix {
         inherit self inputs secret sourceCountry;
         providers.test = [alternate];
       };

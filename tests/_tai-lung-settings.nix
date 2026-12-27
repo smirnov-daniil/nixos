@@ -20,13 +20,11 @@
     service.User == unit && service.LoadCredential == credentials;
   deploy = self.deploy.nodes.tai-lung or null;
   target = node.config.features.deploy-rs.server;
-  deployment = config: let
-    host = import ../hosts/tai-lung/default.nix {
+  deployment = config:
+    import ../hosts/tai-lung/_node.nix {
       inherit inputs;
-      self = self // {nixosConfigurations.tai-lung = node // {inherit config;};};
+      node = node // {inherit config;};
     };
-  in
-    host.flake.deploy.nodes.tai-lung or null;
   extend = module: (node.extendModules {modules = [module];}).config;
   inherit (lib) mkForce;
   fixture = overrides:
@@ -112,7 +110,7 @@
     };
   both = music 1 2;
   selectIndexers = albums: proxy:
-    import ../nixos/hosts/tai-lung/_indexers.nix {
+    import ../hosts/tai-lung/_indexers.nix {
       inherit lib;
       prowlarr.indexers = {
         alpha = ["First" "Alias"];
@@ -145,7 +143,7 @@
     assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
     assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
       builtins.seq cfg.system.build.toplevel.drvPath true;
-  moved = import ../nixos/hosts/tai-lung/_media-storage.nix {
+  moved = import ../hosts/tai-lung/_media-storage.nix {
     volumes = {
       media = "/data/music";
       backups = "/data/copies";

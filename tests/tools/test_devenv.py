@@ -38,8 +38,8 @@ class SourceFixture(unittest.TestCase):
         return [str(Path(path).relative_to(self.root)) for path in self.evaluate(operation)]
 
     def test_only_module_roots_are_discovered(self):
-        modules = ["tests/test.nix", "hosts/tai-lung/default.nix", "nixos/features/new.nix", "packages/new.nix"]
-        data = ["hosts/aku/default.nix", "hosts/gru/default.nix", "hosts/lich/default.nix", "hosts/new/default.nix", "hosts/slade/default.nix", "profiles/example.nix"]
+        modules = ["tests/test.nix", "modules/sample.nix", "nixos/features/new.nix", "packages/new.nix"]
+        data = ["hosts/tai-lung/default.nix", "hosts/aku/default.nix", "hosts/gru/default.nix", "hosts/lich/default.nix", "hosts/new/default.nix", "hosts/slade/default.nix", "profiles/example.nix"]
         others = ["parts.nix", "theme.nix", "extra.nix", "tools/test.nix", "checks/old.nix", "docs/examples/example.nix",
                   "user/local.nix", "hosts/_helper.nix", "packages/new/flake.nix", "nixos/devenv.nix",
                   "openwrt/features/new.nix", "openwrt/hosts/slade/default.nix", "hosts/new/other.nix"]
@@ -81,6 +81,9 @@ class SourceFixture(unittest.TestCase):
         layout = ROOT / "tests/_layout-check.nix"
         expr = f"import {layout} (builtins.toPath {json.dumps(str(self.root))})"
         command = ["nix", "eval", "--offline", "--impure", "--expr", expr]
+        for host in ("tai-lung", "new"):
+            self.create(f"hosts/{host}/default.nix")
+            self.create(f"hosts/{host}/hardware.nix")
         self.create("hosts/tai-lung/secrets/secrets.yaml")
         self.create("hosts/new/secrets/router.enc.yaml")
         subprocess.run(command, check=True, capture_output=True)
@@ -89,7 +92,7 @@ class SourceFixture(unittest.TestCase):
             with self.subTest(host=host, name=name):
                 path = self.create(f"hosts/{host}/secrets/{name}", "not executable")
                 self.assertEqual(self.relative_files("moduleFiles"), [])
-                self.assertEqual(self.relative_files("nixFiles"), [])
+                self.assertCountEqual(self.relative_files("nixFiles"), [f"hosts/{h}/{f}.nix" for h in ("new", "tai-lung") for f in ("default", "hardware")])
                 result = subprocess.run(command, text=True, capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(str(path.relative_to(self.root)), result.stderr)
@@ -196,7 +199,7 @@ class CommandTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="flake-commands-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for name in ("gru", "tai-lung", "server-5"):
+        for name in ("gru", "tai-lung", "server-5", "edge", "rd05", "slade"):
             directory = self.root / "hosts" / name
             directory.mkdir(parents=True)
             (directory / "default.nix").write_text("{}")
@@ -207,6 +210,9 @@ class CommandTests(unittest.TestCase):
             "with open(os.environ['NIX_TEST_LOG'], 'a') as log:\n"
             "    log.write(json.dumps(sys.argv[1:]) + '\\n')\n"
             "if sys.argv[1] == 'eval':\n"
+            "    if any(arg.endswith('#openwrtConfigurations') for arg in sys.argv):\n"
+            "        print(json.dumps(['edge', 'rd05', 'slade']))\n"
+            "        sys.exit(0)\n"
             "    if any('#deploy.nodes.' in arg for arg in sys.argv):\n"
             "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'deploy', 'interactiveSudo': bool(os.getenv('TEST_SUDO')), 'sshOpts': ['-p', '2202', '-i', '~/.ssh/tai-lung-deploy', '-o', 'StrictHostKeyChecking=yes'], 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
@@ -509,6 +515,16 @@ fi
         self.assertEqual(self.run_command("host", "gru", FLAKE_HOST="aku").returncode, 0)
         self.assertEqual(self.calls()[-1][0], "build")
         self.assertIn("#nixosConfigurations.gru.config.system.build.toplevel", self.calls()[-1][1])
+
+    def test_router_requires_an_explicit_firmware_target(self):
+        for name in ("edge", "rd05"):
+            with self.subTest(name=name):
+                result = self.run_command("host", name)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("No firmware target", result.stderr)
+                self.assertFalse(any(call[0] == "build" for call in self.calls()))
+        self.assertEqual(self.run_command("host", "slade").returncode, 0)
+        self.assertEqual(self.calls()[-1][1], "path:/nix/store/fixture-source#slade-firmware")
 
     def test_new_host_works_without_a_new_command_case(self):
         self.assertEqual(self.run_command("host", "server-5").returncode, 0)

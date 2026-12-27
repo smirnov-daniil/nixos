@@ -17,7 +17,7 @@
 in {
   users.users = {
     ${admin} = {
-      extraGroups = lib.optionals wheel (import ../../features/_wheel-groups.nix {inherit config lib;});
+      extraGroups = lib.optionals wheel (import ../../nixos/features/_wheel-groups.nix {inherit config lib;});
       openssh.authorizedKeys.keys = selected.admin;
       # hashedPasswordFile = "/persist/passwd";
       # initialPassword = "12345";

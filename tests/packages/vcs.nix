@@ -28,7 +28,7 @@
     unset = cfg: lib.all (key: !(builtins.hasAttr key cfg.environment.variables)) identity;
   in {
     checks.vcs-config-precedence = assert unset custom;
-    assert lib.all (host: unset self.nixosConfigurations.${host}.config) ["aku" "lich" "gru"];
+    assert lib.all (host: host.config.environment ? bundleShell -> unset host.config) (lib.attrValues self.nixosConfigurations);
     assert packages.jjui.configuration.extraPackages == [packages.jujutsu];
       pkgs.runCommand "vcs-config-precedence" {
         nativeBuildInputs = [pkgs.python3 pkgs.git pkgs.less];

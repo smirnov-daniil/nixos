@@ -1,5 +1,5 @@
 root: let
-  inherit (import ../tools/_sources.nix) sourceFiles layoutRoots legacyHosts validHostName outsideSecrets;
+  inherit (import ../tools/_sources.nix) sourceFiles layoutRoots validHostName outsideSecrets;
   entries = builtins.readDir root;
   relative = path: builtins.substring (builtins.stringLength (toString root) + 1) (-1) (toString path);
   descend = path:
@@ -25,11 +25,11 @@ root: let
     hostPath = builtins.match "hosts/([^/]+)(/.*)" file;
     hostNix =
       if hostPath == null
-      then file == "hosts/_secrets.nix"
+      then builtins.match "hosts/_[^/]+\\.nix" file != null
       else let
         name = builtins.head hostPath;
       in
-        builtins.elem name legacyHosts || (validHostName name && path == "/default.nix");
+        validHostName name && builtins.match "/(default|hardware|configuration|_[^/]+)\\.nix" path != null;
     path =
       if hostPath == null
       then file
@@ -37,20 +37,43 @@ root: let
   in
     if builtins.match ".*/(tests?/.*|test_.*|tst_.*|test\\..*|.*\\.test\\..*)" path != null
     then "Move test to tests/: ${file}"
-    else if builtins.match "hosts/.*" file != null && builtins.match ".*\\.(nix|md)" file == null
+    else if builtins.match "hosts/.*" file != null && builtins.match "hosts/[^/]+/keys/[^/]+\\.pub" file == null && builtins.match ".*\\.(nix|md)" file == null
     then "Move reusable code and assets out of hosts/: ${file}"
     else if builtins.match "hosts/.*\\.nix" file != null && !hostNix
-    then "Move host implementation out of hosts/: ${file}"
+    then "Unexpected host module: ${file}"
     else if builtins.match "profiles/.*" file != null && builtins.match "profiles/[^/]+\\.(nix|md)" file == null
     then "Profiles contain only data and documentation: ${file}"
     else null;
   issues = paths: builtins.filter (x: x != null) (map classify paths);
-  errors = issues files;
+  hosts =
+    if entries.hosts or null == "directory"
+    then builtins.readDir (root + "/hosts")
+    else {};
+  checkHost = name: let
+    dir = builtins.readDir (root + "/hosts/${name}");
+  in
+    if hosts.${name} == "regular" || builtins.substring 0 1 name == "."
+    then []
+    else if hosts.${name} != "directory" || !validHostName name
+    then ["Invalid host directory: hosts/${name}"]
+    else map (file: "Expected regular hosts/${name}/${file}") (builtins.filter (file: dir.${file} or null != "regular") ["default.nix" "hardware.nix"]);
+  errors =
+    issues files
+    ++ (
+      if entries ? hosts && entries.hosts != "directory"
+      then ["Expected a regular hosts directory"]
+      else []
+    )
+    ++ builtins.concatMap checkHost (builtins.attrNames hosts)
+    ++ builtins.filter (msg: msg != null) (map (platform:
+      if entries.${platform} or null == "directory" && (builtins.readDir (root + "/${platform}")) ? hosts
+      then "Unexpected second host tree: ${platform}/hosts"
+      else null) ["nixos" "openwrt"]);
 in
   assert issues ["profiles/personal.nix" "hosts/test/default.nix" "packages/example/main.py" "nixos/base/_options.nix"] == [];
   assert builtins.length (issues [
     "hosts/example/start.sh"
-    "hosts/example/configuration.nix"
+    "hosts/example/stray.nix"
     "hosts/bad.name/default.nix"
     "hosts/helper.nix"
     "profiles/run.sh"

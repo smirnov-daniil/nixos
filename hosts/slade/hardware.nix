@@ -1,4 +1,5 @@
 {
+  _class = "openwrt";
   hardware = {
     target = "realtek";
     subtarget = "rtl8197f";

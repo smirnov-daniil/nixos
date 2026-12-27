@@ -17,6 +17,14 @@ LITERALS = {
 
 
 def check_literal(node):
+    if node.type == "attrpath":
+        for key in node.named_children:
+            if key.type == "comment":
+                continue
+            if key.type == "string_expression" and any(part.type != "string_fragment" for part in key.named_children):
+                raise ValueError("expected a static key")
+            if key.text.strip(b'"') in (b"imports", b"require", b"disabledModules", b"_module", b"_type", b"_class", b"_file"):
+                raise ValueError("module directives do not belong in data")
     if node.type == "variable_expression" and node.text in (b"true", b"false", b"null"):
         return
     if node.type == "unary_expression" and node.children[0].type == "-":
@@ -53,7 +61,7 @@ class DataTests(unittest.TestCase):
         check_data(b'{ a."b-c" = [true false null 10 1.25 { x = -2; }]; s = "hello"; }')
 
     def test_reject_computed_values(self):
-        for value in ("x: x", "rec { x = 1; }", "let x = 1; in { inherit x; }", "[1]", "{ x = ; }"):
+        for value in ("x: x", "rec { x = 1; }", "let x = 1; in { inherit x; }", '{ "imports" = []; }', "{ x._type = 1; }", "[1]", "{ x = ; }"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 check_data(value.encode())
         for value in ("config.name", "import ./x.nix", "builtins.toString 1", "./foo", "1 + 1", "!true", '"/nix/store/abc"',

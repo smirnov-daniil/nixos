@@ -5,8 +5,8 @@
   directory,
   host ? import directory,
   profiles ? {
-    system = import ../../profiles/system.nix;
-    personal = import ../../profiles/personal.nix;
+    system = import ../profiles/system.nix;
+    personal = import ../profiles/personal.nix;
   },
 }: let
   name = builtins.baseNameOf directory;
@@ -54,7 +54,7 @@
       "services.thermald.enable"
       "zramSwap.enable"
     ];
-  validate = import ../../lib/settings.nix {inherit lib;};
+  validate = import ../lib/settings.nix {inherit lib;};
   profileSettings = key: validate allowed (profiles.${key}.settings or {});
   hostSettings = validate hostAllowed (host.settings or {});
   settings = map profileSettings profileNames ++ [hostSettings];
@@ -72,7 +72,7 @@
     && check (!(source ? terminal) || builtins.elem source.terminal ["ghostty" "foot"]) "unknown roles.terminal"
     && check (!(source ? browser) || builtins.elem source.browser ["zen" "chromium" null]) "unknown roles.browser"
     && check (!(source ? notifications) || builtins.elem source.notifications ["quickshell" "mako"]) "unknown roles.notifications"
-    && check (!(source ? editor) || builtins.elem source.editor (import ../../packages/environment/_editors.nix).names) "unknown roles.editor";
+    && check (!(source ? editor) || builtins.elem source.editor (import ../packages/environment/_editors.nix).names) "unknown roles.editor";
   validRole = key:
     check (lib.count (builtins.hasAttr key) defaults <= 1) "multiple profiles set roles.${key}"
     && check (builtins.hasAttr key roles) "missing roles.${key}";
@@ -96,7 +96,7 @@
     else [hostModule] ++ components host;
   session = {pkgs, ...}: let
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
-    adapters = import ../../packages/_desktop-roles.nix {inherit lib;};
+    adapters = import ../packages/_desktop-roles.nix {inherit lib;};
     selected = adapters.select {inherit packages pkgs;} {inherit (roles) terminal browser;};
   in {
     security.polkit.enablePkexecWrapper = local.polkitExec;

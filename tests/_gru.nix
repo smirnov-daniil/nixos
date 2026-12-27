@@ -3,7 +3,7 @@
   inputs,
   self,
 }: let
-  configure = import ../nixos/hosts/gru/_configuration.nix {inherit lib inputs self;};
+  configure = import ../hosts/gru/configuration.nix {inherit lib inputs self;};
   evaluate = host:
     inputs.nixpkgs.lib.nixosSystem {
       system = self.nixosConfigurations.gru.pkgs.stdenv.hostPlatform.system;

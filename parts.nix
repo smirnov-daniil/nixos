@@ -2,7 +2,7 @@
   imports = [
     inputs.wrapper-modules.flakeModules.wrappers
     inputs.flake-parts.flakeModules.modules
-    ./openwrt/hosts/slade
+    ./hosts/_hosts.nix
   ];
 
   options = {

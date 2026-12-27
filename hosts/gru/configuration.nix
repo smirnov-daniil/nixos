@@ -2,12 +2,12 @@
   inputs,
   lib,
   self,
-}: {host ? import ../../../hosts/gru, ...} @ args: let
+}: {host ? import ./., ...} @ args: let
   local = host.local or {};
   roles = host.roles or {};
   modules = host.modules or [];
   has = key: builtins.elem key modules;
-  secrets = (import ../../../hosts/_secrets.nix).gru;
+  secrets = (import ../_secrets.nix).gru;
   solaar =
     if local ? solaar
     then import ./_solaar.nix {inherit lib;} local.solaar
@@ -21,7 +21,7 @@
   };
   base = import ../_configuration.nix {inherit lib self;} (args
     // {
-      directory = ../../../hosts/gru;
+      directory = ./.;
       host =
         host
         // {
