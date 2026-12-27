@@ -63,15 +63,14 @@
   music = let
     inherit (layout.trackfs) ready mount;
     library = layout.roots.lidarr;
-    lidarr = units.lidarr.serviceConfig.BindReadOnlyPaths;
-    bind = album: builtins.toJSON (lib.replaceStrings ["%"] ["%%"] "-${ready}/${album}:${library}/${album}");
+    lidarr = units.lidarr;
   in
-    assert lib.all (name: let
-      service = units.${name};
-    in
-      lib.elem "trackfs.service" service.wants && !(lib.elem "trackfs.service" service.bindsTo) && !(lib.elem "trackfs.service" service.partOf)) ["jellyfin" "lidarr"];
-    assert lib.all (album: lib.elem (bind album) lidarr) ([media.trackfs.folder] ++ media.trackfs.mappedAlbums);
-    assert !(lib.elem "-${ready}:${library}" lidarr);
+    assert lib.elem "trackfs.service" units.jellyfin.wants;
+    assert lib.hasInfix "-trackfs-lidarr/bin/Lidarr " lidarr.serviceConfig.ExecStart;
+    assert lib.elem "trackfs.service" lidarr.partOf == media.trackfs.strictLidarr;
+    assert lib.elem "trackfs.service" lidarr.bindsTo == media.trackfs.strictLidarr;
+    assert lib.elem "trackfs.service" lidarr.wants != media.trackfs.strictLidarr;
+    assert !(lib.elem "-${ready}:${library}" (lidarr.serviceConfig.BindReadOnlyPaths or []));
     assert lib.elem "-${ready}:${library}" units.jellyfin.serviceConfig.BindReadOnlyPaths;
       lib.hasInfix "${library} ${layout.paths.music} ${mount} --allow-other" units.trackfs.serviceConfig.ExecStart;
   updaterr = let

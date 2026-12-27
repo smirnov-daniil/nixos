@@ -2,6 +2,7 @@ import argparse
 import base64
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 from mutagen.flac import FLAC, Picture
@@ -31,11 +32,42 @@ def restore(audio, data):
         audio.add_picture(Picture(base64.b64decode(picture, validate=True)))
 
 
-def prepare(library, downloads, album, image):
+def validate_album(album, folder):
+    if album.is_absolute() or len(album.parts) != 2 or album.parts[0] == folder or any(
+            part.startswith(".") or "\0" in part for part in album.parts):
+        raise ValueError("Expected artist/album outside the CUE folder")
+
+
+def validate_tracks(data, ranges):
+    decoded = set()
+    for row, (start, end, _) in zip(data["tracks"], ranges, strict=True):
+        rate, channels, bits, samples, digest = row["pcm"]
+        if not all(type(v) is int and v > 0 for v in (rate, channels, bits, samples)) or samples != end - start:
+            raise ValueError("Invalid PCM parameters")
+        if not isinstance(digest, str) or not digest.isdecimal() or not 0 < int(digest) < 2**128:
+            raise ValueError("Invalid PCM digest")
+        for key, values in row["tags"].items():
+            if not key or not all(32 <= ord(ch) <= 125 and ch != "=" for ch in key):
+                raise ValueError("Invalid FLAC tag")
+            if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                raise ValueError("Invalid FLAC tag values")
+        if not isinstance(row["pictures"], list):
+            raise ValueError("Invalid picture list")
+        for key in row["pictures"]:
+            if key not in decoded:
+                value = data["artwork"][key]
+                if hashlib.sha256(value.encode()).hexdigest() != key:
+                    raise ValueError("Invalid cover digest")
+                Picture(base64.b64decode(value, validate=True))
+                decoded.add(key)
+
+
+def prepare(library, downloads, album, image, folder="CUE Albums"):
     from view import Music, render, tracks
-    view = Music(library, downloads)
+    view = Music(library, downloads, folder=folder)
+    validate_album(album, view.folder)
     folder = library / album
-    if folder.resolve() != folder or not folder.is_relative_to(library) or len(album.parts) < 2:
+    if folder.resolve() != folder:
         raise ValueError("Expected an album under the artist folder")
     if image.is_absolute() or ".." in image.parts or len(image.parts) < 2:
         raise ValueError("Expected an image inside a download")
@@ -52,6 +84,7 @@ def prepare(library, downloads, album, image):
     for i, path in enumerate(files):
         if path.is_symlink() or not path.is_file():
             raise ValueError("Expected a regular FLAC")
+        subprocess.run(["flac", "-s", "-t", path], check=True)
         data = snapshot(FLAC(path))
         stream = render(source, i)
         stream.seek(0)
@@ -72,7 +105,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("library", "downloads", "album", "image", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--folder", default="CUE Albums")
     args = parser.parse_args()
-    record = prepare(args.library.resolve(), args.downloads.resolve(), args.album, args.image)
+    record = prepare(args.library.resolve(), args.downloads.resolve(), args.album, args.image, args.folder)
     with args.output.open("x", encoding="utf-8") as handle:
         json.dump(record, handle, ensure_ascii=False)

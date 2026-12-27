@@ -35,7 +35,7 @@
     sanctum.media.trackfs = {
       enable = true;
       folder = "Images";
-      mappedAlbums = ["Музыка/100% Live"];
+      strictLidarr = false;
     };
   };
   managed = evaluate {
@@ -98,7 +98,6 @@
     sanctum.media.trackfs = {
       enable = true;
       folder = "..";
-      mappedAlbums = ["Artist/Test" "Artist/Test"];
     };
   };
   rejected = message: lib.any (check: !check.assertion && lib.hasInfix message check.message) bad.assertions;
@@ -142,8 +141,9 @@ in
   assert !managed.systemd.units."lidarr-metadataprofiles.service".enable;
   assert bad.systemd.units."lidarr-metadataprofiles.service".enable;
   assert rejected "stay inside the music library";
-  assert rejected "must be unique and separate";
-  assert lib.all (album: lib.elem (builtins.toJSON "-/run/trackfs/ready/${album}:/srv/media/music/${album}") local.systemd.services.lidarr.serviceConfig.BindReadOnlyPaths) ["Images" "Музыка/100%% Live"];
+  assert lib.hasInfix "-trackfs-lidarr/bin/Lidarr" local.systemd.services.lidarr.serviceConfig.ExecStart;
+  assert lib.elem "trackfs.service" local.systemd.services.lidarr.wants;
+  assert !(lib.elem "trackfs.service" local.systemd.services.lidarr.bindsTo);
   assert rejected "nixflix.sonarr.config.hostConfig.port";
   assert rejected "nixflix.radarr.config.hostConfig.port";
   assert rejected "use the same directories and ports";

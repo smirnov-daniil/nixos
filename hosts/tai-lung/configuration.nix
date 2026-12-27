@@ -181,17 +181,7 @@ in {
       operators = [admin];
       noProxy = [homeLan.hosts.tai-lung.ip];
     };
-    media.trackfs = {
-      enable = true;
-      mappedAlbums = [
-        "Metallica/72 Seasons"
-        "Metallica/Death Magnetic"
-        "Metallica/Reload"
-        "Сектор Газа/Гуляй, мужик!"
-        "Сектор Газа/Зловещие мертвецы"
-        "Сектор Газа/Ядрена вошь"
-      ];
-    };
+    media.trackfs.enable = true;
     updaterr = {
       enable = mediaEnabled;
       autoDownload = true;

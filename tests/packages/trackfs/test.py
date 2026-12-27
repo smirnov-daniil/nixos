@@ -124,6 +124,12 @@ for i, name in enumerate(names):
 record = catalog.prepare(library.resolve(), downloads.resolve(), Path("Artist/Album"), Path("wavpack/disc.wv"))
 assert len(record["artwork"]) == 1
 (catalogs / "album.json").write_text(json.dumps(record))
+(library / "CUE Albums").mkdir()
+(library / "CUE Albums/conflict").touch()
+assert catalog.prepare(library.resolve(), downloads.resolve(), Path("Artist/Album"),
+                       Path("wavpack/disc.wv"), "-Images") == record
+(library / "CUE Albums/conflict").unlink()
+(library / "CUE Albums").rmdir()
 manual.rename(library / "previous")
 manual.mkdir()
 mapped = Music(library, downloads, catalogs.resolve())
@@ -135,26 +141,69 @@ for name, metadata in expected.items():
     mapped.release(path, fd)
     assert catalog.snapshot(audio) == metadata
 
-layout = {"folder": "Images", "mappedAlbums": ["Artist/Album"]}
+assert mapped.manifest() == dict(folder="CUE Albums", albums=["Artist/Album"], complete=True)
 (library / "Images").mkdir()
 (catalogs / "a.json").write_text("{")
 (catalogs / "broken.json").write_text(json.dumps(dict(record, album="Artist/Missing")))
 (catalogs / "extra.json").write_text(json.dumps(dict(record, tracks=record["tracks"] + record["tracks"][1:])))
 (catalogs / "album.json").rename(catalogs / "album.disabled")
-partial = Music(library, downloads, catalogs, layout)
-assert not partial.albums and sorted(partial.entries("/Images/wavpack")) == names
+partial = Music(library, downloads, catalogs, "Images")
+assert not partial.complete and not partial.albums and sorted(partial.entries("/Images/wavpack")) == names
 (catalogs / "album.disabled").rename(catalogs / "z.json")
-partial = Music(library, downloads, catalogs, layout)
+partial = Music(library, downloads, catalogs, "Images")
+assert not partial.complete
 assert set(partial.entries("/Artist/Album")) == set(expected)
 assert not partial.entries("/Images/wavpack") and "Images" in partial.entries("/")
-assert not Music(library, downloads, catalogs, dict(layout, mappedAlbums=[])).albums
+for invalid in ["a.json", "broken.json", "extra.json"]:
+    (catalogs / invalid).unlink()
+(catalogs / "z.json").rename(catalogs / "z.disabled")
+for key in ["pcm", "pictures", "tags"]:
+    invalid = json.loads(json.dumps(record))
+    del invalid["tracks"][0][key]
+    (catalogs / "bad.json").write_text(json.dumps(invalid))
+    bad = Music(library, downloads, catalogs, "Images")
+    assert not bad.complete and not bad.albums
+(catalogs / "bad.json").write_text('{"album":"Artist/Other",' + json.dumps(record)[1:])
+bad = Music(library, downloads, catalogs, "Images")
+assert not bad.complete and not bad.albums
+nul = json.loads(json.dumps(record))
+nul["tracks"][0]["name"] = "invalid\0name.flac"
+(catalogs / "bad.json").write_text(json.dumps(nul))
+assert not Music(library, downloads, catalogs, "Images").complete
+wrong = json.loads(json.dumps(record))
+wrong["tracks"][0]["pcm"][-1] = "1"
+(catalogs / "bad.json").write_text(json.dumps(wrong))
+mismatch = Music(library, downloads, catalogs, "Images")
+assert mismatch.manifest()["albums"] == ["Artist/Album"]
+try:
+    mismatch.open("/Artist/Album/01 Original.flac", os.O_RDONLY)
+except ValueError as error:
+    assert str(error) == "Incorrect audio for metadata"
+else:
+    raise AssertionError
+(catalogs / "bad.json").unlink()
+(catalogs / "z.disabled").rename(catalogs / "z.json")
+for invalid in ["../outside", "/absolute", "Images/Album", "Artist", "Artist/Album/Extra", "Artist/Album"]:
+    (catalogs / "zz.json").write_text(json.dumps(dict(record, album=invalid)))
+    duplicate = Music(library, downloads, catalogs, "Images")
+    assert not duplicate.complete and duplicate.manifest()["albums"] == ["Artist/Album"]
+(catalogs / "zz.json").unlink()
+(catalogs / "alias.json").symlink_to("z.json")
+assert not Music(library, downloads, catalogs, "Images").complete
+(catalogs / "alias.json").unlink()
+assert Music(library, downloads, catalogs, "Images").complete
 (library / "Images/private.txt").touch()
 try:
-    Music(library, downloads, catalogs, layout)
+    Music(library, downloads, catalogs, "Images")
     raise AssertionError
 except ValueError:
     pass
 (catalogs / "z.json").rename(catalogs / "album.json")
+for invalid in ["previous\0", "", ".", "../previous", "/outside", "CUE Albums/wavpack"]:
+    (catalogs / "manual.json").write_text(json.dumps({"wavpack": invalid}))
+    bad = Music(library, downloads, catalogs)
+    assert not bad.complete and not bad.manual
+    assert set(bad.entries("/Artist/Album")) == set(expected)
 (catalogs / "manual.json").write_text(json.dumps({"wavpack": "previous"}))
 (catalogs / "album.json").rename(catalogs / "album.disabled")
 manual_view = Music(library, downloads, catalogs)

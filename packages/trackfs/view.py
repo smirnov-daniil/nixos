@@ -114,10 +114,17 @@ def tracks(source):
         return []
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate JSON key")
+    return fields
+
+
 @lru_cache(maxsize=64)
 def record(path, stamp):
     with reader(path, stamp) as stream:
-        return json.load(stream)
+        return json.load(stream, object_pairs_hook=unique_fields)
 
 
 @lru_cache(maxsize=2)
@@ -160,10 +167,10 @@ def size(source, index):
 class Music(Operations):
     use_ns = True
 
-    def __init__(self, library, downloads, catalogs=None, layout=None):
+    def __init__(self, library, downloads, catalogs=None, folder="CUE Albums"):
         self.library = library.resolve(strict=True)
         self.downloads = downloads.resolve(strict=True)
-        self.folder = layout["folder"] if layout else "CUE Albums"
+        self.folder = folder
         reserved = self.library / self.folder
         if not self.folder or self.folder in (".", "..") or Path(self.folder).name != self.folder:
             raise ValueError("Invalid CUE folder name")
@@ -172,36 +179,47 @@ class Music(Operations):
         self.albums = {}
         self.mapped = set()
         self.manual = {}
+        self.complete = True
         if catalogs:
-            selected = set(layout["mappedAlbums"]) if layout else None
-            for path in sorted(catalogs.resolve().glob("*.json"), key=lambda p: (p.name != "manual.json", p)):
+            try:
+                if catalogs.is_symlink():
+                    raise ValueError("Invalid catalog directory")
+                paths = [p for p in catalogs.absolute().iterdir() if p.suffix == ".json" and not p.name.startswith(".")]
+            except (OSError, ValueError) as error:
+                logging.warning("Cannot list %s: %s", catalogs, error)
+                self.complete = False
+                return
+            for path in sorted(paths, key=lambda p: (p.name != "manual.json", p)):
                 try:
                     if path.name == "manual.json":
                         self.load_manual(path)
                     else:
-                        self.load_album(path, selected)
-                except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+                        self.load_album(path)
+                except (OSError, ValueError, TypeError, KeyError, AttributeError, FlacError) as error:
+                    self.complete = False
                     logging.warning("Ignoring %s: %s", path, error)
-            if selected:
-                for album in sorted(selected):
-                    if self.library / album not in self.albums:
-                        logging.warning("Missing catalog for %s", album)
+
+    def manifest(self):
+        return dict(complete=self.complete, folder=self.folder,
+                    albums=[str(p.relative_to(self.library)) for p in self.albums])
 
     def load_manual(self, path):
         entries = record(path, version(path.lstat()))
         for release, album in entries.items():
-            if not release or Path(release).name != release or Path(album).is_absolute() or ".." in Path(album).parts:
+            path = Path(album)
+            if (not release or release == ".." or Path(release).name != release or "\0" in release
+                    or not path.parts or path.is_absolute() or ".." in path.parts or path.parts[0] == self.folder
+                    or (self.library / path).resolve() != self.library / path):
                 raise ValueError("Invalid manual album path")
         self.manual = {release: self.library / album for release, album in entries.items()}
 
-    def load_album(self, path, selected):
+    def load_album(self, path):
         stamp = version(path.lstat())
         data = record(path, stamp)
         album, image = Path(data["album"]), Path(data["image"])
-        if any(p.is_absolute() or ".." in p.parts or len(p.parts) < 2 for p in (album, image)):
+        if image.is_absolute() or ".." in image.parts or len(image.parts) < 2:
             raise ValueError("Invalid catalog path")
-        if selected is not None and str(album) not in selected:
-            raise ValueError("Album not selected")
+        catalog.validate_album(album, self.folder)
         folder = self.library / album
         if folder.resolve() != folder or not folder.is_dir() or folder in self.albums:
             raise ValueError("Missing or duplicate album folder")
@@ -213,8 +231,9 @@ class Music(Operations):
         rows = data["tracks"]
         names = [row["name"] for row in rows]
         if not names or len(set(names)) != len(names) or len(names) != len(tracks(source)) or any(
-                Path(n).name != n or not n.lower().endswith(".flac") for n in names):
+                Path(n).name != n or "\0" in n or len(os.fsencode(n)) > 255 or not n.lower().endswith(".flac") for n in names):
             raise ValueError("Invalid catalog tracks")
+        catalog.validate_tracks(data, tracks(source))
         self.albums[folder] = {n: (source, i) for i, n in enumerate(names)}
         self.mapped.add(source.path)
 
@@ -358,11 +377,16 @@ if __name__ == "__main__":
     parser.add_argument("downloads", type=Path)
     parser.add_argument("mount")
     parser.add_argument("--catalogs", type=Path)
-    parser.add_argument("--layout", type=Path)
+    parser.add_argument("--folder", default="CUE Albums")
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--allow-other", action="store_true")
     args = parser.parse_args()
     if not os.getuid():
         parser.error("run as an unprivileged user")
-    layout = json.loads(args.layout.read_bytes()) if args.layout else None
-    FUSE(Music(args.library, args.downloads, args.catalogs, layout), args.mount, foreground=True, ro=True,
+    music = Music(args.library, args.downloads, args.catalogs, args.folder)
+    if args.manifest:
+        with args.manifest.open("x") as stream:
+            json.dump(music.manifest(), stream)
+            os.fchmod(stream.fileno(), 0o640)
+    FUSE(music, args.mount, foreground=True, ro=True,
          default_permissions=True, allow_other=args.allow_other, nothreads=True)
