@@ -13,7 +13,7 @@
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
-          self.nixosModules.wireguard
+          self.modules.nixos.wireguard
           {
             boot.isContainer = true;
             system.stateVersion = "25.11";

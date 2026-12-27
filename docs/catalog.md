@@ -20,11 +20,11 @@
 
 ## modules.nixos
 
-`access`, `appearance`, `browser`, `chromium`, `deploy-rs-initiator`, `desktop-session`, `environment`, `foot`, `ghostty`, `mako`, `mesh-tailscale`, `net`, `nh-clean`, `niri`, `nix`, `panel`, `personal`, `quickshell`, `solaar`, `system`, `terminal`, `umbriel`, `user-account`, `vm`, `wsl`, `wsl-no-wifi`, `zen`
+`access`, `appearance`, `apps`, `browser`, `chromium`, `deploy-rs-initiator`, `desktop-components`, `desktop-session`, `display-mirror`, `environment`, `foot`, `ghostty`, `gtk`, `intel`, `mako`, `mesh-tailscale`, `net`, `nh-clean`, `niri`, `nix`, `panel`, `personal`, `pipewire`, `quickshell`, `solaar`, `system`, `terminal`, `umbriel`, `user-account`, `vm`, `wireguard`, `wsl`, `wsl-no-wifi`, `zen`
 
 ## nixosModules
 
-`aku`, `aku-configuration`, `aku-hardware`, `apps`, `base`, `browsec`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `desktop-components`, `display-mirror`, `gru`, `gru-configuration`, `gru-hardware`, `gtk`, `intel`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `net`, `nh-clean`, `nix`, `pipewire`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`, `wireguard`
+`aku`, `aku-configuration`, `aku-hardware`, `base`, `browsec`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `gru`, `gru-configuration`, `gru-hardware`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `net`, `nh-clean`, `nix`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`
 
 ## wrappersModules
 

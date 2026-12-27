@@ -54,7 +54,9 @@
         nh-clean
         nix
         net
-        desktop-components
+        self.modules.nixos.desktop-components
+        self.modules.nixos.gtk
+        self.modules.nixos.pipewire
         self.modules.nixos.niri
         self.modules.nixos.quickshell
         self.modules.nixos.foot
@@ -194,7 +196,7 @@
           features.deploy-rs.initiator.enable = true;
         };
         display-mirror = {
-          imports = [self.nixosModules.display-mirror];
+          imports = [self.modules.nixos.display-mirror];
           features.display-mirror.enable = true;
         };
       };

@@ -1,11 +1,12 @@
 _: {
-  flake.nixosModules.intel = {
+  flake.modules.nixos.intel = {
     config,
     lib,
     pkgs,
     ...
   }: {
     options.custom-hardware.intelgpu = {
+      enable = lib.mkEnableOption "Intel GPU drivers and hardware acceleration";
       driver = lib.mkOption {
         description = "Intel GPU driver to use";
         type = lib.types.enum [
@@ -56,29 +57,30 @@ _: {
       intel-media-driver-32 = pkgs.driversi686Linux.intel-media-driver;
       inherit (pkgs) intel-compute-runtime;
       vpl-gpu-rt = pkgs.vpl-gpu-rt or pkgs.onevpl-intel-gpu;
-    in {
-      boot.initrd.kernelModules = lib.optionals cfg.loadInInitrd [cfg.driver];
+    in
+      lib.mkIf cfg.enable {
+        boot.initrd.kernelModules = lib.optionals cfg.loadInInitrd [cfg.driver];
 
-      hardware.graphics.extraPackages =
-        lib.optionals useIntelVaapiDriver [intel-vaapi-driver]
-        ++ lib.optionals useIntelOcl [intel-ocl]
-        ++ lib.optionals useIntelMediaDriver [
-          intel-media-driver
-          intel-compute-runtime
-          vpl-gpu-rt
+        hardware.graphics.extraPackages =
+          lib.optionals useIntelVaapiDriver [intel-vaapi-driver]
+          ++ lib.optionals useIntelOcl [intel-ocl]
+          ++ lib.optionals useIntelMediaDriver [
+            intel-media-driver
+            intel-compute-runtime
+            vpl-gpu-rt
+          ];
+
+        hardware.graphics.extraPackages32 =
+          lib.optionals useIntelVaapiDriver [intel-vaapi-driver-32]
+          ++ lib.optionals useIntelMediaDriver [intel-media-driver-32];
+
+        assertions = [
+          {
+            assertion =
+              cfg.driver != "xe" || lib.versionAtLeast config.boot.kernelPackages.kernel.version "6.8";
+            message = "Intel Xe GPU driver is not supported on kernels earlier than 6.8. Update or use the i915 driver.";
+          }
         ];
-
-      hardware.graphics.extraPackages32 =
-        lib.optionals useIntelVaapiDriver [intel-vaapi-driver-32]
-        ++ lib.optionals useIntelMediaDriver [intel-media-driver-32];
-
-      assertions = [
-        {
-          assertion =
-            cfg.driver != "xe" || lib.versionAtLeast config.boot.kernelPackages.kernel.version "6.8";
-          message = "Intel Xe GPU driver is not supported on kernels earlier than 6.8. Update or use the i915 driver.";
-        }
-      ];
-    };
+      };
   };
 }

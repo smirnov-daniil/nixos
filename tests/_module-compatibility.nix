@@ -11,7 +11,7 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
       features.environment.enable = true;
       preferences.user.name = "alice";
       desktop.enable = true;
@@ -55,6 +55,7 @@
         };
       };
       custom-hardware.intelgpu = {
+        enable = true;
         driver = "xe";
         vaapiDriver = "intel-vaapi-driver";
         enableHybridCodec = true;
@@ -62,11 +63,12 @@
     }).config;
   disabled =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
       features.environment.enable = true;
       features.deploy-rs.initiator.package = pkgs.hello;
       features.solaar.rules = "---\n";
       users.users.ds2.extraGroups = lib.mkDefault ["wheel"];
+      custom-hardware.intelgpu.enable = true;
       custom-hardware.intelgpu.loadInInitrd = false;
     }).config;
   account =
@@ -116,7 +118,8 @@ in
   assert configured.desktop-session.niri.binds ? "Mod+F11" && disabled.desktop-session.niri.autostart == [];
   assert lib.elem "xe" configured.boot.initrd.kernelModules && !lib.elem "i915" disabled.boot.initrd.kernelModules;
   assert rejects "Intel Xe" {
-    imports = [modules.intel];
+    imports = [self.modules.nixos.intel];
+    custom-hardware.intelgpu.enable = true;
     custom-hardware.intelgpu.driver = "xe";
     boot.kernelPackages = pkgs.linuxPackages_6_6;
   };

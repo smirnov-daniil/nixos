@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.gtk = {
+  flake.modules.nixos.gtk = {
     pkgs,
     config,
     lib,
@@ -22,7 +22,7 @@
       };
     };
   in {
-    imports = [self.modules.nixos.appearance];
+    imports = [./_desktop.nix self.modules.nixos.appearance];
     options.desktop-session.gtkTheme = {
       package = lib.mkOption {
         type = lib.types.package;
@@ -34,8 +34,12 @@
       };
     };
 
-    config = {
+    config = lib.mkIf config.desktop.enable {
       desktop.appearance.enable = true;
+      xdg.portal = {
+        enable = lib.mkDefault true;
+        extraPortals = lib.mkIf config.xdg.portal.enable [pkgs.xdg-desktop-portal-gtk];
+      };
       system.checks = [
         (pkgs.runCommand "gtk-theme" {} ''
           test -d ${gtkTheme.package}/share/themes/${lib.escapeShellArg gtkTheme.name} || {

@@ -29,9 +29,8 @@
       then cfg.commands.${primary}
       else "";
   in {
-    imports = [self.modules.nixos.panel self.modules.nixos.terminal self.modules.nixos.browser self.modules.nixos.appearance];
+    imports = [./_desktop.nix self.modules.nixos.panel self.modules.nixos.terminal self.modules.nixos.browser self.modules.nixos.appearance];
 
-    options.desktop.enable = lib.mkEnableOption "managed Wayland sessions";
     options."desktop-session" = {
       autostart = import ./_session-startup.nix lib;
       inherit (keys) shortcuts;

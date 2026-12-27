@@ -5,18 +5,12 @@
 }: {
   config,
   lib,
-  pkgs,
   ...
 }: let
   secrets = (import ../_secrets.nix).gru;
   niri = config.desktop.enable && config.programs.niri.enable;
 in {
   imports = [
-    self.nixosModules.intel
-    self.nixosModules.desktop-components
-    self.nixosModules.display-mirror
-    self.nixosModules.apps
-    self.nixosModules.wireguard
     (import ./_bypass.nix {
       inherit self inputs;
       secret = secrets.browsec;
@@ -25,10 +19,6 @@ in {
   ];
   desktop-session.niri.renderDrmDevice = lib.mkIf niri "/dev/dri/by-path/pci-0000:00:02.0-render";
   features.display-mirror.enable = lib.mkDefault niri;
-  xdg.portal = {
-    enable = true;
-    extraPortals = [pkgs.xdg-desktop-portal-gtk];
-  };
 
   # Reaches tai-lung over the tailnet; inbound ports at its ISP are filtered.
   assertions = [

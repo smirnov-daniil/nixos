@@ -1,5 +1,5 @@
 {...}: {
-  flake.nixosModules.display-mirror = {
+  flake.modules.nixos.display-mirror = {
     config,
     lib,
     pkgs,

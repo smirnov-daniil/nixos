@@ -52,7 +52,6 @@ in {
     ./_always-on.nix
     ./_openvpn-manual.nix
     # self.nixosModules.general
-    self.nixosModules.intel
     self.nixosModules.net
     self.nixosModules.nix
     self.nixosModules.sanctum

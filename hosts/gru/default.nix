@@ -1,4 +1,5 @@
 {
+  custom-hardware.intelgpu.enable = true;
   profiles.system.enable = true;
   profiles.personal.enable = true;
   access.wheel = true;

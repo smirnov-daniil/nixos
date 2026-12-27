@@ -23,9 +23,9 @@
           self.modules.nixos.mako
           self.modules.nixos.zen
           self.modules.nixos.chromium
-          self.nixosModules.apps
-          self.nixosModules.gtk
-          self.nixosModules.display-mirror
+          self.modules.nixos.apps
+          self.modules.nixos.gtk
+          self.modules.nixos.display-mirror
           {
             desktop.enable = true;
             desktop.panel.quickshell.enable = lib.mkDefault true;
