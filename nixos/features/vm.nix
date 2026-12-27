@@ -1,5 +1,5 @@
 {self, ...}: {
-  flake.nixosModules.vm = {
+  flake.modules.nixos.vm = {
     config,
     lib,
     ...
@@ -8,6 +8,8 @@
     inherit (config.virtualisation.incus) enable;
     bridgePorts = [53 67];
   in {
+    imports = [self.nixosModules.preferences];
+    options.access.incusAdmin = lib.mkEnableOption "Incus administration for the primary user";
     options.features.vm = {
       adminUser = lib.mkOption {
         type = lib.types.nullOr lib.types.nonEmptyStr;
@@ -24,7 +26,12 @@
     };
 
     config = {
+      features.vm.adminUser = lib.mkIf config.access.incusAdmin config.preferences.user.name;
       assertions = [
+        {
+          assertion = !config.access.incusAdmin || enable;
+          message = "access.incusAdmin requires Incus.";
+        }
         {
           assertion = !enable || cfg.adminUser == null || (config.users.users.${cfg.adminUser}.isNormalUser or false);
           message = "features.vm.adminUser must refer to an existing user account.";
@@ -38,7 +45,6 @@
       networking.nftables.enable = lib.mkIf enable (lib.mkDefault true);
 
       virtualisation.incus = {
-        enable = lib.mkDefault true;
         preseed = lib.mkIf enable {
           networks = [
             {

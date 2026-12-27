@@ -4,6 +4,10 @@
   ...
 }: {
   flake.nixosModules.environment = {
+    imports = [self.modules.nixos.environment];
+    features.environment.enable = true;
+  };
+  flake.modules.nixos.environment = {
     pkgs,
     config,
     lib,
@@ -20,10 +24,10 @@
     selected = config.environment.bundleShell;
   in {
     imports = [
-      self.nixosModules.user-account
-      (lib.mkAliasOptionModule ["user-environment" "shellPackage"] ["environment" "shellPackage"])
+      self.modules.nixos.user-account
     ];
 
+    options.features.environment.enable = lib.mkEnableOption "the primary user's CLI bundle";
     options.environment.bundleShell = lib.mkOption {
       type = lib.types.package;
       default = packages.zsh;
@@ -43,6 +47,9 @@
       description = "Complete login shell package. An explicit value bypasses the CLI bundle.";
     };
 
-    config.users.users.${config.preferences.user.name}.shell = config.environment.shellPackage;
+    config = lib.mkIf config.features.environment.enable {
+      features.user-account.enable = true;
+      users.users.${config.preferences.user.name}.shell = config.environment.shellPackage;
+    };
   };
 }

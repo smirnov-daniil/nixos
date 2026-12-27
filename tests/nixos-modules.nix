@@ -22,7 +22,7 @@
         modules = [module stateVersion];
       };
     evaluationCheck = name: module:
-      builtins.seq (evaluate module).config.system.build.toplevel.drvPath (
+      builtins.deepSeq (map (m: (evaluate m).config.system.build.toplevel.drvPath) (lib.toList module)) (
         pkgs.runCommand "nixos-module-${name}" {} "touch $out"
       );
     hostEvaluationCheck = name: host:
@@ -33,7 +33,6 @@
     leaves = removeAttrs self.nixosModules (builtins.attrNames aggregates ++ hostModules);
     aggregates = {
       base = self.nixosModules.base;
-      general = self.nixosModules.general;
       desktop = self.nixosModules.desktop;
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
@@ -47,8 +46,10 @@
     keys = map (module: module.key) (builtins.attrValues self.nixosModules);
     composition = evaluationCheck "composition" {
       imports = with self.nixosModules; [
-        general
-        user-environment
+        environment
+        nh-clean
+        nix
+        net
         desktop
         desktop-session
         browser
@@ -143,7 +144,8 @@
           inherit (builtins.head preseed.profiles) devices;
           pool = builtins.head preseed.storage_pools;
         in {
-          imports = [self.nixosModules.vm];
+          imports = [self.modules.nixos.vm];
+          virtualisation.incus.enable = true;
           features.vm = {
             adminUser = "operator";
             bridgeName = "vmtest0";
@@ -166,7 +168,7 @@
           ];
         };
         vm-disabled = {config, ...}: {
-          imports = [self.nixosModules.vm];
+          imports = [self.modules.nixos.vm];
           virtualisation.incus.enable = false;
           features.vm.adminUser = "operator";
           assertions = [
@@ -232,7 +234,7 @@
           name = "nixos-module-${name}";
           value = evaluationCheck name module;
         })
-        leaves)
+        (lib.zipAttrs [leaves self.modules.nixos]))
       (lib.mapAttrs' (name: module: {
           name = "nixos-aggregate-${name}";
           value = evaluationCheck "aggregate-${name}" module;

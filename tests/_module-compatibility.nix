@@ -11,7 +11,7 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [user-environment desktop-session display-mirror solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [environment nh-clean desktop-session display-mirror solaar deploy-rs-initiator rex-session intel];
       preferences = {
         user.name = "alice";
         autostart = ["compat-start"];
@@ -21,11 +21,9 @@
       };
       users.groups.extra = {};
       users.users.bob.isNormalUser = true;
-      user-environment = {
-        shellPackage = pkgs.bashInteractive;
-        nhPackage = pkgs.nh;
-        extraGroups = ["extra"];
-      };
+      environment.shellPackage = pkgs.bashInteractive;
+      programs.nh.package = pkgs.nh;
+      users.users.alice.extraGroups = ["extra"];
       programs.zen-browser.package = pkgs.chromium;
       desktop-session = {
         compositors = ["niri" "umbriel"];
@@ -63,7 +61,7 @@
     }).config;
   disabled =
     (evaluate {
-      imports = with modules; [user-environment display-mirror solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [environment nh-clean display-mirror solaar deploy-rs-initiator rex-session intel];
       features.deploy-rs.initiator.package = pkgs.hello;
       features.solaar.rules = "---\n";
       users.users.ds2.extraGroups = lib.mkDefault ["wheel"];
@@ -75,30 +73,7 @@
       preferences.user.name = "alice";
       networking.networkmanager.enable = true;
     }).config;
-  admin =
-    (evaluate {
-      imports = with modules; [user-wheel user-environment];
-      preferences.hostname = "legacy";
-      preferences.user.name = "alice";
-      networking.networkmanager.enable = false;
-      programs.nh.package = pkgs.nh;
-    }).config;
-  wheel =
-    (evaluate {
-      imports = [modules.user-wheel];
-      preferences.user.name = "alice";
-      networking.networkmanager.enable = true;
-    }).config;
   clean = (evaluate modules.nh-clean).config;
-  nhPackage = settings:
-    (evaluate {
-      imports = [modules.user-environment settings];
-    }).config.programs.nh.package;
-  general =
-    (evaluate {
-      imports = [modules.general];
-      networking.networkmanager.enable = true;
-    }).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
   desktop = (evaluate modules.desktop).config;
@@ -110,36 +85,14 @@
 in
   assert account.users.users.alice.isNormalUser && account.users.users.alice.extraGroups == [];
   assert !account.programs.nh.enable && !account.programs.nh.clean.enable;
-  assert wheel.users.users.alice.extraGroups == ["wheel" "networkmanager"];
-  assert !wheel.programs.nh.enable;
   assert clean.programs.nh.clean.enable && !(clean.users.users ? ds2);
-  assert admin.users.users.alice.extraGroups == ["wheel"];
-  assert admin.networking.hostName == "legacy";
-  assert admin.programs.nh.package == pkgs.nh && admin.user-environment.nhPackage == pkgs.nh;
   assert configured.programs.nh.package == pkgs.nh;
-  assert nhPackage {user-environment.nhPackage = lib.mkDefault pkgs.nh;} == pkgs.nh;
-  assert nhPackage {
-    user-environment.nhPackage = lib.mkDefault pkgs.hello;
-    programs.nh.package = pkgs.nh;
-  }
-  == pkgs.nh;
-  assert nhPackage {
-    programs.nh.package = lib.mkDefault pkgs.hello;
-    user-environment.nhPackage = pkgs.nh;
-  }
-  == pkgs.nh;
   assert !(lib.elem "extra" configured.users.users.bob.extraGroups);
   assert desktop.time.timeZone == "Europe/Moscow" && desktop.networking.networkmanager.enable;
   assert desktop.security.polkit.enablePkexecWrapper && desktop.security.wrappers.pkexec.enable && desktop.security.wrappers.pkexec.setuid;
-  assert general.programs.nh.enable && general.programs.nh.clean.enable;
-  assert general.programs.nh.clean.extraArgs == "--keep 5 --keep-since 7d";
-  assert general.programs.nh.package == self.packages.${pkgs.stdenv.hostPlatform.system}.nh;
-  assert general.programs.nix-ld.enable && general.networking.nftables.enable;
   assert configured.users.users.alice.shell == pkgs.bashInteractive;
   assert configured.users.users.alice.extraGroups == ["extra"];
-  assert disabled.user-environment.extraGroups == [];
-  assert disabled.users.users.ds2.extraGroups == [];
-  assert lib.all (g: lib.elem g general.users.users.ds2.extraGroups) ["wheel" "networkmanager"];
+  assert disabled.users.users.ds2.extraGroups == ["wheel"];
   assert configured.desktop-session.browserPackage == pkgs.chromium;
   assert configured.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
   assert lib.elem pkgs.hello configured.environment.systemPackages && !lib.elem pkgs.hello disabled.environment.systemPackages;

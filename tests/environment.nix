@@ -39,19 +39,7 @@
       preferences.user.name = "alice";
       environment.bundleShell = pkgs.bashInteractive;
     };
-    legacy = evaluate {
-      imports = [self.nixosModules.user-environment];
-      preferences.user.name = "alice";
-      user-environment.shellPackage = pkgs.bashInteractive;
-    };
-    custom = evaluate {
-      user-environment.shellPackage = lib.mkDefault packages.environment;
-      environment.shellPackage = lib.mkForce pkgs.bashInteractive;
-    };
-    legacyWins = evaluate {
-      user-environment.shellPackage = lib.mkForce pkgs.bashInteractive;
-      environment.shellPackage = lib.mkDefault packages.environment;
-    };
+    custom = evaluate {environment.shellPackage = pkgs.bashInteractive;};
     zsh = standard.users.users.ds2.shell;
     alternate = bash.users.users.alice.shell;
     helixShell = (evaluate {environment.editorPackage = packages.helix;}).environment.shellPackage;
@@ -120,11 +108,6 @@
     assert alice.users.users.alice.extraGroups == ["video"];
     assert alternate.drvPath == (bundle.wrapShell pkgs.bashInteractive).drvPath;
     assert custom.users.users.ds2.shell == pkgs.bashInteractive;
-    assert legacyWins.users.users.ds2.shell == pkgs.bashInteractive;
-    assert legacy.environment.shellPackage == pkgs.bashInteractive;
-    assert standard.user-environment.shellPackage == zsh;
-    assert legacy.users.users.alice.shell == pkgs.bashInteractive;
-    assert legacy.users.users.alice.packages == [];
     assert bash.users.users.alice.packages == [];
     assert installedTools alice == baseline;
     assert installedTools bash == baseline;

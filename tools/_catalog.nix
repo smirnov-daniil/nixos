@@ -35,6 +35,7 @@ in
       (section "openwrtConfigurations" flake.openwrtConfigurations)
       (section "openwrtModules" flake.openwrtModules)
       (section "deploy.nodes" flake.deploy.nodes)
+      (section "modules.nixos" flake.modules.nixos)
       (section "nixosModules" flake.nixosModules)
       (section "wrappersModules" flake.wrappersModules)
     ]

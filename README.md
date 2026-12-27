@@ -108,7 +108,7 @@ Settings and command symlinks under `.claude/` are generated from `tools/_claude
 
 ### Terminal workspace
 
-Ghostty opens a login shell. Kakoune is the default `$EDITOR`. Set `roles.editor = "helix";` on a data host to select Helix for its bundled shell. The [personal profile](profiles/personal.nix) selects the default for the standalone environment and desktop packages. Both editors remain installed. They share [editor settings](packages/_editor-settings.nix) for colors, Nix tooling and the file picker, save and quit keys.
+Ghostty opens a login shell. Kakoune is the default `$EDITOR`. On Gru, set `roles.editor = "helix";` to select Helix for its bundled shell. The [legacy personal profile](profiles/personal.nix) still selects the default for the standalone environment and desktop packages. Both editors remain installed. They share [editor settings](packages/_editor-settings.nix) for colors, Nix tooling and the file picker, save and quit keys.
 
 In Kakoune under Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
 
@@ -233,10 +233,10 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and must be imported explicitly.
 - `perSystem` defines outputs such as packages and checks for each system in `parts.nix`.
-- `flake.nixosModules.<name>` exports reusable NixOS modules.
+- `flake.modules.nixos.<name>` exports opt-in features for both automatic and standalone imports. `flake.nixosModules` still provides hosts and modules awaiting migration.
 - `flake.nixosConfigurations.<name>` exports NixOS hosts.
 - `flake.openwrtConfigurations.<name>` exports the evaluated OpenWrt `config`, LAN `plan` and rendered UCI `profile`. The [OpenWrt evaluator](openwrt/default.nix) imports its option modules explicitly outside recursive flake-parts discovery. Host modules are exported under `flake.openwrtModules`.
-- Aggregate modules such as `base`, `general`, `desktop`, `deploy-rs`, and `sanctum` preserve convenient defaults. Feature leaves should remain independently usable.
+- Aggregate modules such as `base`, `desktop`, `deploy-rs`, and `sanctum` preserve convenient defaults. Feature leaves should remain independently usable.
 
 Repository layout:
 
@@ -330,8 +330,7 @@ For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.ni
 For an opt-in feature, create `modules/banner.nix` as a flake-parts module:
 
 ```nix
-{self, ...}: {
-  flake.nixosModules.banner = self.modules.nixos.banner;
+{
   flake.modules.nixos.banner = {
     config,
     lib,
@@ -356,7 +355,7 @@ Then:
 3. [Module checks](tests/nixos-modules.nix) discover exported leaves automatically. Register only aggregate modules under `aggregates`.
 4. Add an `enabledLeaves` fixture when its enabled configuration should be evaluated too.
 5. Add it to an aggregate only when every consumer of that aggregate should receive it.
-6. Set `features.banner.enable = true;` on the selected host. `flake.modules.nixos` is already imported. The separate `nixosModules` export allows standalone use.
+6. Set `features.banner.enable = true;` on the selected host. `flake.modules.nixos` is already imported. For standalone use, import `inputs.myFlake.modules.nixos.banner`.
 
 Run `devenv shell flake-test nixos-inventory` to check the Sanctum registry, aggregate exports and three module names per host. To evaluate the new module itself, run `devenv shell flake-test nixos-module-<name>` and, if applicable, `devenv shell flake-test nixos-enabled-<name>`.
 
@@ -434,9 +433,9 @@ Add `hosts/example/hardware.nix`. For an evaluation-only container:
 
 The directory supplies the host name. Choose a name free in `nixosModules` and `checks` (see [the catalog](docs/catalog.md)). The devenv profiles `ci`, `full` and `claude` are reserved. A collision fails evaluation rather than replacing an existing module or check. The loader exports `nixosConfigurations.example`, `nixosModules.example`, `example-configuration` and `example-hardware`. Host evaluation checks are automatic. An optional `_node.nix` returns a single deploy target or `null`. Only the directory name determines its key in `deploy.nodes`. Add another platform to `systems` in `parts.nix` if it needs per-system outputs.
 
-A file under `modules/` can contribute to `flake.modules.nixos.<feature>`. Every NixOS host imports these modules. Gate additional behavior with the appropriate option. Keep modules that activate on import in `flake.nixosModules`, outside automatic imports.
+A file under `modules/` can contribute to `flake.modules.nixos.<feature>`. Every NixOS host imports these modules. Gate additional behavior with the appropriate option. Remove old activating wrappers, aliases and their compatibility-only tests once all consumers use the native options. Preserve actual host behavior and access policy.
 
-Existing machines temporarily use local `configuration.nix` adapters. See [Aku](hosts/aku/default.nix), [Gru](hosts/gru/default.nix) and [host access rules](nixos/README.md#host-profiles). Do not copy the adapters for new machines.
+Use [Aku](hosts/aku/default.nix) and the [host access rules](nixos/README.md#host-profiles) as examples. Gru, Tai Lung and Slade still use local `configuration.nix` adapters. Do not copy them for new machines.
 
 ## Validate changes
 

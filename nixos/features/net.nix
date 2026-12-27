@@ -1,12 +1,18 @@
 {self, ...}: {
   flake.nixosModules.net = {
+    imports = [self.modules.nixos.net];
+    features.net.enable = true;
+  };
+  flake.modules.nixos.net = {
+    config,
     pkgs,
     lib,
     ...
   }: {
     imports = [self.nixosModules.preferences];
 
-    networking = {
+    options.features.net.enable = lib.mkEnableOption "local network defaults";
+    config.networking = lib.mkIf config.features.net.enable {
       networkmanager = {
         plugins = lib.mkDefault [pkgs.networkmanager-l2tp];
         wifi.backend = lib.mkDefault "iwd";

@@ -28,19 +28,21 @@
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
-          self.nixosModules.wsl
+          self.modules.nixos.wsl
           self.nixosModules.net
           {
             system.stateVersion = "25.11";
             networking.hostName = "work";
-            preferences.user.name = "operator";
+            preferences.user.name = lib.mkDefault "operator";
+            wsl.enable = true;
+            access.wheel = true;
           }
           extra
         ];
       }).config;
     windowsDns = wslNode {networking.nameservers = [];};
     alternate = wslNode {
-      wsl.defaultUser = "alice";
+      preferences.user.name = "alice";
       users.users.alice = {
         uid = 1024;
         group = "staff";
@@ -81,7 +83,8 @@
       && !config.networking.wireless.enable
       && !config.networking.wireless.iwd.enable;
     noWifi = wslNode {
-      imports = [self.nixosModules.wsl-no-wifi];
+      imports = [self.modules.nixos.wsl-no-wifi];
+      features.wsl-no-wifi.enable = true;
       networking.networkmanager.enable = true;
       networking.wireless = {
         enable = true;

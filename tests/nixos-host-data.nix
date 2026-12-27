@@ -9,133 +9,98 @@
     system,
     ...
   }: let
-    configuration = import ../hosts/_configuration.nix {inherit lib self;};
     packages = self.packages.${system};
-    directory = ../hosts/aku;
-    host = import directory;
-    personal = import ../profiles/personal.nix;
-    example = {
-      inherit directory host;
-      profiles = {
-        inherit personal;
-        system = import ../profiles/system.nix;
-      };
-    };
-    rejected = args: !(builtins.tryEval (configuration args)).success;
-    badHost = extra: rejected (example // {host = host // extra;});
-    badProfile = extra: rejected (example // {profiles = example.profiles // {system = example.profiles.system // extra;};});
-    invalid = [
-      {unknown = null;}
-      {platform = "openwrt";}
-      {profiles = host.profiles ++ ["../system"];}
-      {profiles = host.profiles ++ ["personal"];}
-      {modules = host.modules ++ ["unknown"];}
-      {modules = host.modules ++ ["wsl"];}
-      {modules = host.modules ++ ["net"];}
-      {modules = "wsl";}
-      {roles.shell = "fish";}
-      {roles.editor = null;}
-      {roles.editor = "zsh";}
-      {roles.browser = "zen";}
-      {roles = [];}
-      {
-        local.incusAdmin = "no";
-        local.wheel = true;
-      }
-      {sessions = [];}
-      {local = host.local // {admin = true;};}
-      {local.wheel = "yes";}
-      {local.wheel = false;}
-      {local = {};}
-      {modules = ["wsl" "deploy-rs-initiator"];}
-      {modules = ["wsl-no-wifi" "vm" "deploy-rs-initiator"];}
-      {settings.system.stateVersion = "25.11";}
-      {settings.networking.hostName = "alias";}
-      {settings.preferences.hostname = "alias";}
-      {settings.users.users.ds2.extraGroups = ["wheel"];}
-      {settings.features.vm.adminUser = "root";}
-      {settings.networking.firewall.trustedInterfaces = ["eth0"];}
-      {settings.features.deploy-rs.initiator.enable._type = "override";}
-      {settings.environment.shellPackage = "bash";}
-      {settings.environment.editorPackage = "helix";}
-      {settings.imports = [];}
-      {settings = [];}
-      {settings.user-environment.nhPackage = "nh";}
-    ];
-    invalidProfiles = [
-      {local.wheel = true;}
-      {profiles = ["personal"];}
-      {modules = example.profiles.system.modules ++ ["user-wheel"];}
-      {roles.shell = "zsh";}
-      {roles.editor = "helix";}
-      {settings.features.deploy-rs.initiator.enable = true;}
-      {settings.security.sudo.wheelNeedsPassword = false;}
-    ];
-    overridden =
-      example
-      // {
-        host = host // {roles.shell = "bash";};
-        profiles = example.profiles // {personal = lib.recursiveUpdate personal {roles.shell = "fish";};};
-      };
-    maskedEditor =
-      example
-      // {
-        host = host // {roles.editor = "helix";};
-        profiles = example.profiles // {personal = lib.recursiveUpdate personal {roles.editor = "unknown";};};
-      };
     aku = self.nixosConfigurations.aku.config;
-    other =
+    host = import ../hosts/aku;
+    evaluate = data:
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
-        modules = [
-          self.nixosModules.aku-hardware
-          {user-environment.nhPackage = pkgs.nh;}
-          (configuration (example
-            // {
-              host =
-                host
-                // {
-                  roles.shell = "bash";
-                  roles.editor = "helix";
-                  local = {
-                    wheel = true;
-                    incusAdmin = false;
-                  };
-                  settings.features.deploy-rs.initiator.enable = false;
-                };
-              profiles =
-                example.profiles
-                // {
-                  personal = lib.recursiveUpdate personal {settings.preferences.user.name = "alice";};
-                };
-            }))
-        ];
+        modules =
+          lib.attrValues self.modules.nixos
+          ++ [
+            self.nixosModules.aku-hardware
+            {config = data;}
+          ];
       }).config;
-    disabled =
-      (self.nixosConfigurations.aku.extendModules {
-        modules = [
-          ({lib, ...}: {
-            preferences.user.name = lib.mkForce "bob";
-            environment.editorPackage = packages.helix;
-            virtualisation.incus.enable = false;
-          })
-        ];
-      }).config;
+    rejects = modules: prefix: let
+      cfg =
+        (inputs.nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules =
+            modules
+            ++ [
+              {
+                boot.isContainer = true;
+                system.stateVersion = "25.11";
+              }
+            ];
+        }).config;
+    in
+      lib.any (check: !check.assertion && lib.hasPrefix prefix check.message) cfg.assertions;
+    wslDenied = settings:
+      rejects [
+        self.modules.nixos.wsl
+        self.modules.nixos.personal
+        {
+          wsl.enable = true;
+          profiles.personal.enable = true;
+        }
+        settings
+      ] "WSL grants wheel";
+    personal = {
+      profiles.system.enable = true;
+      profiles.personal.enable = true;
+      preferences.user.name = "alice";
+      nix.optimise.automatic = false;
+      nix.settings.max-jobs = 2;
+      programs.nix-ld.enable = false;
+      programs.nix-index-database.comma.enable = false;
+    };
+    unprivileged = evaluate personal;
+    admin = evaluate (personal
+      // {
+        access.wheel = true;
+        users.users.alice.extraGroups = ["video"];
+      });
+    noClean = evaluate (lib.recursiveUpdate host {programs.nh.clean.enable = false;});
+    other = evaluate (lib.recursiveUpdate host {
+      preferences.user.name = "alice";
+      programs.nh.package = pkgs.nh;
+      environment.bundleShell = pkgs.bashInteractive;
+      environment.editorPackage = packages.helix;
+      access.incusAdmin = false;
+      features.deploy-rs.initiator.enable = false;
+    });
+    disabled = evaluate (lib.recursiveUpdate host {
+      preferences.user.name = "bob";
+      environment.editorPackage = packages.helix;
+      access.incusAdmin = false;
+      virtualisation.incus.enable = false;
+    });
     client = cfg: lib.elem cfg.features.deploy-rs.initiator.package cfg.environment.systemPackages;
   in {
-    checks.nixos-host-data = assert lib.all badHost invalid && lib.all badProfile invalidProfiles && rejected overridden;
-    assert rejected maskedEditor;
-    assert disabled.environment.editorPackage == packages.helix;
-    assert aku.networking.hostName == "aku" && aku.wsl.defaultUser == "ds2";
-    assert aku.time.timeZone == null && aku.networking.wireless.iwd.enable;
-    assert aku.features.vm.adminUser == "ds2" && aku.virtualisation.incus.enable;
-    assert lib.all (group: lib.elem group aku.users.users.ds2.extraGroups) ["incus-admin" "wheel" "networkmanager"];
-    assert client aku && aku.programs.nh.clean.enable;
-    assert disabled.features.vm.adminUser == "bob" && disabled.wsl.defaultUser == "bob";
+    checks.nixos-host-data = assert wslDenied {};
+    assert !unprivileged.nix.optimise.automatic && unprivileged.nix.settings.max-jobs == 2;
+    assert !unprivileged.programs.nix-ld.enable && !unprivileged.programs.nix-index-database.comma.enable;
+    assert lib.elem "alice" admin.users.groups.wheel.members && lib.elem "video" admin.users.users.alice.extraGroups;
+    assert !lib.elem "alice" unprivileged.users.groups.wheel.members;
+    assert wslDenied {access.wheel = false;};
+    assert wslDenied {
+      access.wheel = true;
+      wsl.defaultUser = "other";
+    };
+    assert rejects [self.modules.nixos.wsl-no-wifi {features.wsl-no-wifi.enable = true;}] "wsl-no-wifi requires WSL";
+    assert rejects [self.modules.nixos.vm {access.incusAdmin = true;}] "access.incusAdmin requires Incus";
+    assert noClean.programs.nh.enable && !noClean.programs.nh.clean.enable && noClean.programs.nh.package == packages.nh && aku.programs.nh.package == packages.nh;
+    assert disabled.features.vm.adminUser == null && disabled.wsl.defaultUser == "bob";
     assert !(lib.elem "incus-admin" disabled.users.users.bob.extraGroups) && !(disabled.networking.firewall.interfaces ? incusbr0);
+    assert aku.networking.hostName == "aku" && aku.wsl.defaultUser == aku.preferences.user.name;
+    assert aku.time.timeZone == null && aku.networking.wireless.iwd.enable;
+    assert aku.features.vm.adminUser == aku.wsl.defaultUser && aku.virtualisation.incus.enable;
+    assert lib.all (group: lib.elem group aku.users.users.${aku.wsl.defaultUser}.extraGroups) ["incus-admin" "wheel" "networkmanager"];
+    assert client aku && aku.programs.nh.clean.enable;
     assert other.programs.nh.package == pkgs.nh;
     assert other.wsl.defaultUser == "alice" && !(other.users.users ? ds2);
-    assert aku.environment.editorPackage == packages.${personal.roles.editor};
     assert other.environment.editorPackage == packages.helix;
     assert other.environment.bundleShell == pkgs.bashInteractive;
     assert other.users.users.alice.shell == other.environment.shellPackage;

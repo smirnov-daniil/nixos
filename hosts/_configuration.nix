@@ -26,7 +26,7 @@
   shared = ["modules" "roles" "settings"];
   sharedModules = ["net" "nix" "environment" "nh-clean"];
   desktopModules = ["desktop" "display-mirror" "apps" "solaar"];
-  hostModules = sharedModules ++ desktopModules ++ ["wsl" "wsl-no-wifi" "vm" "deploy-rs-initiator" "intel" "wireguard"];
+  hostModules = sharedModules ++ desktopModules ++ ["deploy-rs-initiator" "intel" "wireguard"];
   validProfile = profile:
     fields "profile" shared profile
     && names "profile modules" sharedModules (profile.modules or []);
@@ -35,7 +35,6 @@
   desktop = has "desktop";
   local = host.local or {};
   wheel = local.wheel or false;
-  incusAdmin = local.incusAdmin or false;
 
   allowed =
     ["system.stateVersion"]
@@ -87,13 +86,10 @@
       config = profileSettings key;
     };
   hostModule = lib.setDefaultModuleLocation "hosts/${name}/default.nix" {
-    imports = map profileModule profileNames ++ lib.optional wheel self.nixosModules.user-wheel;
-    config = hostSettings;
+    imports = map profileModule profileNames ++ [self.modules.nixos.access];
+    config = lib.mkMerge [hostSettings {access.wheel = wheel;}];
   };
-  imports =
-    if has "wsl"
-    then components host ++ [hostModule]
-    else [hostModule] ++ components host;
+  imports = [hostModule] ++ components host;
   session = {pkgs, ...}: let
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
     adapters = import ../packages/_desktop-roles.nix {inherit lib;};
@@ -128,27 +124,20 @@ in
   assert lib.all validProfile selected;
   assert names "modules" hostModules (host.modules or []);
   assert check (lib.allUnique modules) "duplicate modules across profiles or host";
-  assert fields "local" (["wheel" "incusAdmin"] ++ lib.optional desktop "polkitExec") local;
+  assert fields "local" (["wheel"] ++ lib.optional desktop "polkitExec") local;
   assert check (desktop || lib.intersectLists modules desktopModules == []) "desktop integration requires desktop";
-  assert check (!desktop || (!has "wsl" && has "environment")) "desktop requires a native environment";
+  assert check (!desktop || has "environment") "desktop requires a native environment";
   assert check (!desktop || (builtins.isBool (local.polkitExec or null))) "desktop requires explicit local.polkitExec";
   assert check (!desktop || (names "sessions" ["niri" "umbriel"] (host.sessions or []) && host.sessions or [] != [])) "expected one or more sessions";
   assert check (desktop || !(host ? sessions)) "sessions require desktop";
   assert check (builtins.isBool wheel) "local.wheel must be a boolean";
-  assert check (builtins.isBool incusAdmin) "local.incusAdmin must be a boolean";
   assert check (!wheel || has "environment") "local.wheel requires environment";
-  assert check (!has "wsl" || wheel) "WSL grants wheel to the default user and requires local.wheel = true";
-  assert check (!has "wsl-no-wifi" || has "wsl") "wsl-no-wifi requires wsl";
-  assert check (!incusAdmin || (has "vm" && has "environment")) "local.incusAdmin requires vm and environment";
   assert lib.all validRoles (defaults ++ [(host.roles or {})]);
   assert lib.all validRole roleNames;
   assert builtins.deepSeq settings (lib.all unique hostAllowed); {
     imports =
       imports
       ++ lib.optional (has "environment") environment
-      ++ lib.optional desktop session
-      ++ lib.optional incusAdmin ({config, ...}: {
-        features.vm.adminUser = config.preferences.user.name;
-      });
+      ++ lib.optional desktop session;
     networking.hostName = name;
   }

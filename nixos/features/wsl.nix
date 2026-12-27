@@ -3,7 +3,7 @@
   self,
   ...
 }: {
-  flake.nixosModules.wsl = {
+  flake.modules.nixos.wsl = {
     lib,
     config,
     ...
@@ -12,11 +12,10 @@
     gid = config.users.groups.${user.group}.gid;
   in {
     imports = [
-      self.nixosModules.preferences
+      self.modules.nixos.access
       inputs.nixos-wsl.nixosModules.default
     ];
-    wsl = {
-      enable = true;
+    config.wsl = lib.mkIf config.wsl.enable {
       interop.register = lib.mkDefault true;
       docker-desktop.enable = lib.mkDefault true;
       defaultUser = lib.mkDefault config.preferences.user.name;
@@ -40,5 +39,11 @@
         network.generateResolvConf = lib.mkDefault (config.networking.nameservers == [] && !config.services.resolved.enable);
       };
     };
+    config.assertions = [
+      {
+        assertion = !config.wsl.enable || (config.access.wheel && config.wsl.defaultUser == config.preferences.user.name);
+        message = "WSL grants wheel to its default user; set access.wheel for that primary user.";
+      }
+    ];
   };
 }

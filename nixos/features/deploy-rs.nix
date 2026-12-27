@@ -8,6 +8,8 @@
     packages.deploy-rs = inputs.deploy-rs.packages.${system}.default;
   };
 
+  flake.modules.nixos.deploy-rs-initiator = self.nixosModules.deploy-rs-initiator;
+
   flake.nixosModules = {
     deploy-rs-server = {
       config,

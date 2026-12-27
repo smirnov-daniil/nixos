@@ -22,7 +22,7 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 - `_*.nix` files are plain helpers and require explicit imports.
 - Host profiles follow `hosts/<name>/default.nix`. Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
 - Keep host choices in literal `hosts/<name>/default.nix`, hardware and local bindings beside it and encrypted files under `secrets/`. Do not register hosts manually. [Host discovery](hosts/_hosts.nix) exports both module pairs and NixOS aggregates. Static hardware with `_class = "openwrt"` uses the separate evaluator.
-- Define opt-in features in `flake.modules.nixos`. Every NixOS host imports them, so gate effects and keep activating compatibility exports in `flake.nixosModules`.
+- Define opt-in features in `flake.modules.nixos`. Every NixOS host imports them, so gate effects. Use the same leaf for standalone imports. Retire activating wrappers, aliases and their compatibility-only tests once consumers migrate.
 - Shared NixOS modules live in `nixos/base/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.
 - [Pi runtime](packages/pi/README.md) is installed through `packages.environment`. Personal resources live in `~/pi-config`, mutable state in `~/.pi/agent`. Do not restore startup-time settings or role rewriting in the Nix wrapper.
@@ -32,7 +32,7 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 
 - Keep [Tai Lung deployment instructions](hosts/tai-lung/README.md) current in the same change as any user-facing changes to deployment commands, routes, users or keys. Keep access policy details in [nixos/README.md](nixos/README.md#tai-lung-deployment-access).
 
-- Feature: export a named `flake.nixosModules` leaf, add standalone and enabled checks as appropriate, then enable it on the selected host.
+- Feature: export a named `flake.modules.nixos` leaf, add standalone and enabled checks as appropriate, then enable it on the selected host.
 - Package: export it under `perSystem.packages`, then add it explicitly to a feature, wrapper, or package bundle when installation is intended.
 - Host: follow the [host pattern](README.md#nixos) for data and hardware. NixOS evaluation checks are generated automatically.
 - [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` and register the name once in `serviceNames` in `nixos/features/sanctum/default.nix`. This drives the aggregate and both module checks. Keep host enablement separate.
