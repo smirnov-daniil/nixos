@@ -25,11 +25,13 @@
       interface = "tailscale0";
       prefixes = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
       endpoint = name;
+      directIPv4Probe = "tailscale-ping";
     };
     alternate = {
       interface = "private-test";
       prefixes = ["10.17.0.0/16" "fd43:1::/48"];
       endpoint = "peer.example.test";
+      directIPv4Probe = null;
     };
     provider = link: {
       imports = [mesh];
@@ -81,7 +83,9 @@
     assert accepts [(provider ((tailnet "100.127.255.254") // {interface = "tun3";}))];
     assert rejects (tailnet "100.128.0.1");
     assert !(accepts [(provider alternate) (provider (tailnet "old"))]);
-    assert lib.all (key: rejects (removeAttrs alternate [key])) (builtins.attrNames alternate);
+    assert lib.all (key: rejects (removeAttrs alternate [key])) ["interface" "prefixes" "endpoint"];
+    assert accepts [(provider (removeAttrs alternate ["directIPv4Probe"]))];
+    assert rejects (alternate // {directIPv4Probe = "unknown";});
     assert lib.all (interface: rejects (alternate // {inherit interface;})) ["" "lo" "tun*" "userspace-networking"];
     assert lib.all (endpoint: rejects (alternate // {inherit endpoint;})) ["" "-oProxy" "host name" "peer..example" "10.0.0.300" "0.0.0.0" "127.0.0.1" "8.8.8.8" "10.18.0.1"];
     assert lib.all (endpoint: rejects (alternate // {inherit endpoint;})) [

@@ -1,4 +1,4 @@
-{
+{operatorUnits}: {
   config,
   lib,
   ...
@@ -56,7 +56,7 @@
     ];
 in {
   sanctum.terminalUser = "operator";
-  security.sudo.extraRules = lib.optional (units != []) {
+  security.sudo.extraRules = lib.optional (operatorUnits && units != []) {
     users = ["operator"];
     runAs = "root";
     commands = lib.concatMap commands units;

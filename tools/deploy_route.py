@@ -13,7 +13,7 @@ def run(*args):
     return subprocess.run(args, capture_output=True, text=True, timeout=8, check=True).stdout
 
 
-def direct_address(host):
+def tailscale_address(host):
     output = run("tailscale", "ping", "--c=3", "--timeout=2s", "--until-direct", host)
     match = re.search(r"^pong from .* via ([0-9.]+):[0-9]+ in ", output, re.MULTILINE)
     if not match:
@@ -39,9 +39,14 @@ def check_local(address):
     raise ValueError("destination is not on a connected LAN")
 
 
-def select(host, mode, address, port):
+def select(host, mode, address, port, probe):
+    if not address and probe not in ("", "tailscale-ping"):
+        raise SystemExit("Unknown mesh route probe")
     try:
-        address = address or direct_address(host)
+        if not address:
+            if not probe:
+                raise ValueError("mesh has no direct IPv4 probe")
+            address = tailscale_address(host)
         check_local(address)
         if mode == "lan":
             with socket.create_connection((address, int(port)), timeout=3):

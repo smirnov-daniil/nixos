@@ -14,6 +14,11 @@
         };
         endpoint = mkOption {type = types.str;};
         prefixes = mkOption {type = types.listOf types.str;};
+        directIPv4Probe = mkOption {
+          type = types.nullOr (types.enum ["tailscale-ping"]);
+          default = null;
+          description = "Method for discovering a direct IPv4 endpoint, before checking its LAN route.";
+        };
       };
     };
   in {

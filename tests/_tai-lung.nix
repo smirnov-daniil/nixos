@@ -180,7 +180,7 @@ in
   assert lib.elem pkgs.ghostty.terminfo config.environment.systemPackages;
   assert !rex.enable || personal;
   assert config.security.sudo.wheelNeedsPassword;
-  assert lib.elem "--ssh=false" config.services.tailscale.extraSetFlags;
+  assert !config.services.tailscale.enable || lib.elem "--ssh=false" config.services.tailscale.extraSetFlags;
   assert config.users.users.${operator}.openssh.authorizedKeys.keys != [];
   assert deploy.user == "deploy" && deploy.user != operator && !deploy.passwordlessSudo;
   assert deploy.enable || (lib.elem deploy.user config.services.openssh.settings.DenyUsers && !(config.users.users ? deploy));

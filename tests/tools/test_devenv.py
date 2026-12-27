@@ -211,7 +211,8 @@ class CommandTests(unittest.TestCase):
             "        print(json.dumps({'hostname': 'fixture.invalid', 'sshUser': 'deploy', 'interactiveSudo': bool(os.getenv('TEST_SUDO')), 'sshOpts': ['-p', '2202', '-i', '~/.ssh/tai-lung-deploy', '-o', 'StrictHostKeyChecking=yes'], 'activation': '/nix/store/fixture.drv'}))\n"
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
-            "        print(json.dumps({'user': 'operator', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
+            "        mesh = None if os.getenv('NO_MESH') else {'endpoint': os.getenv('MESH_ENDPOINT', 'fixture.invalid'), 'directIPv4Probe': os.getenv('MESH_PROBE', 'tailscale-ping') or None}\n"
+            "        print(json.dumps({'mesh': mesh, 'user': 'admin', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
             "        sys.exit(0)\n"
             "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
             "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
@@ -308,12 +309,12 @@ fi
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("--fast-connection", self.calls()[-1])
 
-    def test_public_ssh_uses_operator_without_tailscale(self):
-        result = self.run_in_terminal("deploy", "--ssh", FLAKE_HOST="tai-lung")
+    def test_public_ssh_uses_admin_without_mesh(self):
+        result = self.run_in_terminal("deploy", "--ssh", FLAKE_HOST="tai-lung", NO_MESH="yes")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse((self.root / "pings").exists())
         call = self.calls()[-1]
-        for flag, value in [("--hostname", "example.org"), ("--ssh-user", "operator"),
+        for flag, value in [("--hostname", "example.org"), ("--ssh-user", "admin"),
                             ("--interactive-sudo", "true")]:
             self.assertEqual(call[call.index(flag) + 1], value)
         opts = next(arg for arg in call if arg.startswith("--ssh-opts="))
@@ -337,9 +338,10 @@ fi
             "    assert target == ('192.168.10.30', 2202)\n"
             "    return nullcontext()\n"
         )
-        for args in [(), ("192.168.10.30",)]:
+        for args in [("192.168.10.30",), ()]:
             result = self.run_command("deploy", "--lan", *args, "tai-lung", PYTHONPATH=str(self.root),
-                                          TEST_ENDPOINT="192.168.10.30:41641")
+                                      TEST_ENDPOINT="192.168.10.30:41641", NO_MESH="yes" if args else "")
+            self.assertEqual((self.root / "pings").exists(), not args)
             self.assertEqual(result.returncode, 0, result.stderr)
             call = self.calls()[-1]
             self.assertNotIn("--ssh-user", call)
@@ -364,7 +366,28 @@ fi
         result = self.run_command("deploy-route", FLAKE_HOST="tai-lung", TEST_ENDPOINT="192.168.10.30:41641")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("fastConnection=true", result.stderr)
-        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval"])
+        self.assertEqual([call[0] for call in self.calls()], ["eval", "eval", "eval"])
+
+    def test_missing_or_mismatched_mesh_requires_explicit_route(self):
+        for env in [{"NO_MESH": "yes"}, {"MESH_ENDPOINT": "different.invalid"}, {"MESH_PROBE": "unknown"}]:
+            for args in [(), ("--lan",)]:
+                with self.subTest(env=env, args=args):
+                    result = self.run_command("deploy", *args, "tai-lung", **env)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse((self.root / "pings").exists())
+                    self.assertNotIn("run", [call[0] for call in self.calls()])
+
+    def test_mesh_without_probe_uses_normal_transfers_but_cannot_detect_lan(self):
+        result = self.run_command("deploy", "tai-lung", MESH_PROBE="")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls()[-1][0], "run")
+        self.assertNotIn("--fast-connection", self.calls()[-1])
+        self.assertNotIn("--hostname", self.calls()[-1])
+        result = self.run_command("deploy", "--lan", "tai-lung", MESH_PROBE="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LAN unavailable", result.stderr)
+        self.assertEqual([call[0] for call in self.calls()].count("run"), 1)
+        self.assertFalse((self.root / "pings").exists())
 
     def test_interactive_sudo_requires_a_terminal(self):
         for args in [(), ("--lan",)]:
@@ -435,9 +458,9 @@ fi
         result = self.run_in_terminal("deploy", "tai-lung", FLAKE_SKINEM_SOURCE=str(upstream))
         self.assertEqual(result.returncode, 0, result.stderr)
         expected = ["--override-input", "skinem", "path:/nix/store/fixture-override"]
-        preflight = self.calls()[-2]
-        index = preflight.index("--override-input")
-        self.assertEqual(preflight[index:index + 3], expected)
+        for request in self.calls()[-3:-1]:
+            index = request.index("--override-input")
+            self.assertEqual(request[index:index + 3], expected)
         invocation = self.calls()[-1]
         positions = [i for i, arg in enumerate(invocation) if arg == "--override-input"]
         self.assertEqual(len(positions), 2)

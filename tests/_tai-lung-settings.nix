@@ -180,6 +180,7 @@
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
   assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
+  assert import ./_tai-lung-server.nix {inherit self node lib deployment extend custom reduced;};
   assert selected.albums == ["Second" "First" "Alias"];
   assert moved.services.btrfs.autoScrub.fileSystems == ["/data/music"];
   assert moved.sanctum.media.mediaDir == "/data/music" && moved.sanctum.media.backup.mountPoint == "/data/copies";

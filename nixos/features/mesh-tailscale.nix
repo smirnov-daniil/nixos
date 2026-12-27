@@ -14,6 +14,7 @@
       interface = tailscale.interfaceName;
       endpoint = config.networking.hostName;
       prefixes = [ipv4 ipv6];
+      directIPv4Probe = "tailscale-ping";
     };
   };
 }

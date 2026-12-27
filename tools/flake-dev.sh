@@ -68,24 +68,13 @@ require_sudo_terminal() {
 }
 
 deploy_route() {
-  local source=$1 node=$2 target=$3 mode=$4 address=$5 settings host port user probe
+  local source=$1 node=$2 target=$3 mode=$4 address=$5 settings host port user probe method
   if [[ $node != tai-lung ]]; then
     [[ $mode == auto ]] || { echo 'Explicit SSH routes require tai-lung.' >&2; exit 2; }
     return
   fi
   host=$(jq -er '.hostname' <<<"$target")
   probe="$(dirname "${BASH_SOURCE[0]}")/deploy_route.py"
-  if [[ $mode == auto ]]; then
-    address=$(python3 -B "$probe" "$host" auto "" "")
-    if [[ -n $address ]]; then
-      route_flags=(--fast-connection true)
-      echo "OpenSSH over Tailscale: $host directly via $address; fastConnection=true." >&2
-    else
-      echo "OpenSSH over Tailscale: $host; no confirmed direct LAN path, using normal transfers." >&2
-    fi
-    return
-  fi
-
   settings=$(nix eval --json "path:$source#nixosConfigurations.$node.config" \
     --no-write-lock-file --option allow-import-from-derivation false \
     "${skinem_input_flags[@]}" --apply 'cfg: let
@@ -93,17 +82,34 @@ deploy_route() {
       ssh = nginx.sshOverTls;
     in {
       inherit domain;
+      mesh = cfg.features.mesh.link;
       user = cfg.preferences.user.name;
       port = ssh.sshPort;
       publicPort = if nginx.enable && ssh.enable && ssh.plainSsh then nginx.httpsPort else null;
     }')
+  method=$(jq -r '.mesh.directIPv4Probe // ""' <<<"$settings")
+  if [[ $mode != ssh && -z $address ]] && ! jq -e --arg host "$host" '.mesh.endpoint == $host' <<<"$settings" >/dev/null; then
+    echo 'No matching mesh endpoint. Choose --lan IP or --ssh explicitly.' >&2
+    exit 2
+  fi
+  if [[ $mode == auto ]]; then
+    address=$(python3 -B "$probe" "$host" auto "" "" "$method")
+    if [[ -n $address ]]; then
+      route_flags=(--fast-connection true)
+      echo "OpenSSH over mesh: $host directly via $address; fastConnection=true." >&2
+    else
+      echo "OpenSSH over mesh: $host; no confirmed direct LAN path, using normal transfers." >&2
+    fi
+    return
+  fi
+
   user=$(jq -er '.user' <<<"$settings")
   local opts="-i ~/.ssh/server -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no"
   if [[ $mode == lan ]]; then
     user=$(jq -er '.sshUser' <<<"$target")
     opts=$(jq -er '.sshOpts | join(" ")' <<<"$target")
     port=$(jq -er '.port' <<<"$settings")
-    address=$(python3 -B "$probe" "$host" lan "$address" "$port")
+    address=$(python3 -B "$probe" "$host" lan "$address" "$port" "$method")
     route_flags=(--fast-connection true --hostname "$address" "--ssh-opts=$opts")
     echo "LAN SSH: $user@$address:$port; fastConnection=true." >&2
   else

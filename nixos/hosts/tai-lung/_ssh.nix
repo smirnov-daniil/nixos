@@ -1,4 +1,4 @@
-{
+{deployFrom}: {
   config,
   lib,
   ...
@@ -18,12 +18,13 @@
       ${lib.optionalString (user == cfg.user) "PermitTTY no"}
     Match all
   '';
-  tailnet = import ../../profiles/tailscale.nix;
-  sources = cfg.lanNetworks ++ lib.optionals config.services.tailscale.enable [tailnet.ipv4 tailnet.ipv6];
+  inherit (config.features.mesh) link;
+  sources = import ./_ssh-sources.nix {
+    inherit lib link deployFrom;
+    inherit (cfg) lanNetworks;
+  };
   octet = "(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])";
   private = "(10[.]${octet}|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)";
-  hash = "[0-9a-z]{32}";
-  activation = "/nix/store/${hash}-activatable-nixos-system-${config.system.name}-[^/]+/activate-rs";
 in {
   options.features.deploy-rs.server.lanNetworks = lib.mkOption {
     type = lib.types.listOf (lib.types.strMatching "${private}[.]${octet}[.]${octet}/(1[6-9]|2[0-9]|3[0-2])");
@@ -36,38 +37,23 @@ in {
       user = "deploy";
       enable = cfg.authorizedKeys != [] && sources != [];
     };
-    sanctum.ttyd.allowedNetworks = sources;
-    sanctum.homepage.allowedNetworks = sources;
-    sanctum.updaterr.allowedNetworks = sources;
     assertions = [
       {
-        assertion = admin != "operator" && sources != [] && account.extraGroups == [] && account.hashedPassword == "!";
-        message = "Tai Lung requires a separate unprivileged operator and private terminal networks.";
+        assertion = admin != "operator" && account.extraGroups == [] && account.hashedPassword == "!";
+        message = "Tai Lung requires a separate unprivileged operator.";
       }
       {
-        assertion = cfg.user == "deploy" && cfg.user != admin && !cfg.passwordlessSudo;
-        message = "Tai Lung requires a separate deploy account without blanket passwordless sudo.";
+        assertion = cfg.user == "deploy" && cfg.user != admin;
+        message = "Tai Lung requires a separate deploy account.";
       }
       {
-        assertion = !cfg.enable || (cfg.authorizedKeys != [] && sources != [] && !lib.any (flag: lib.elem flag ["--ssh" "--ssh=true"]) config.services.tailscale.extraSetFlags);
-        message = "Tai Lung deploy requires dedicated keys, private networks and OpenSSH authentication.";
+        assertion = !cfg.enable || (cfg.authorizedKeys != [] && sources != []);
+        message = "Tai Lung deploy requires dedicated keys and private networks.";
       }
     ];
     services.openssh = {
       settings.DenyUsers = lib.mkIf (denied != []) denied;
       extraConfig = lib.mkAfter (lib.optionalString cfg.enable (privateLogin cfg.user) + lib.optionalString login (privateLogin "operator"));
-    };
-    security.sudo.extraRules = lib.optional cfg.enable {
-      users = [cfg.user];
-      runAs = "root";
-      commands =
-        map (command: {
-          inherit command;
-          options = ["NOPASSWD" "NOSETENV"];
-        }) [
-          "^${activation}$ ^(activate|wait|revoke) .+$"
-          "/run/current-system/sw/bin/rm ^/tmp/deploy-rs-canary-${hash}$"
-        ];
     };
   };
 }

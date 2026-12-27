@@ -26,7 +26,7 @@ devenv --profile tai-lung shell flake-deploy --ssh
 devenv --profile tai-lung shell flake-deploy --lan
 ```
 
-Обёртка определит локальный адрес Tai Lung через Tailscale и подключится к нему напрямую с `fastConnection`. Если Tailscale недоступен, укажи LAN-адрес **Tai Lung**, а не Gru, после `--lan`. Например, если адрес сервера `192.168.31.70`:
+Обёртка определит локальный адрес Tai Lung через Tailscale и подключится к нему напрямую с `fastConnection`. Без настроенной сети между машинами обёртка отклонит и обычный деплой, и `--lan` без адреса. Если выбранная сеть не умеет определять прямой адрес, обычный деплой пойдёт через неё без ускорения. Для прямого подключения укажи после `--lan` LAN-адрес **Tai Lung**, а не Gru. Например, если адрес сервера `192.168.31.70`:
 
 ```bash
 devenv --profile tai-lung shell flake-deploy --lan 192.168.31.70

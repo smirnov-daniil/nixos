@@ -6,23 +6,20 @@
   flake.nixosModules.tai-lung-configuration = {
     config,
     lib,
-    pkgs,
     ...
   }: let
-    lan = "enp3s0";
     homeLan = import ../../lib/lan-plan.nix {inherit lib;} (import ../../profiles/home-lan.nix);
+    sshPolicy = ../../nixos/hosts/tai-lung/_ssh.nix;
+    local = import ../../nixos/hosts/tai-lung/_local.nix;
     volumes = import ../../nixos/hosts/tai-lung/_volumes.nix {inherit lib;};
-    inherit (config.sanctum) homepage media;
-    widgets = homepage.enable && homepage.overview.enable && homepage.overview.mediaWidgets && media.enable;
+    inherit (config.sanctum) media;
     secrets = (import ../_secrets.nix).tai-lung;
-    widgetKeys = secrets.homepage;
     admin = config.preferences.user.name;
     mediaEnabled = lib.mkDefault media.enable;
     public = {
       enable = true;
       allowedNetworks = lib.mkDefault [];
     };
-    minecraft = config.services.minecraft-servers;
     indexers = import ../../nixos/hosts/tai-lung/_indexers.nix {
       inherit lib;
       prowlarr.indexers = {
@@ -34,14 +31,27 @@
     };
   in {
     imports = [
-      inputs.nix-minecraft.nixosModules.minecraft-servers
+      (import ../../nixos/hosts/tai-lung/_minecraft.nix {
+        inherit inputs;
+        inherit (local) minecraftVersion;
+      })
       inputs.sops-nix.nixosModules.default
       self.nixosModules.base
       self.nixosModules.user-account
-      (import ../../nixos/hosts/tai-lung/_accounts.nix (import ../../nixos/hosts/tai-lung/_local.nix))
+      (import ../../nixos/hosts/tai-lung/_accounts.nix {inherit (local) wheel sshKeys;})
       self.nixosModules.deploy-rs-server
-      ./_deploy.nix
-      ./_operator.nix
+      ((lib.modules.importApply sshPolicy {inherit (local) deployFrom;}) // {key = sshPolicy;})
+      (import ../../nixos/hosts/tai-lung/_deploy-sudo.nix {inherit (local) deployActivationOnly;})
+      (import ../../nixos/hosts/tai-lung/_operator.nix {inherit (local) operatorUnits;})
+      (import ../../nixos/hosts/tai-lung/_lan.nix {
+        inherit homeLan;
+        inherit (local) lan;
+      })
+      (import ../../nixos/hosts/tai-lung/_tailscale.nix {inherit (local) meshRouting meshOpenFirewall meshSsh acceptMeshDns;})
+      (import ../../nixos/hosts/tai-lung/_homepage.nix {widgetKeys = secrets.homepage;})
+      ../../nixos/hosts/tai-lung/_private.nix
+      ../../nixos/hosts/tai-lung/_always-on.nix
+      ../../nixos/hosts/tai-lung/_openvpn-manual.nix
       # self.nixosModules.general
       self.nixosModules.intel
       self.nixosModules.net
@@ -64,28 +74,13 @@
       enable = true;
       user = admin;
     };
-    features.deploy-rs.server.lanNetworks = [homeLan.cidr];
 
     hardware.bluetooth = {
       enable = true;
       powerOnBoot = false;
     };
 
-    features.mesh.trustInterface = true;
-    services.tailscale = {
-      openFirewall = true;
-      useRoutingFeatures = "none";
-      # Tailscale SSH intercepts port 22 before OpenSSH can enforce the deploy key and source limits.
-      extraSetFlags = ["--ssh=false" "--accept-dns=false"];
-    };
-
-    # Unattended recovery: reboot on kernel panic and when PID 1 stops
-    # feeding the hardware watchdog (the host is only reachable remotely).
-    boot.kernel.sysctl."kernel.panic" = 10;
-    systemd.settings.Manager = {
-      RuntimeWatchdogSec = "30s";
-      RebootWatchdogSec = "5min";
-    };
+    features.mesh.trustInterface = local.trustMeshInterface;
 
     networking = {
       networkmanager.enable = true;
@@ -95,34 +90,16 @@
         allowedUDPPorts = [500 4500 1701];
         checkReversePath = "loose";
       };
-      interfaces = {
-        ${lan}.useDHCP = true;
-        wlan0.useDHCP = false;
-      };
+      interfaces.wlan0.useDHCP = false;
     };
-
-    nixpkgs.overlays = [inputs.nix-minecraft.overlay];
 
     sops = {
       defaultSopsFile = secrets.file;
       defaultSopsFormat = "yaml";
-      secrets = lib.mkIf widgets (lib.genAttrs (map (key: "homepage/${key}") widgetKeys) (_: {
-        restartUnits = ["homepage-dashboard.service"];
-      }));
       age.keyFile = "${config.users.users.${admin}.home}/.config/sops/age/keys.txt";
     };
 
-    systemd.services.homepage-dashboard = lib.mkIf homepage.enable {
-      environment =
-        {
-          HOSTNAME = "127.0.0.1";
-        }
-        // lib.optionalAttrs widgets (lib.listToAttrs (map (key: lib.nameValuePair "HOMEPAGE_FILE_${key}" "%d/${key}") widgetKeys));
-      serviceConfig.LoadCredential = lib.optionals widgets (map (key: "${key}:${config.sops.secrets."homepage/${key}".path}") widgetKeys);
-    };
-
     services = {
-      glances.extraArgs = lib.mkIf homepage.enable ["--webserver" "--bind" "127.0.0.1"];
       blueman.enable = true;
       openssh = {
         enable = true;
@@ -142,25 +119,12 @@
         interval = "Sun *-*-01..07 04:00:00";
       };
       flaresolverr.enable = mediaEnabled;
-      openvpn.servers.somevpn = {
-        config = "config /root/nixos/openvpn/be.ovpn";
-        autoStart = false;
-      };
-      logind.settings.Login = {
-        HandleLidSwitch = "ignore";
-        HandleLidSwitchDocked = "ignore";
-        HandleLidSwitchExternalPower = "ignore";
-        HandlePowerKey = "ignore";
-        HandleSuspendKey = "ignore";
-        IdleAction = "ignore";
-      };
       minecraft-servers = {
         enable = true;
         eula = true;
         openFirewall = true;
         servers.minecraft-server = {
           enable = true;
-          package = pkgs.vanillaServers.vanilla-1_21;
           serverProperties = {
             gamemode = "survival";
             difficulty = "hard";
@@ -168,15 +132,6 @@
           };
           jvmOpts = "-Xmx6G -Xms2G";
         };
-      };
-    };
-
-    systemd = {
-      sleep.settings.Sleep = {
-        AllowSuspend = "no";
-        AllowHibernation = "no";
-        AllowHybridSleep = "no";
-        AllowSuspendThenHibernate = "no";
       };
     };
 
@@ -192,9 +147,6 @@
     sanctum = {
       displayName = "Tai Lung";
       media.jellyfinAdmin = admin;
-      tcpPorts.minecraft =
-        lib.optionals minecraft.enable (lib.mapAttrsToList (_: server: server.serverProperties.server-port or 25565)
-          (lib.filterAttrs (_: server: server.enable) minecraft.servers));
       jellystat.enable = mediaEnabled;
       scrutiny.enable = true;
       uptime-kuma.enable = true;
@@ -290,7 +242,6 @@
       homepage = {
         enable = true;
         title = config.sanctum.displayName;
-        networkInterface = lan;
         temperatureSensor = "Package id 0";
         overview = {
           enable = true;
