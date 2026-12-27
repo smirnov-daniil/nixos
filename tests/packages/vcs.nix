@@ -16,10 +16,11 @@
       (inputs.nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
-          self.nixosModules.environment
+          self.modules.nixos.environment
           {
             boot.isContainer = true;
             system.stateVersion = "25.11";
+            features.environment.enable = true;
             preferences.user.fullname = customName;
           }
         ];
@@ -47,8 +48,8 @@
         '';
         nativeGit = lib.getExe pkgs.git;
         nativeJj = lib.getExe pkgs.jujutsu;
-        bundle = "${packages.environment}/bin/zsh";
-        customBundle = "${custom.environment.shellPackage}/bin/zsh";
+        bundle = "${packages.environment}${packages.environment.shellPath}";
+        customBundle = "${custom.environment.shellPackage}${custom.environment.shellPackage.shellPath}";
       } ''
         python3 -I ${./vcs.py} -v
         touch "$out"

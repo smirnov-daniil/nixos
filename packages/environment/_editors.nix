@@ -1,3 +1,0 @@
-{
-  default = packages: packages.kakoune;
-}

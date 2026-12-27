@@ -82,7 +82,7 @@
       imports = [self.wrappersModules.niri];
       terminal = lib.getExe self'.packages.terminal;
       env = {
-        EDITOR = lib.getExe ((import ../environment/_editors.nix).default self'.packages);
+        EDITOR = lib.getExe self'.packages.environment.editor;
       };
     };
 

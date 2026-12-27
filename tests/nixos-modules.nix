@@ -45,8 +45,9 @@
     unregistered = lib.subtractLists (builtins.attrNames sanctumLeaves) services;
     keys = map (module: module.key) (builtins.attrValues self.nixosModules);
     composition = evaluationCheck "composition" {
+      features.environment.enable = true;
       imports = with self.nixosModules; [
-        environment
+        self.modules.nixos.environment
         nh-clean
         nix
         net

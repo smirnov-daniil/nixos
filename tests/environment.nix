@@ -13,6 +13,7 @@
     inherit (self') packages;
     bundle = import ../packages/environment/_bundle.nix {
       inherit pkgs packages;
+      inherit (import ../profiles/author.nix) fullname;
       inherit (inputs.wrappers.lib) wrapPackage;
     };
     systemConfig = modules:
@@ -27,7 +28,7 @@
           ]
           ++ modules;
       }).config;
-    evaluate = options: systemConfig [self.nixosModules.environment options];
+    evaluate = options: systemConfig [self.modules.nixos.environment {features.environment.enable = true;} options];
     installedTools = cfg: lib.filter (package: lib.elem package bundle.tools) cfg.environment.systemPackages;
     baseline = installedTools (systemConfig []);
     standard = evaluate {};
@@ -40,11 +41,19 @@
       environment.bundleShell = pkgs.bashInteractive;
     };
     custom = evaluate {environment.shellPackage = pkgs.bashInteractive;};
-    zsh = standard.users.users.ds2.shell;
+    login = standard.users.users.ds2.shell;
+    zsh = packages.environment.override {shell = packages.zsh;};
     alternate = bash.users.users.alice.shell;
-    helixShell = (evaluate {environment.editorPackage = packages.helix;}).environment.shellPackage;
+    helixShell =
+      (evaluate {
+        environment = {
+          bundleShell = packages.zsh;
+          editorPackage = packages.helix;
+        };
+      }).environment.shellPackage;
     probeShell =
       (evaluate {
+        environment.bundleShell = packages.zsh;
         environment.editorPackage = pkgs.writeShellScriptBin "record-editor" ''
           test "$#" -eq 1 || exit 1
           printf '%s\n' "$1" > "$HOME/editor-argument"
@@ -61,7 +70,7 @@
     zshTools = lib.subtractLists zshIntegrations bundle.tools;
     probe = pkgs.writeText "environment-probe" ''
       set -eu
-      test "$EDITOR" = ${lib.getExe ((import ../packages/environment/_editors.nix).default packages)}
+      test "$EDITOR" = ${lib.getExe packages.environment.editor}
       test "$MANPAGER" = ${lib.getExe packages.bat-man-pager}
       test "$MANROFFOPT" = -c
       command -v pi
@@ -101,12 +110,13 @@
         touch "$out"
       '';
 
-    checks.environment-bundle = assert zsh.drvPath == packages.environment.drvPath;
-    assert alice.users.users.alice.shell.drvPath == zsh.drvPath;
+    checks.environment-bundle = assert login.drvPath == packages.environment.drvPath;
+    assert alice.users.users.alice.shell.drvPath == login.drvPath;
     assert !(alice.users.users ? ds2);
     assert !alice.programs.nh.enable;
     assert alice.users.users.alice.extraGroups == ["video"];
-    assert alternate.drvPath == (bundle.wrapShell pkgs.bashInteractive).drvPath;
+    assert alternate.drvPath == (packages.environment.override {shell = pkgs.bashInteractive;}).drvPath;
+    assert helixShell.drvPath == (zsh.override {editor = packages.helix;}).drvPath;
     assert custom.users.users.ds2.shell == pkgs.bashInteractive;
     assert bash.users.users.alice.packages == [];
     assert installedTools alice == baseline;

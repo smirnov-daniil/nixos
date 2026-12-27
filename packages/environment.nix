@@ -1,18 +1,28 @@
 {inputs, ...}: {
   perSystem = {
     pkgs,
+    lib,
     self',
     ...
   }: let
-    bundle = import ./environment/_bundle.nix {
-      inherit pkgs;
-      inherit (self') packages;
-      inherit (inputs.wrappers.lib) wrapPackage;
-    };
+    inherit (self') packages;
+    bundle = fullname:
+      import ./environment/_bundle.nix {
+        inherit pkgs packages fullname;
+        inherit (inputs.wrappers.lib) wrapPackage;
+      };
+    author = (import ../profiles/author.nix).fullname;
+    environment = {
+      shell ? packages.zsh,
+      editor ? packages.kakoune,
+      fullname ? author,
+    }:
+      (bundle fullname).wrapShell shell editor
+      // {inherit shell editor;};
   in {
     packages = {
-      environment = bundle.wrapShell self'.packages.zsh;
-      inherit (bundle) completions;
+      environment = lib.makeOverridable environment {};
+      completions = (bundle author).completions;
     };
   };
 }

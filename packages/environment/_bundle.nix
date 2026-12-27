@@ -2,8 +2,7 @@
   pkgs,
   packages,
   wrapPackage,
-  fullname ? (import ../../profiles/author.nix).fullname,
-  editor ? (import ./_editors.nix).default packages,
+  fullname,
 }: let
   inherit (pkgs) lib;
   tools = [
@@ -81,7 +80,7 @@ in {
     pathsToLink = ["/share/zsh/site-functions"];
   };
   # My primary flake shell with all of it's packages
-  wrapShell = shell:
+  wrapShell = shell: editor:
     wrapPackage {
       inherit pkgs;
       package = shell;

@@ -11,7 +11,8 @@
   };
   configured =
     (evaluate {
-      imports = with modules; [environment nh-clean desktop-session display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean desktop-session display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      features.environment.enable = true;
       preferences = {
         user.name = "alice";
         autostart = ["compat-start"];
@@ -61,7 +62,8 @@
     }).config;
   disabled =
     (evaluate {
-      imports = with modules; [environment nh-clean display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      imports = with modules; [self.modules.nixos.environment nh-clean display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session intel];
+      features.environment.enable = true;
       features.deploy-rs.initiator.package = pkgs.hello;
       features.solaar.rules = "---\n";
       users.users.ds2.extraGroups = lib.mkDefault ["wheel"];

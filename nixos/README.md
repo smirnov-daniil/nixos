@@ -27,7 +27,7 @@ The [Gru adapter](../hosts/gru/configuration.nix) selects the render device and 
 
 ### Login shell
 
-Set `features.environment.enable = true` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. To supply an already configured login shell, set `environment.shellPackage`. This replaces the whole package, so the module does not install a second copy of the tools.
+Import `modules.nixos.environment` outside this flake. Set `features.environment.enable = true` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. To supply an already configured login shell, set `environment.shellPackage`. This replaces the whole package, so the module does not install a second copy of the tools.
 
 The bundle passes `preferences.user.fullname` to Git and jj as a default for `user.name`. It does not set an email or export author variables. A standalone shell supplied through `environment.shellPackage` owns its own tools and settings. See [Git and jj defaults](../docs/README.md#git-и-jj).
 
