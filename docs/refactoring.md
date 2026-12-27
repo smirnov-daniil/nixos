@@ -687,7 +687,7 @@ exports "$src" | sha256sum
 | 15 | готово, `wyvrkxxn` (`95e89443`) | = B0.1–19; + `desktop-components`, `nixos-module-desktop-components`, `gru-host-data` | Gru на данных. Сохранены порядок пакетов и групп Gru и WSL, PRIME и Disko. Два ревью: исправлены типы ID Solaar в YAML, проверки zram и клиента deploy-rs, отделены тестовые импорты от выбора машины. Проверены минимальная Gru, сессии, роли и отказ от pkexec. После исправлений прошли `devenv test` и 18 `flake-test`. |
 | 16 | готово, `slxwpqkp` (`7e330c5f`) | = B0.1–19 и экспорты 15 | EFI, PRIME, Disko, тома, серверное окружение, аккаунты и четыре набора публичных ключей отделены. Восстановлен порядок групп, снимки с SSH и sudo совпали. Два ревью: усилены проверки групп и пакетов; исключение переименованного администратора из Browsec отклонено в `_tai-lung.nix:118`. Повторно прошли `devenv test` и 12 `flake-test`. |
 | 17 | готово, `kqmwxuvx` (`2ced6e5b`) | = B0.1–19 и экспорты 16 | Разделены SSH, sudo, узел, маршруты и серверные интеграции. Сохранены снимки аккаунтов, SSH, sudo и deploy. Два ревью: подтверждены раздельные источники SSH и веб-ACL при активной mesh. Повторно прошли `devenv test`, 12 `flake-test` и локальный preflight. У `deploy-schema` и `deploy-activate` совпали `drvPath`; не строили, обе требуют сборки хоста. |
-| 18* | ждёт | ожидает | Git и jj: красный тест → исправление → vcs-config-precedence, jj-prompt, основные проверки environment |
+| 18* | на согласовании, `zwzmxvxz` (`eb268bfb`) | [6 изменений](#шаг-18-приоритеты-git-и-jj) относительно B0 и 17, добавлен `vcs-config-precedence` | Четыре красные регрессии, затем 14 успешных тестов VCS. Два ревью: устранено наследование настроек дочерним Git, проверены коды возврата. Повторно прошли `devenv test` и 18 `flake-test`. |
 | 19* | ждёт | ожидает | Дополнения: красный тест → исправление → environment-completions, zsh-history |
 | 20* | ждёт | ожидает | Область окружения: красный тест → исправление → shell-scope, zsh-history, gru-desktop, проверки environment и VCS |
 | 21* | ждёт | ожидает | Только согласованные отличия темы. bat-theme, kakoune-workflow, quickshell-config, gru-desktop и тесты всех затронутых форматов |
@@ -697,6 +697,37 @@ exports "$src" | sha256sum
 | 25 | ждёт | ожидает | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
 | 26 | ждёт | ожидает | Завершить данные Tai Lung, убрать переходный discovery. Все 5 хостов, все контракты Sanctum и повторная сверка DNS Slade |
 | 27 | ждёт | ожидает | Проверить итоговые руководства, примеры и каталог; перед удалением документа показать результаты, затем удалить `docs/refactoring.md` и снова проверить |
+
+### Шаг 18. Приоритеты Git и jj
+
+На старых обёртках вместо личных `alias.st = personal` и `snapshot.max-new-file-size = "8MiB"` получались `status --short --branch` и `15MiB`. Обе команды записи пытались изменить файлы в store. Список путей `JJ_CONFIG` исправлял чтение, но не запись. Для jj добавлен первый системный источник. Для Git выбран `ETC_GITCONFIG`: передача через окружение меняла настройки штатного Git внутри алиаса. Смена имени по умолчанию пересобирает Git. Личные файлы и явные настройки автора остаются приоритетными.
+
+Из эталонов поменялись B0.1–3, 5, 7 и 15. У всех трёх систем первая цепочка идёт через `activate → etc → dbus-1 → system-path → zsh`. Из `set-environment` исчезли только `GIT_AUTHOR_NAME`, `GIT_COMMITTER_NAME` и `JJ_USER`. Проверили 61 пакет и 150 прежних проверок. Восемь проверок получили новые зависимости, их код не менялся. Отдельно добавлена проверка VCS. Таблица показывает первый вход со знаком `+` после верхнего уровня в `nix-diff`.
+
+| Выход | Новый `drvPath` | Первый новый вход по `nix-diff` | Причина |
+| --- | --- | --- |
+| `nixosConfigurations.aku` | `/nix/store/8zwi1plw28fd5a7a5fwkx5w6d492gsqm-nixos-system-aku-27.05.20261129.e713fda.drv` | `/nix/store/5627byv34csbj8a7kly8k2xx4z9b8kyv-activate.drv` | Новый login shell и удаление переменных автора из `set-environment`. |
+| `nixosConfigurations.lich` | `/nix/store/4hi1acnd6f54ps1qywzqa0zgl296vhrc-nixos-system-lich-27.05.20261129.e713fda.drv` | `/nix/store/5h5nf9zw1lpib493wkiv9qn4d97gmjx4-activate.drv` | Та же смена shell и системного окружения WSL. |
+| `nixosConfigurations.gru` | `/nix/store/vpgbyrwjmcr6l51d1k03cln06alil4gj-nixos-system-gru-27.05.20261129.e713fda.drv` | `/nix/store/m6sg8bywvw78v0f8xndr3vdi1b12dh4w-activate.drv` | Сменились shell и `set-environment`, настройки сессии прежние. |
+| `packages.environment` | `/nix/store/k1vjsn1xpysr3v325pqfm1sl791662jz-zsh.drv` | `/nix/store/1kalkcykjn0kq4whvk46hdpvp11fxy2k-zsh.drv` | Сменились Zsh и его обёртка с путями Git, jj и jjui. |
+| `packages.desktop` | `/nix/store/ybgqcd6mc3pzqiydx577w3p69sfdaw7a-niri-26.04.drv` | `/nix/store/2y2njr80613vy3vq02hsxirjcrfy6qj4-kakoune-2026.05.21.drv` | `EDITOR` указывает на новый Kakoune. Сам `packages.niri` прежний. |
+| `packages.zsh` | `/nix/store/8w82lv2vgkwz1h8j6acjhssv7v0528gr-zsh.drv` | `/nix/store/jyk8pilbjcpf0c3rngk5i8yyaf45q9rr-zsh.drv` | `zshrc` ссылается на новый `env-completions`, состав дополнений не меняли. |
+| `packages.completions` | `/nix/store/sziszlb8r1bhcy0v1xkz0zixsbpk61y1-env-completions.drv` | `/nix/store/fm67gca19v1x33yhaw6wnb1mp661gxvc-git.drv` | Объединение файлов из нового набора обёрток. |
+| `packages.git` | `/nix/store/fm67gca19v1x33yhaw6wnb1mp661gxvc-git.drv` | `/nix/store/cijjf7x421xq5mw8pmdd23kcwxfn99m3-git.drv` | `ETC_GITCONFIG` задаёт слабый системный слой без экспорта пути. |
+| `packages.jjui` | `/nix/store/cwca0rf0gnjqwkdh14x0yxr9wdd56xnf-jjui.drv` | `/nix/store/bdjwq5s6b2hi07nlk8aa5p1xsc9zaa2w-jjui.drv` | Обёртка ставит выбранный jj в PATH процесса. |
+| `packages.jujutsu` | `/nix/store/x77ddmxk26j134fq5zlzal4r0cxrh661-jujutsu.drv` | `/nix/store/6a8w4s3hyxinj9annjrghf475j6qhfph-jj.drv` | Системный источник настроек до `/etc/jj`, без подмены `JJ_CONFIG`. |
+| `packages.kakoune` | `/nix/store/2y2njr80613vy3vq02hsxirjcrfy6qj4-kakoune-2026.05.21.drv` | `/nix/store/azrg1d1jhs2a9h8v3bqx7x5987b7798r-kak.drv` | Обёртка редактора вызывает новые Git и jj. |
+| `packages.pi` | `/nix/store/0x6yfzdi8x1dzziiifivd5lxmzv7zm09-pi-coding-agent.drv` | `/nix/store/fyxyfaxj0r9gmh86p3apb049qp1pnbm8-pi.drv` | Изменился вход `tuicr-agent-review`, настройки Pi прежние. |
+| `packages.tuicr-agent-review` | `/nix/store/afffxr3khg5fp52ynzpcvm3ksiwli2lm-tuicr-agent-review-1.drv` | `/nix/store/x77ddmxk26j134fq5zlzal4r0cxrh661-jujutsu.drv` | В PATH `reviewctl` входит обёртка jj. |
+| `checks.editor-choice` | `/nix/store/ghhydgsqb50hvy6qnnbhm6b1z26a3fih-editor-choice.drv` | `/nix/store/28kbgs78xzmnf4s7chh6q0pj7jhvgw4f-zsh.drv` | Обновились варианты Zsh с разными редакторами. |
+| `checks.environment-bundle` | `/nix/store/3ckalscw0s927pzg1rf7d2x22dpm4rhf-environment-bundle.drv` | `/nix/store/7c8axv47k08498dwa4qq1sjpy7mpyvm3-bash-interactive.drv` | Оболочки с обновлёнными инструментами. |
+| `checks.jj-prompt` | `/nix/store/4pcf1fr700mhv6y61gw6j0w975vcdqh8-jj-prompt.drv` | `/nix/store/x77ddmxk26j134fq5zlzal4r0cxrh661-jujutsu.drv` | Проверяется новый jj. |
+| `checks.kakoune-workflow` | `/nix/store/1s459v0d2hlzp1gcxal7bm4bjdyg1k01-kakoune-workflow-tests.drv` | `/nix/store/2y2njr80613vy3vq02hsxirjcrfy6qj4-kakoune-2026.05.21.drv` | Работа редактора с новыми Git и jj. |
+| `checks.nixos-host-data` | `/nix/store/c09ks8yxqcsi3vbkaajyvfhryrfd7ix3-nixos-host-data.drv` | `/nix/store/nysdvq5fd5p0wm2r134vvf3y1hhy1f2m-bash-interactive.drv` | Альтернативный Bash получает новые инструменты. |
+| `checks.pi-runtime` | `/nix/store/wk5mysa391yx0pzyzc9a8n7f1zipldg1-pi-runtime-check.drv` | `/nix/store/0x6yfzdi8x1dzziiifivd5lxmzv7zm09-pi-coding-agent.drv` | Изменился пакет Pi через `tuicr-agent-review`. |
+| `checks.tuicr-agent-review` | `/nix/store/2llz6sbczxrj1688dk6z00990ipm754w-tuicr-agent-review-tests.drv` | `/nix/store/x77ddmxk26j134fq5zlzal4r0cxrh661-jujutsu.drv` | Проверка вызывает новый jj. |
+| `checks.vcs-config-precedence` | `/nix/store/d7bfc48sbzhcyn47hs1lmpvz6grzf2ww-vcs-config-precedence.drv` | нет | Новая проверка, включая чтение и запись, shell и jjui. |
+| `checks.zsh-history` | `/nix/store/1j0fs5f61rdziz0qwhjpqkx3ga6zm0dr-zsh-history-tests.drv` | `/nix/store/8w82lv2vgkwz1h8j6acjhssv7v0528gr-zsh.drv` | Запуск обновлённого Zsh. |
 
 ### Приёмка
 

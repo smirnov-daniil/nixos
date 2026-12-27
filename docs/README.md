@@ -19,6 +19,19 @@
 
 Обёртки `flake-build`, `flake-test` и `flake-host` оставляют ссылки на результаты в `.devenv/builds/`. Они используют [снимок рабочей копии](../tools/_sources.nix), включая новые и незакоммиченные файлы. Перед применением изменений посмотри `jj status` и `jj diff`. Сборка `flake-check` или `devenv --profile full test` запускает все проверки, включая сборки систем и тесты с виртуальными машинами.
 
+## Git и jj
+
+В `environment` обёртки Git и jj задают [имя по умолчанию](../profiles/author.nix). В NixOS его можно поменять через [`preferences.user.fullname`](../nixos/README.md#login-shell). Электронную почту задай в личном конфиге. Личные настройки важнее настроек обёртки, настройки репозитория важнее личных. Последними применяются настройки Git worktree или jj workspace. Для Git включи в репозитории `extensions.worktreeConfig`.
+
+Команды `git config --global` и `jj config set --user` пишут в обычные пользовательские файлы. В собранном Git команда `git config --system` указывает на неизменяемый файл в Nix store, который подключает `/etc/gitconfig`. Чтобы узнать, откуда взялось имя, выполни:
+
+```sh
+git config --show-scope --show-origin --get-all user.name
+jj config list --include-overridden -T builtin_config_list_detailed user.name
+```
+
+Обёртки не заменяют заданные тобой `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` и `JJ_CONFIG`. Свой системный файл Git или `GIT_CONFIG_NOSYSTEM=1` исключает настройки обёртки Git. Явный `JJ_CONFIG`, даже пустой, заменяет системные и личные файлы jj, включая настройки обёртки. После обновления войди в новую сессию, чтобы не наследовать старые переменные автора.
+
 ## Хосты
 
 | Профиль | Для чего нужен | Где менять |

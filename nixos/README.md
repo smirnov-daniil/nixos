@@ -29,6 +29,8 @@ The [Gru adapter](hosts/gru/_configuration.nix) selects the render device and de
 
 Import `environment` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. This overrides the profile or host's `roles.editor`. To supply an already configured login shell, set `environment.shellPackage` (formerly `user-environment.shellPackage`, still an alias). This replaces the whole package, so the module does not install a second copy of the tools.
 
+The bundle passes `preferences.user.fullname` to Git and jj as a default for `user.name`. It does not set an email or export author variables. A standalone shell supplied through `environment.shellPackage` owns its own tools and settings. See [Git and jj defaults](../docs/README.md#git-и-jj).
+
 Other package defaults can be overridden through `desktop-session.terminalPackage`, `desktop-session.quickshellPackage`, `desktop-session.browserPackage`, and `programs.browsec.package`. The `browser` module installs the selected package and sets `BROWSER` unless the package is `null`. The `zen-browser` module and `programs.zen-browser.package` remain compatible. The desktop session passes its Quickshell package to both compositors. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.

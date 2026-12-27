@@ -11,10 +11,12 @@
   }: let
     # defaultRevset = "present(@) | ancestors(immutable_heads()) | present(trunk())";
     defaultRevset = "all()";
-  in {
-    packages.jjui =
+    inherit (import ../profiles/author.nix) fullname;
+    jjui = name:
       (self.wrappersModules.jjui.apply {
         inherit pkgs;
+        extraPackages = [(jujutsu name)];
+        passthru.withFullname = jjui;
         settings = {
           preview = {
             show_at_start = true;
@@ -47,12 +49,18 @@
         };
       }).wrapper;
 
-    packages.jujutsu = let
+    jujutsu = name: let
       logCommand = ["log" "--reversed" "--no-pager" "-r" defaultRevset "-n" "20"];
     in
-      (inputs.wrappers.wrapperModules.jujutsu.apply {
+      (inputs.wrappers.wrapperModules.jujutsu.apply ({config, ...}: {
         inherit pkgs;
+        package = lib.mkForce (import ./_jj.nix {inherit pkgs;});
+        passthru.withFullname = jujutsu;
+        env = lib.mkForce {
+          JJ_CONFIG_SYSTEM_DEFAULTS = toString ((pkgs.formats.toml {}).generate "jujutsu.toml" config.settings);
+        };
         settings = {
+          user.name = name;
           aliases = {
             l = logCommand;
           };
@@ -63,7 +71,12 @@
             max-new-file-size = "15MiB";
           };
         };
-      }).wrapper;
+      })).wrapper;
+  in {
+    packages = {
+      jjui = jjui fullname;
+      jujutsu = jujutsu fullname;
+    };
   };
 
   flake.wrappersModules.jjui = inputs.wrappers.lib.wrapModule (

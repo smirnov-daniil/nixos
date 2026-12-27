@@ -2,6 +2,7 @@
   pkgs,
   packages,
   wrapPackage,
+  fullname ? (import ../../profiles/author.nix).fullname,
   editor ? (import ./_editors.nix).default packages,
 }: let
   inherit (pkgs) lib;
@@ -58,10 +59,10 @@
     packages.batwatch
     (import ../_bitwarden.nix {inherit pkgs;})
     packages.fzf
-    packages.git
+    (packages.git.withFullname fullname)
     packages.helix
-    packages.jjui
-    packages.jujutsu
+    (packages.jjui.withFullname fullname)
+    (packages.jujutsu.withFullname fullname)
     packages.kakoune
     packages.nix-check-bin
     packages.oh-my-posh

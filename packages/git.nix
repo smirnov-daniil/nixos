@@ -3,15 +3,22 @@
   lib,
   ...
 }: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: {
-    packages.git =
-      (inputs.wrappers.wrapperModules.git.apply {
+  perSystem = {pkgs, ...}: let
+    git = fullname:
+      (inputs.wrappers.wrapperModules.git.apply ({config, ...}: {
         inherit pkgs;
+        passthru.withFullname = git;
+        configFile.path = pkgs.writeText "gitconfig" (
+          lib.generators.toGitINI config.settings
+          + "\n"
+          + lib.generators.toGitINI {include.path = "/etc/gitconfig";}
+        );
+        env = lib.mkForce {};
+        package = lib.mkForce (pkgs.git.overrideAttrs (previous: {
+          makeFlags = previous.makeFlags ++ ["ETC_GITCONFIG=${config.configFile.path}"];
+        }));
         settings = {
+          user.name = fullname;
           alias = {
             ci = "commit";
             st = "status --short --branch";
@@ -47,6 +54,8 @@
           fetch.prune = true;
           init.defaultBranch = "master";
         };
-      }).wrapper;
+      })).wrapper;
+  in {
+    packages.git = git (import ../profiles/author.nix).fullname;
   };
 }

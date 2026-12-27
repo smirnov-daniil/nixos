@@ -1,0 +1,15 @@
+diff --git a/cli/src/config.rs b/cli/src/config.rs
+--- a/cli/src/config.rs
++++ b/cli/src/config.rs
+@@ -339,8 +339,10 @@ impl UnresolvedConfigEnv {
+         if let Some(path) = self.system_config_dir.as_ref()
+             && self.jj_config.is_none()
+         {
+-            [path.join("jj/config.toml"), path.join("jj/conf.d")]
++            env::var_os("JJ_CONFIG_SYSTEM_DEFAULTS")
++                .map(PathBuf::from)
+                 .into_iter()
++                .chain([path.join("jj/config.toml"), path.join("jj/conf.d")])
+                 .map(ConfigPath::new)
+                 .collect()
+         } else {

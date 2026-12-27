@@ -15,7 +15,7 @@
       };
       fullname = lib.mkOption {
         type = lib.types.str;
-        default = "Daniil Smirnov";
+        default = (import ../../profiles/author.nix).fullname;
       };
     };
   };
