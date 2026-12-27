@@ -2,72 +2,48 @@
 
 Этап 2 согласован 2026-12-26. База `13e9cbf26118e084345c82560baf661190e15c72`. Здесь описана целевая схема. Текущее состояние см. в журнале и [правилах изменений](../README.md#change-rules). Этот файл нужен до последнего шага: сюда записываем ревизии, сравнения и решения.
 
-Хост выбирает, **что** должно работать. Например, чтобы сменить терминал Gru, достаточно заменить `roles.terminal = "ghostty"` на `"foot"`. Список модулей, горячие клавиши, аргументы запуска, Quickshell и меню при этом не правим. Как запустить команду в Foot, знает только его адаптер. Замена роли не удаляет программу, если её независимо выбрали для другой задачи.
+Цель: одну возможность можно включить, заменить и убрать, не переписывая потребителей. Например, смена основного терминала Gru заменяет одно назначение `desktop.ghostty.primary = true` на `desktop.foot.primary = true`. Установка второго терминала сама по себе не меняет основной.
 
 ## Границы и решения
 
-| Вопрос | Вариант A | Вариант B | Выбор и цена |
-| --- | --- | --- | --- |
-| Как передать общее значение? | Чистые данные профиля, явные аргументы нужным функциям, результат передаёт системный модуль | Единый `config.preferences` через NixOS и `specialArgs` для потребителей | A для пакетов и межсистемных данных. Больше явных аргументов, зато работает с одним `pkgs`. Внутри NixOS брать итоговый `config` владельца: пользователь, порты, интерфейсы. B заставил бы дублировать значения для standalone или тянуть хост в пакет. |
-| Где заканчивается обёртка? | В обёртке своя конфигурация и CLI; интеграция передаёт подготовленные действия, автозапуск, пути к программам | В одной обёртке собрать всю сессию, включая соседние программы и их выбор | A. Можно проверить один пакет и заменить соседний без его форка. Нужны явные адаптеры. B короче для одной сессии, но дублирует меню и запуск во второй. |
-| Какую библиотеку оставить? | `Lassulus/wrappers`: `wrapPackage`, `wrapModule`, `wrapperModules.*.apply … .wrapper`; уже CLI, Zsh, Ghostty, Helix и Quickshell | `BirdeeHub/nix-wrapper-modules`: `wrappers.niri.wrap`, готовая схема Niri/KDL и модуль flake-parts | A по умолчанию для новых обёрток. Оставить B для Niri: перенос ради одной библиотеки меняет генератор, зависимости и публичный API. Ни новой фасадной библиотеки, ни массовой перепаковки. Исключить B можно после доказанной эквивалентности KDL, запуска и экспортов отдельным решением. |
-| Как хост выбирает модули? | Короткий явный список имён и значения ролей; связывание до вычисления NixOS | Импортировать все модули, каждому добавить `enable` и `mkIf` | A: отсутствие модуля убирает его предпосылки. Опечатку ловим при выборе. B даёт одинаковую схему, но тянет чужие опции, конфликты и приватные зависимости. Не выбирать модули по наличию одноимённого блока настроек. |
+Уточнение 2026-12-27 заменяет прежнюю схему выбора по строкам. На принятой B1 (`261e219a`) работает старый конструктор. Ниже проект, а не описание уже установленных систем. До проверки прототипа 18b не переносить рабочие хосты.
 
-Переносимая программа имеет собственный вход в `packages`. Локальный `config` библиотеки обёрток допустим, `nixosConfigurations` и доступ к NixOS из неё запрещены. Системный демон начинает с `services.*` или `programs.*`. Свой модуль нужен для дополнительной политики, а не для переименования upstream. Связь двух программ живёт отдельно от обеих. У самостоятельного компонента проверяем включённый и выключенный варианты, у интеграции ещё и отсутствие одной стороны. Никаких менеджеров зависимостей, кода из строк, генерации файлов хостов или общего класса плагинов.
+| Вопрос | Отказались | Решение и цена |
+| --- | --- | --- |
+| Единица декомпозиции | Разнести каждую программу по слоям и соединить в конструкторе | Dendritic pattern: обычный файл flake-parts отвечает за возможность. Он может дать пакет, NixOS-модуль и проверку. Стоимость нового компонента не включает регистрацию в других файлах. |
+| Подключение | Списки имён модулей, профилей и таблицы разрешённых программ | Автоимпорт файлов, затем статический набор общих модулей класса NixOS. За отсутствие побочных эффектов отвечают владелец и негативная проверка. |
+| Выбор и объединение | Свои `settings`, `roles`, `local`, поиск по строкам, слияние через `//` | Данные являются определениями опций. `mkOption`, типы, обычные приоритеты NixOS и `assertions` у владельца. Отдельно проверять итоговую политику доступа. |
+| Переносимость | Пакет читает хост или общую конфигурацию NixOS | В `perSystem` чистые аргументы и пакет. Модуль системы выбирает пакет по целевой платформе. Сетевой интерфейс или выбор пользователя внутри NixOS читать из итогового `config`. |
+| Обёртки | Собственный общий фасад или массовый перенос ради единообразия | Сохранить `Lassulus/wrappers` для CLI и `BirdeeHub/nix-wrapper-modules` для Niri до доказательства эквивалентности KDL, запуска и публичного интерфейса. |
+
+### Два уровня подключения
+
+1. Файлы возможностей автоматически становятся модулями flake-parts. Сначала использовать проверенный обход `tools/_sources.nix`. У `import-tree` надо доказать те же исключения для ссылок, скрытых файлов, локальных данных, секретов и вспомогательных файлов. Не менять lock ради эксперимента. Не требовать нового каталога от каждого компонента.
+2. Штатный `inputs.flake-parts.flakeModules.modules` уже подключён в `parts.nix`. Для новых общих модулей выделить `flake.modules.nixos`. Загрузчик NixOS передаёт `lib.attrValues` этой группы в `nixosSystem` вместе с файлами одной машины. В набор не входят хосты, оборудование, OpenWrt и старые агрегаты. `flake.nixosModules` сохраняет прежний внешний интерфейс, в том числе старое включение при импорте, через ту же реализацию. Не импортировать обе группы целиком. Проверить идентичность ключей при повторных зависимостях и отсутствие двойных эффектов. Выход `modules`, если новый, отразить в проверке экспортов.
+3. Подключение объявления не включает функцию. Сначала проверить upstream-опцию. Локальный переключатель нужен лишь для самостоятельной политики без готового аналога. `mkIf` ограничивает определения, но не `imports`; эффекты зависимостей без включения проверяются отдельно. Никогда не вычислять `imports` из `config`. Не обнулять штатные defaults upstream для имитации выключения.
+4. Лист импортирует только собственные необходимые зависимости. Проверить его отдельно, с общим набором и с прежним публичным входом. Если два файла дополняют один профиль, flake-parts сливает определения одного `deferredModule`. Профиль объявляет ровно один переключатель; каждая его добавка действует только под этим условием. Базовый пакет не должен зависеть от наличия профиля.
 
 ### Что нужно изменить в правилах
 
-1. В [AGENTS.md](../AGENTS.md), Architecture и правиле 2 README, а также в `extend-dendritic-nix-flake` заменить обязанность держать три модуля в `hosts/<name>`. Там остаётся `default.nix` с данными, документация и зашифрованные `secrets/` с политикой SOPS. `profiles/` содержит только общие данные. Логику, железо, привязки секретов и экспорт вынести из обоих каталогов. Исключение для секретов касается только зашифрованных файлов и политики SOPS/SecretSpec, не кода и не расшифровки.
-2. Развести в `tools/_sources.nix` проверяемые корни и автоимпорт. Итоговые корни `moduleFiles`: `tests`, `nixos`, `packages`. `profiles` и `hosts` проверять как данные, `openwrt` импортировать явно, включить их в проверку размещения и форматирование. `hostNames` по-прежнему находит только обычный `hosts/<name>/default.nix`. Сохранить фильтры, snapshot, `parts.nix`, `theme.nix`, правила для `_*.nix` и flake-parts. Переходный фильтр исключает только уже переведённые каталоги, удаляем его с последним хостом. Обновить положительные и отрицательные фикстуры `tests/tools/test_devenv.py`, `tests/_layout-check.nix` и документацию в том же шаге.
-3. Сохранить три публичных модуля NixOS на машину, но вынести экспорт в `nixos/hosts/<name>/{default,configuration,hardware}.nix`. Три разных файла важны: `flake.nix` присваивает `key = module._file`, одинаковые ключи склеят импорты. `default` компонует два других и создаёт `nixosConfigurations.<name>`. OpenWrt получает отдельный явный импорт `openwrt/hosts/slade/default.nix` из `parts.nix`, с прежними двумя `openwrtModules` и `openwrtConfigurations.slade`. Не добавлять `nixosConfigurations.slade`.
+Единственная точка определения машины: `hosts/<name>/`. Обязательны обычные `default.nix` (данные) и `hardware.nix`. Допустимы локальные привязки, `disko.nix`, открытые ключи, документация и зашифрованные файлы в `secrets/`. Все привязки выбираются только для своей машины. Оставить имена хостов, разрешения, проверку ключа хоста, откат и существующие секреты. При переносе обновить AGENTS, skill, README, layout, проверки и каталог вместе с кодом. Согласование проекта не разрешает деплой.
 
-Остальные [правила](../README.md#change-rules) сохраняются, включая явный выбор привилегий, записи в личные файлы и публичного доступа, запрет второго владельца состояния. Если изменение потребует нового исключения, остановиться и согласовать его до правки.
+Имена хостов и экспорты выводить из каталогов, не хранить второе дерево или список. Обычное оборудование NixOS не требует тега. Для отдельного evaluator Slade использовать явный `_class = "openwrt"` в статическом аппаратном модуле, отклонять неизвестные классы. Не вводить строковый выбор функций по полям хоста. Сохранить ключи для раздельного импорта `<name>-hardware`, `<name>-configuration`, агрегата `<name>` и экспорт `nixosConfigurations.<name>`. Slade даёт только два модуля OpenWrt и `config`, `plan`, `profile`. Смена имени не требует правки экспортов. Источник имени NixOS только каталог; у OpenWrt проверить совпадение с планом LAN.
 
 ### Формат данных
 
-Разрешены только наборы, списки, строки без интерполяции, числа, `true`, `false`, `null`. Включая вложенные поля. CI проверяет синтаксическое дерево исходников до импорта (например, через rnix, добавив проверку с парсером из закреплённого nixpkgs на шаге 01): разрешительный список узлов, статические ключи, без `rec`, выражений, путей, `import` и функций. Проверка только результата `toJSON` пропустит `let` и вычисления. Отдельно проверить неизвестные поля, ссылки с `..`, типы, дубликаты, пустые списки сессий и несовместимости. В NixOS `networking.hostName` берётся из имени каталога вместо ручного `preferences.hostname`. В OpenWrt проверяем совпадение имени каталога и `lan.hostname`.
+В `hosts/<name>/default.nix` и общих файлах данных `profiles/*.nix` оставить литералы. До импорта проверять AST, статические ключи, отсутствие функций, путей, store-строк, интерполяции, `rec`, вычислений и служебных директив модулей. Произвольные поля `imports`, `_module`, `_type`, `disabledModules` и подмена приоритетов недопустимы. Не запрещать штатный `services.openssh.settings` из-за совпадения имени. Синтаксическая проверка не заменяет проверку опций. В модулях реализации и аппаратных файлах Nix-код нужен.
 
-| Поле | Тип и владелец | Правило |
-| --- | --- | --- |
-| `platform` | `nixos` или `openwrt`, вход экспорта | Ровно одна платформа, совпадает с экспортом. NixOS остаётся `x86_64-linux`. |
-| `profiles` | список известных имён, только в хосте | Один уровень, без наследования профилей профилями. |
-| `modules` | список имён компонентов этой платформы | Только разрешённые листья и явно выбранные интеграции. Сохранить порядок, отклонить повтор. Железо подключает экспорт машины. |
-| `roles` | набор одиночных селекторов, см. ниже | На роль максимум одно значение в каждом источнике. Два профиля с одним полем ошибочны. Явное значение машины заменяет одно значение профиля. |
-| `sessions` | непустой упорядоченный список имён композиторов | Только графические машины. Замена целиком. Каждое имя уникально. |
-| `settings` | данные в именах опций целевой системы | Передать отдельным модулем на источник. Не сливать через `//`. Статические определения совпадающих листьев отклонять; повторно используемые значения с настоящей вариацией задавать через локальный default модуля. |
-| `local` | машинные факты и явные решения о доступе | Обычная деструктуризация в конкретной интеграции, без свободного `attrsOf anything` и общей копии опций. Не принимать неизвестные поля. |
+Нет центрального перечня разрешённых опций. Обычная upstream-настройка, например `time.timeZone` или `services.fstrim.enable`, не зависит от рабочего стола. Проверять опечатки и несовместимые типы штатной системой модулей. Одинаковые скалярные определения Nix может объединить, а списки сложить: это не доказательство одного владельца. В тестах проверять результат и происхождение по `definitionsWithLocations`, отдельно отслеживать повторные пакеты, группы и службы.
 
-`settings` не передаём в систему как произвольный модуль. На входе разрешены статические пути прямых настроек из примеров соответствующей платформы и подключённых компонентов. Их типы проверяет сама целевая система. Список допустимых путей рядом с адаптером ограничивает источник, не повторяет схему типов. Профилю нельзя выдавать полномочия машины. В частности, только хост выбирает открытые порты, EULA и `openFirewall`. Вклад профиля или хоста через `users.*`, `security.*`, `systemd.*`, `imports`, `_module`, `networking.firewall.trustedInterfaces`, настройки исполнителей, `sanctum.services`, `allowedNetworks` или alias того же поля отвергаем до слияния. Запрещены также попытки передать `_type` и служебные поля модулей на любой глубине. Для новой прямой настройки расширяем список у владельца, без добавления `mkOption`.
+Для полномочий проверять явное решение в данных машины и фактический результат, включая внешние переопределения и aliases. Профиль не выдаёт wheel, права Incus, sudo и pkexec, не выбирает ключи, доверенные интерфейсы, публикации или EULA. Проверять добавление чужого пользователя, группы, SOPS-привязки, SSH-ключа, прямого правила firewall, ACL или vhost в обход решения. Разрешение на изменение пользовательских файлов не следует из импорта. Не ослаблять защиту переходом к нативным опциям.
 
 Для Tai Lung `public` и `private` не пересекаются, не допускают повторов и неизвестных имён. Множество опубликованных сервисов с пустым ACL должно в точности совпадать с **включённой** частью `public`. Приватный сервис требует непустого соответствующего ACL. Проверять итоговую конфигурацию, включая отдельные vhost. Оставить штатные закрытые defaults для остальных. Не полагаться на `mkDefault []` как на проверку доступа. Тесты: оба списка содержат один сервис, ACL через alias, подмена пакета роли, выдача wheel или sudo из профиля, подмена ключа, пустой список разрешённых источников и несовпадение вычисленного ACL с политикой машины. Все случаи отклонить с именем конфликтующего поля. Для внешнего импорта листа вне этих машин сохраняются его обычные опции.
 
-Профиль даёт данные, а не готовый NixOS-модуль. `profiles/home-lan.nix` и `profiles/theme.nix` читают только соответствующие реализации. Список профилей машины не открывает произвольные файлы. Сначала разрешить имена по небольшому явному набору, затем подключить модули, потом вычислить их опции. Имя в `modules` означает импорт, а не неявное включение. Так, `solaar` подключает лист, а `features.solaar.enable` включает службу. `local` разрешён только у машины. Защищённые решения принимаются в её данных, не из default профиля. Никаких `imports` от `config`. Проверять, что потребитель роли получает ровно один результат; пустой выбор допустим только там, где функция отключаема. Не делать из селектора ещё и параллельную `mkOption`.
-
 ## Пять хостов целиком
 
-Каждый следующий блок для машины задаёт весь её `default.nix`. Это проект файлов, не патч. Имена в `modules` обозначают выбранное поведение, включая действия, которые сейчас неявно приходят с `general` и `desktop`. Политики, одинаковые у всех пользователей компонента, перечислены в карте переноса. Три общих профиля:
+Ниже целевые `default.nix`, не текущие входы B1. В них нужны только опции платформы и конкретных возможностей. Будущие опции политики показаны, чтобы не потерять факты при переносе: на каждом шаге сначала сверять с upstream и уже существующими опциями. Если опция не нужна, убрать её из проекта и примера одновременно. Никакого перевода этих примеров обратно в старый формат.
 
-`profiles/system.nix` для четырёх NixOS до шага 22:
-
-```nix
-{
-  modules = ["nix" "net"];
-  settings.networking.networkmanager.enable = true;
-}
-```
-
-`profiles/personal.nix` для трёх рабочих окружений:
-
-```nix
-{
-  modules = ["environment" "nh-clean"];
-  roles = { shell = "zsh"; editor = "kakoune"; };
-  settings = {
-    preferences.user.name = "ds2";
-    system.stateVersion = "25.11";
-  };
-}
-```
+`profiles.system.enable` выбирает общую политику Nix и сети четырёх NixOS: текущие настройки Nix, NetworkManager, DNS и nftables. `profiles.personal.enable` выбирает рабочее CLI-окружение с nh и очисткой, обычный аккаунт `ds2` и `system.stateVersion = "25.11"` для Aku, Lich и Gru. Определения профилей находятся в модулях возможностей. Общие литералы LAN и темы остаются данными. Имена профилей не преобразуются в пути.
 
 `profiles/home-lan.nix` для Slade, Tai Lung и потребителей LAN:
 
@@ -87,37 +63,33 @@
 }
 ```
 
-`stateVersion` фиксирует историю установки, не версию nixpkgs. При расхождении вынести в конкретные машины, не обновлять весь профиль. Ниже показано состояние без намеренных изменений: зона только у Gru и Tai Lung, у Aku и Lich `null`. На шаге 22 удалить `settings.time.timeZone` у Gru и Tai Lung. Единственное новое определение после этого в `profiles/system.nix`:
-
-```diff
-   settings.networking.networkmanager.enable = true;
-+  settings.time.timeZone = "Europe/Moscow";
-```
-
-Так меняется только итоговая зона на Aku и Lich. Пока Tai Lung не переведён на данные, убрать его старое назначение лишь при замене на общий источник.
+`stateVersion` фиксирует историю установки, не версию nixpkgs. При расхождении вынести в конкретные машины. До шага 22 зона только у Gru и Tai Lung, у Aku и Lich `null`. На 22 убрать оба назначения `time.timeZone` и добавить одно в общую политику `profiles.system`. Пока Tai Lung не переведён на данные, убрать его старое назначение лишь при замене на общий источник.
 
 ### Aku
 
 ```nix
 {
-  platform = "nixos";
-  profiles = ["system" "personal"];
-  modules = ["wsl" "vm" "deploy-rs-initiator"];
-  local = { wheel = true; incusAdmin = true; };
-  settings.features.deploy-rs.initiator.enable = true;
+  profiles.system.enable = true;
+  profiles.personal.enable = true;
+  wsl.enable = true;
+  virtualisation.incus.enable = true;
+  features.deploy-rs.initiator.enable = true;
+  access.wheel = true;
+  access.incusAdmin = true;
 }
 ```
 
-WSL берёт имя, uid и gid из итогового пользователя. Доступ Incus только при включённом Incus; не терять проверку существования пользователя, preseed, мост, пул и firewall. `wheel` указан явно; группу NetworkManager интеграция добавляет по итоговому `networkmanager.enable` для выбранного администратора.
+WSL берёт имя, uid и gid из итогового пользователя. Upstream WSL добавляет wheel, поэтому без явного согласия машина невалидна. Incus admin требует включённый Incus и существующего пользователя; сохранить preseed, мост, пул и firewall. Группа NetworkManager зависит от итогового `networking.networkmanager.enable` и решения об администраторе.
 
 ### Lich
 
 ```nix
 {
-  platform = "nixos";
-  profiles = ["system" "personal"];
-  modules = ["wsl" "wsl-no-wifi"];
-  local.wheel = true;
+  profiles.system.enable = true;
+  profiles.personal.enable = true;
+  wsl.enable = true;
+  features.wsl-no-wifi.enable = true;
+  access.wheel = true;
 }
 ```
 
@@ -127,193 +99,173 @@ WSL берёт имя, uid и gid из итогового пользовател
 
 ```nix
 {
-  platform = "nixos";
-  profiles = ["system" "personal"];
-  modules = [
-    "intel" "desktop" "display-mirror" "apps" "solaar" "wireguard"
-    "deploy-rs-initiator"
-  ];
-  sessions = ["niri"];
-  roles = {
-    terminal = "ghostty";
-    browser = "zen";
-    notifications = "quickshell";
-    bypass = "browsec-desktop";
-    mesh = "tailscale";
+  profiles.system.enable = true;
+  profiles.personal.enable = true;
+  access.wheel = true;
+  security.polkit.enablePkexecWrapper = true;
+  time.timeZone = "Europe/Moscow";
+
+  desktop = {
+    enable = true;
+    ghostty.primary = true;
+    zen.primary = true;
+    quickshell.enable = true;
   };
-  settings = {
-    time.timeZone = "Europe/Moscow";
-    desktop-session.loginManager = "greetd";
-    features.apps.enable = true;
-    features.solaar.enable = true;
-    features.deploy-rs.initiator.enable = true;
-    services.fstrim.enable = true;
-    services.fwupd.enable = true;
-    services.thermald.enable = true;
-    zramSwap.enable = true;
+
+  programs.niri.enable = true;
+  desktop-session.loginManager = "greetd";
+  programs.solaar.enable = true;
+  features.solaar.switch = { keyboard = "C2A1F3DE"; mouse = "64E42C7A"; from = 1; to = 0; };
+  features.apps.enable = true;
+  features.deploy-rs.initiator.enable = true;
+  features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
+
+  services = {
+    tailscale = { enable = true; useRoutingFeatures = "client"; };
+    browsec-headless = { desktop.enable = true; auth.sourceCountry = "ru"; };
+    fstrim.enable = true;
+    fwupd.enable = true;
+    thermald.enable = true;
   };
-  local = {
-    wheel = true;
-    polkitExec = true;
-    meshRouting = "client";
-    bypassSource = "ru";
-    tunnels = ["wg0"];
-    solaar = { keyboard = "C2A1F3DE"; mouse = "64E42C7A"; from = 1; to = 0; };
-  };
+  zramSwap.enable = true;
 }
 ```
 
-Здесь `desktop` обозначает выбор сессии, GTK, PipeWire, шрифтов и Bluetooth. Для хоста использовать эти части без повторного назначения NetworkManager и зоны. Публичный агрегат `desktop` сохраняет старые defaults при самостоятельном импорте. Авторизация pkexec требует явного согласия машины, при отказе не ослаблять защиту. Портал GTK, polkit, soteria, UPower и power-profiles-daemon системные. Отдельный адаптер связывает Solaar CHANGE_HOST с уходом с хоста 1 на 0 для двух устройств. Туннель `wg0` в NetworkManager независим от роли сети между машинами. Выбор `sessions = ["umbriel" "niri"]` меняет сессию по умолчанию; `["umbriel"]` исключает Niri, его render device, kanshi и Mod+P.
+`desktop.enable` включает общую политику сеанса, GTK, PipeWire, шрифтов и Bluetooth, не назначает NetworkManager и зону. Сохранить defaults старого публичного импорта `desktop`. Intel и PCI относятся к оборудованию. Явный pkexec независим от wheel. Портал GTK, polkit, soteria, UPower и power-profiles-daemon системные. Сохранить автоподключение mirroring только для Niri и возможность запретить его. Адаптер Solaar переводит параметры CHANGE_HOST в YAML при включении службы, сохраняя строковый тип ID. WireGuard независим от сети между машинами. Имя SOPS в `envSecret` переносится из прежней привязки, не копируется. Само значение секрета никогда не попадает в Nix. Не создавать интерфейс или секрет при отсутствии `wg0`.
 
 ### Tai Lung
 
 ```nix
 {
-  platform = "nixos";
-  profiles = ["system"];
-  modules = [
-    "server-account" "intel" "deploy-rs-server" "rex-session" "sanctum"
-    "operator" "media-storage" "minecraft" "always-on" "openvpn-manual"
-  ];
-  roles = {
-    shell = "bash";
-    editor = "kakoune";
-    mesh = "tailscale";
-    bypass = "browsec-media";
-  };
-  local = {
+  profiles.system.enable = true;
+  access = {
     wheel = true;
-    lan = "enp3s0";
-    meshRouting = "none";
-    meshOpenFirewall = true;
-    trustMeshInterface = true;
-    meshSsh = false;
-    acceptMeshDns = false;
     sshKeys = { admin = ["server"]; deploy = ["deploy"]; operator = []; git = []; };
     deployFrom = ["lan" "mesh"];
     deployActivationOnly = true;
     operatorUnits = true;
-    private = ["homepage" "ttyd" "updaterr"];
-    public = [
-      "cockpit" "microbin" "skinem" "vaultwarden" "navidrome" "feishin"
-      "bazarr" "jellyfin" "jellyseerr" "lidarr" "prowlarr" "qbittorrent" "radarr" "sonarr"
-    ];
+  };
+  features.mesh.trustInterface = true;
+  features.server-account.enable = true;
+  features.always-on.enable = true;
+  features.rex-session.enable = true;
+  server.lan = "enp3s0";
+  server.minecraftVersion = "1_21";
+  time.timeZone = "Europe/Moscow";
+  system.stateVersion = "25.05";
+  hardware.bluetooth = { enable = true; powerOnBoot = false; };
+  preferences.user.name = "server";
+  networking = {
+    firewall = {
+      enable = true;
+      allowedTCPPorts = [1234];
+      allowedUDPPorts = [500 4500 1701];
+      checkReversePath = "loose";
+    };
+    interfaces.wlan0.useDHCP = false;
+  };
+  services = {
+    tailscale = {
+      enable = true;
+      openFirewall = true;
+      useRoutingFeatures = "none";
+      extraSetFlags = ["--ssh=false" "--accept-dns=false"];
+    };
+    browsec-headless = { country = "de"; auth.sourceCountry = "ru"; };
+    openssh = {
+      enable = true;
+      settings = { PasswordAuthentication = false; KbdInteractiveAuthentication = false; };
+    };
+    blueman.enable = true;
+    recyclarr.schedule = "Sun *-*-* 05:15:00";
+    scrutiny.collector.schedule = "*-*-* 06,18:10:00";
+    btrfs.autoScrub = { enable = true; interval = "Sun *-*-01..07 04:00:00"; };
+    minecraft-servers = {
+      enable = true;
+      eula = true;
+      openFirewall = true;
+      servers.minecraft-server = {
+        enable = true;
+        serverProperties = { gamemode = "survival"; difficulty = "hard"; simulation-distance = 32; };
+        jvmOpts = "-Xmx6G -Xms2G";
+      };
+    };
+  };
+  zramSwap = { enable = true; algorithm = "lz4"; memoryPercent = 100; priority = 999; };
+  sanctum = {
+    publication = {
+      private = ["homepage" "ttyd" "updaterr"];
+      public = [
+        "cockpit" "microbin" "skinem" "vaultwarden" "navidrome" "feishin"
+        "bazarr" "jellyfin" "jellyseerr" "lidarr" "prowlarr" "qbittorrent" "radarr" "sonarr"
+      ];
+    };
     gitFrom = ["mesh"];
     pecuniaMeshPort = 9444;
-    bypassSource = "ru";
-    bypassCountry = "de";
-    mediaOperators = ["admin"];
-    musicFrom = ["gateway"];
-    prowlarr.indexers = {
-      noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
-      rutracker = ["RuTracker" "RuTracker.org"];
+    displayName = "Tai Lung";
+    domain = "ssmirnovd.online";
+    nginx = { enable = true; acmeEmail = "ssmirnovd@bk.ru"; sshOverTls.enable = true; };
+    ttyd.enable = true;
+    cockpit.enable = true;
+    croc.enable = true;
+    git = { enable = true; repositories = ["nixos" "pecunia" "tributum" "browsec-headless"]; };
+    pecunia = { enable = true; api.enable = true; bot.enable = true; };
+    vaultwarden.enable = true;
+    homepage = {
+      enable = true;
+      temperatureSensor = "Package id 0";
+      overview = { enable = true; mediaWidgets = false; };
     };
-    prowlarr.flareSolverrIndexers = ["noname" "rutracker"];
-    musicFetch.albumIndexers = ["noname" "rutracker"];
+    microbin.enable = true;
     skinem = {
+      enable = true;
       relay = "https://skinem-telegram-relay.danogun.workers.dev";
       groups = "1";
       loginClientId = "7528531098";
     };
-    minecraftVersion = "1_21";
-  };
-  settings = {
-    time.timeZone = "Europe/Moscow";
-    system.stateVersion = "25.05";
-    hardware.bluetooth = { enable = true; powerOnBoot = false; };
-    preferences.user.name = "server";
-    features.rex-session.enable = true;
-    networking = {
-      firewall = {
-        enable = true;
-        allowedTCPPorts = [1234];
-        allowedUDPPorts = [500 4500 1701];
-        checkReversePath = "loose";
+    scrutiny.enable = true;
+    uptime-kuma.enable = true;
+    media = {
+      enable = true;
+      browsec = { enable = true; operatorRoles = ["admin"]; };
+      prowlarr.indexers = {
+        noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
+        rutracker = ["RuTracker" "RuTracker.org"];
       };
-      interfaces.wlan0.useDHCP = false;
+      prowlarr.flareSolverrIndexers = ["noname" "rutracker"];
+      configureApplications = false;
+      uids = {
+        sonarr = 274; radarr = 275; lidarr = 306; qbittorrent = 989;
+        jellyfin = 990; bazarr = 991; prowlarr = 293; seerr = 262;
+      };
+      gids = { media = 987; prowlarr = 287; seerr = 250; };
+      backup.enable = true;
+      beets.enable = true;
+      report.enable = true;
+      unpackerr.enable = true;
+      yandexMusic.enable = true;
+      recyclarr = {
+        enable = true;
+        instancePrefix = "tai";
+        profileName = "Tai Lung 1080p";
+        profiles = {
+          radarr = "0896c29d74de619df168d23b98104b22";
+          sonarr = "9d142234e45d6143785ac55f5a9e8dc9";
+        };
+      };
+      musicFetch = { from = ["gateway"]; albumIndexers = ["noname" "rutracker"]; albumUid = 951; soulUid = 952; maxAlbums = 5; maxTracks = 20; reserveGiB = 100; };
+      preferences = {
+        applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
+        extraVideoLibraries = ["Сериалы" "Series"];
+      };
+      trackfs.enable = true;
     };
-    services = {
-      openssh = {
-        enable = true;
-        settings = { PasswordAuthentication = false; KbdInteractiveAuthentication = false; };
-      };
-      blueman.enable = true;
-      recyclarr.schedule = "Sun *-*-* 05:15:00";
-      scrutiny.collector.schedule = "*-*-* 06,18:10:00";
-      btrfs.autoScrub = { enable = true; interval = "Sun *-*-01..07 04:00:00"; };
-      minecraft-servers = {
-        enable = true;
-        eula = true;
-        openFirewall = true;
-        servers.minecraft-server = {
-          enable = true;
-          serverProperties = { gamemode = "survival"; difficulty = "hard"; simulation-distance = 32; };
-          jvmOpts = "-Xmx6G -Xms2G";
-        };
-      };
-    };
-    zramSwap = { enable = true; algorithm = "lz4"; memoryPercent = 100; priority = 999; };
-    sanctum = {
-      displayName = "Tai Lung";
-      domain = "ssmirnovd.online";
-      nginx = { enable = true; acmeEmail = "ssmirnovd@bk.ru"; sshOverTls.enable = true; };
-      ttyd.enable = true;
-      cockpit.enable = true;
-      croc.enable = true;
-      git = { enable = true; repositories = ["nixos" "pecunia" "tributum" "browsec-headless"]; };
-      pecunia = { enable = true; api.enable = true; bot.enable = true; };
-      vaultwarden.enable = true;
-      homepage = {
-        enable = true;
-        temperatureSensor = "Package id 0";
-        overview = { enable = true; mediaWidgets = false; };
-      };
-      microbin.enable = true;
-      skinem.enable = true;
-      scrutiny.enable = true;
-      uptime-kuma.enable = true;
-      media = {
-        enable = true;
-        configureApplications = false;
-        uids = {
-          sonarr = 274; radarr = 275; lidarr = 306; qbittorrent = 989;
-          jellyfin = 990; bazarr = 991; prowlarr = 293; seerr = 262;
-        };
-        gids = { media = 987; prowlarr = 287; seerr = 250; };
-        backup.enable = true;
-        beets.enable = true;
-        report.enable = true;
-        unpackerr.enable = true;
-        yandexMusic.enable = true;
-        recyclarr = {
-          enable = true;
-          instancePrefix = "tai";
-          profileName = "Tai Lung 1080p";
-          profiles = {
-            radarr = "0896c29d74de619df168d23b98104b22";
-            sonarr = "9d142234e45d6143785ac55f5a9e8dc9";
-          };
-        };
-        musicFetch = { albumUid = 951; soulUid = 952; maxAlbums = 5; maxTracks = 20; reserveGiB = 100; };
-        preferences = {
-          applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
-          extraVideoLibraries = ["Сериалы" "Series"];
-        };
-        trackfs = {
-          enable = true;
-          mappedAlbums = [
-            "Metallica/72 Seasons" "Metallica/Death Magnetic" "Metallica/Reload"
-            "Сектор Газа/Гуляй, мужик!" "Сектор Газа/Зловещие мертвецы" "Сектор Газа/Ядрена вошь"
-          ];
-        };
-      };
-      updaterr = {
-        autoDownload = true;
-        addGoblinTrack = true;
-        minSeeders = 3;
-        maxMovieGiB = 20;
-        maxEpisodeGiB = 5;
-      };
+    updaterr = {
+      autoDownload = true;
+      addGoblinTrack = true;
+      minSeeders = 3;
+      maxMovieGiB = 20;
+      maxEpisodeGiB = 5;
     };
   };
 }
@@ -321,60 +273,53 @@ WSL берёт имя, uid и gid из итогового пользовател
 
 `sshKeys` ссылается на прежние наборы **публичных** ключей по назначению, не на новые ключи или имена аккаунтов. Отдельно проверять равенство каждого набора и запрет пересечений. Администратор, `operator` без групп и пароля, системный `git` и `deploy` различны. SSH оператора с пустым списком закрыт. В наборе администратора и deploy по одному ключу, у git и оператора по нулю. Сохранить allowlist юнитов оператора, ограничения по источнику, отсутствие forwarding, запрет TTY у deploy, sudo только для разрешённой активации, не общий NOPASSWD. Не перепутать отключённый Tailscale SSH с OpenSSH через tailnet. Узел deploy-rs выводится из **вычисленного** узла как сейчас: доступность OpenSSH, пользователь и запасной вариант с interactive sudo, порт SSH-over-TLS, identity, строгая проверка хоста, без agent forwarding, профиль root и откат.
 
-`server-account` сохраняет штатный bash и системные ghostty.terminfo, Git, jj, jjui, Kakoune, `EDITOR=kak`. Рабочий bundle ему не назначается. `always-on` сохраняет panic 10, watchdog 30s/5min, запрет сна и настройки logind. OpenVPN остаётся ручным. Интеграция Minecraft берёт пакет из overlay и вычисляет TCP-порты только включённых серверов. Интерфейс LAN получает DHCP; от него зависят Homepage и сеть. `meshOpenFirewall` открывает порт самого Tailscale, отдельно от доверия к интерфейсу. `media-storage` задаёт `services.btrfs.autoScrub.fileSystems = [volumes.media]`, сейчас только `/srv/media`. При включённом Homepage интеграция привязывает и dashboard, и Glances (`--webserver --bind`) только к `127.0.0.1`. В `tai-lung-settings` проверить все четыре политики, включая Bluetooth без включения при загрузке, перенос тома и выключение Homepage. Не менять существующие ключи, маршруты, параметры NVIDIA, данные на дисках или поведение SOPS.
+`server-account` сохраняет штатный bash и системные ghostty.terminfo, Git, jj, jjui, Kakoune, `EDITOR=kak`. Рабочий bundle ему не назначается. `always-on` сохраняет panic 10, watchdog 30s/5min, запрет сна и настройки logind. OpenVPN остаётся ручным. Интеграция Minecraft берёт пакет из overlay и вычисляет TCP-порты только включённых серверов. Интерфейс LAN получает DHCP; от него зависят Homepage и сеть. `services.tailscale.openFirewall` открывает порт самого Tailscale, отдельно от доверия к интерфейсу. `media-storage` задаёт `services.btrfs.autoScrub.fileSystems = [volumes.media]`, сейчас только `/srv/media`. При включённом Homepage интеграция привязывает и dashboard, и Glances (`--webserver --bind`) только к `127.0.0.1`. В `tai-lung-settings` проверить все четыре политики, включая Bluetooth без включения при загрузке, перенос тома и выключение Homepage. Не менять существующие ключи, маршруты, параметры NVIDIA, данные на дисках или поведение SOPS.
 
-`local.prowlarr.indexers` задаёт имена индексеров Prowlarr для всего контента. Выбор FlareSolverr и поиск альбомов независимы. Первый получает ключи для сопоставления по словам только при включённом FlareSolverr. Второй раскрывает имена в порядке `local.musicFetch.albumIndexers`. Порядок приоритета не зависит от сортировки атрибутов. Общий список не создаёт индексеры и не переписывает настройки Prowlarr. Проверить неизвестный ключ, повтор и добавление индексера только для видео.
+`sanctum.media.prowlarr.indexers` задаёт имена индексеров Prowlarr для всего контента. Выбор FlareSolverr и поиск альбомов независимы. Первый получает ключи для сопоставления по словам только при включённом FlareSolverr. Второй раскрывает имена в порядке `sanctum.media.musicFetch.albumIndexers`. Порядок приоритета не зависит от сортировки атрибутов. Общий список не создаёт индексеры и не переписывает настройки Prowlarr. Проверить неизвестный ключ, повтор и добавление индексера только для видео.
 
 ### Slade
 
 ```nix
 {
-  platform = "openwrt";
-  profiles = [];
-  modules = ["home-lan" "sanctum-dns"];
-  local = {
-    dnsHost = "tai-lung";
-    firmwareKey = "firmware";
-    adminKey = "admin";
+  networking.wan = "dhcp";
+  firmware = {
+    packages = ["dnsmasq" "dropbear" "firewall4" "luci" "ucert"];
+    configHash = "7665d5377e6bd076f59325d0dbfc53253925c054b8564e2c75c4a2bd6c9d0072";
   };
-  settings = {
-    networking.wan = "dhcp";
-    firmware = {
-      packages = ["dnsmasq" "dropbear" "firewall4" "luci" "ucert"];
-      configHash = "7665d5377e6bd076f59325d0dbfc53253925c054b8564e2c75c4a2bd6c9d0072";
-    };
-    features = {
-      wifi = { ssid = "WiFi"; country = "RU"; channel2g = 6; channel5g = 36; passwordSecret = "wifi_psk"; };
-      dns.domain = "lan";
-      firewall = { wanPolicy = "DROP"; forwards.tai-lung.tcp = [80 443]; };
-      ssh.passwordAuthentication = false;
-    };
+  features = {
+    sanctum-dns = { enable = true; dnsHost = "tai-lung"; };
+    wifi = { ssid = "WiFi"; country = "RU"; channel2g = 6; channel5g = 36; passwordSecret = "wifi_psk"; };
+    dns.domain = "lan";
+    firewall = { wanPolicy = "DROP"; forwards.tai-lung.tcp = [80 443]; };
+    ssh.passwordAuthentication = false;
   };
 }
 ```
 
 Железо Slade: `realtek / rtl8197f / xiaomi_r4_rd05`. Привязка публичных ключей выбирает существующие `packages/rd05/slade/{firmware,admin}.pub`. Имя секрета Wi-Fi остаётся ссылкой. Сохранить `lib.evalModules` с `class = "openwrt"` и те же модули схемы. Из LAN идут hostname, адреса и срок DHCP. `sanctum-dns` читает только результат Tai Lung: если nginx выключен, записей нет. Иначе взять базовый домен, домен включённого SSH-over-TLS и домены включённых сервисов с nginx vhost и доступом из LAN (`[]` или точное вхождение CIDR). Адрес назначения берётся из LAN. Обратная зависимость Tai Lung от Slade запрещена.
 
+В evaluator RD05 обязательны оборудование, LAN, WAN, DHCP, Wi-Fi, SSH, firewall, DNS и параметры прошивки. У Wi-Fi обязательна ссылка на секрет, пустой RD05 без неё отклоняется. Это ограничение конкретного рендерера, не глобальная политика NixOS. Привязки двух ключей остаются у Slade. Отключаема интеграция DNS Sanctum: без неё не нужен `dnsHost`, не должен вычисляться Tai Lung. Определение этой интеграции не должно менять публичный формат результата B1: например, передавать её параметры отдельному нативному подмодулю входа и добавлять только вычисленные overrides.
+
 ## Куда переносить код
 
-| Сейчас | Владелец после переноса | Что остаётся на границе |
+### Сквозной аудит 01–18
+
+На B0 было 22 Nix-файла непосредственно в каталогах пяти машин. На B1 их 43, включая 23 у Tai Lung. Количество экспортируемых модулей выросло с 57 до 66, проверок со 131 до 151. Старый inventory требовал совпадения имён экспортов и каталогов, но не запрещал второй каталог реализации. Проверили контрпример: обычный NixOS принимает `time.timeZone` и `services.fstrim.enable` для Aku, тогда как хостовый конструктор B1 отклоняет обе настройки без desktop.
+
+| Участок B1 | Решение | Как доказать |
 | --- | --- | --- |
-| `hosts/_lib.nix`, пять `default.nix` | `nixos/hosts/_lib.nix`, явные экспорты платформ | `mkHost` и выбор листьев из данных; проверка состава платформ и ключей модулей |
-| `hosts/*/hardware.nix`, boot, PRIME, диски и disko | `nixos/hosts/<name>/hardware.nix` и локальные `_*.nix`, `openwrt/hosts/slade/hardware.nix` | Сохранить порядок модулей, загрузчики, версии ядра, PCI/DRM, файловые системы, mount dependencies и аппаратные исключения. Пути секретов не перемещать вместе с железом. |
-| `hosts/_secrets.nix` и sops в конфигурациях | `nixos/hosts/_secrets.nix` и локальные привязки | Оставить исходные зашифрованные файлы в `hosts/<name>/secrets`, владельца и формат. Путь к ключу получать от home пользователя. Restart units, LoadCredential и условие виджетов без изменений. |
-| `hosts/_home-lan.nix`, `_lan-plan.nix` | данные LAN и `lib/lan-plan.nix` с явным импортом | Сохранить проверки MAC, адресов, spare и диапазонов DHCP. `packages/rd05/_home-lan.nix` и Tai Lung берут один расчёт, не импортируют машину. |
-| `hosts/slade/configuration.nix`, `_profile.nix` | `openwrt/hosts/slade/`, `openwrt/features/_sanctum-dns.nix`, `packages/rd05/slade/_profile.nix` | Оставить `config/plan/profile`, overlay и имена пакетов. Передавать результат хоста в `_build.nix`, не читать `hosts/` из сборщика. |
-| `nixos/base/_preferences-options.nix`, `general`, `user-environment` | пользователь рядом с `environment`, отдельная политика групп и nh, `preferences` как совместимый вход | `base/general/desktop/deploy-rs/sanctum` остаются доступными. `general` сохраняет прежний состав для внешнего импорта; хосты выбирают части отдельно. |
-| `packages/environment.nix`, `packages/zsh.nix` | `packages/environment/_bundle.nix`, пакетный экспорт, `nixos/features/environment.nix` | Один список программ. Вынести `desktop` и `terminal` к их исполнителям, `nix-check-bin` в пакет. Сохранить публичные имена. |
-| `desktop-session`, `zen-browser`, `appearance`, `gtk`, `apps` | выбор роли в системной интеграции, действия и рендереры в `packages/` | `zen-browser` совместим с `programs.zen-browser.package`, не решает за браузер. Системные службы, порталы, GTK/dconf, polkit, PAM, login и проверки ресурсов остаются в NixOS. |
-| `packages/niri.nix`, `nixos/features/_umbriel.nix`, `_session-lock.nix` | `packages/{niri,umbriel}/`, общие `_desktop-*.nix`, адаптер блокировки | Чистые KDL/TOML, запуск и проверка обоих; таймеры, blank и lock применяются к активному композитору. |
-| `packages/browsec.nix` и внешний headless | пакет GUI отдельно от `nixos/features/browsec.nix`, интеграции desktop/media | Группа, capabilities и setuid-политика только в NixOS. Не смешивать GUI с headless и не запрашивать секрет, когда функция отключена. |
-| `hosts/tai-lung/{_deploy,_operator,_media,_volumes}.nix` | `nixos/hosts/tai-lung/`, общая политика доступа и локальные адаптеры | Разделить доступ, вывод узла deploy, привязки сервисов и томов. Проверки `_tai-lung-settings`, `_tai-lung`, `_media-invariants` и `media` должны использовать соответствующую реализацию вместо старого пути. |
-| `nixos/features/sanctum/` | те же листья и `_service.nix`, последний блок миграции | Одна запись в `serviceNames`, прежние aliases, реестр, HTTP, тесты, сохранение состояния. |
+| 01–03: обход, OpenWrt, LAN | Оставить фильтр и план адресов. Убрать ручной импорт Slade из `parts.nix`, повторные каталоги и список компонентов. | Отдельный класс OpenWrt, совпадение нормализованного config и UCI. Добавление и удаление машины через реальные outputs. |
+| 04–07: окружение, аккаунты, WSL | Оставить один конструктор bundle, отделить права. Заменить безусловную активацию WSL, Incus, nh и очистки штатными опциями. Сохранить публичные адаптеры. | В B1 пакет фиксирует Zsh, а хост заново выбирает shell. Общий выбор по умолчанию должен менять оба выхода. Сравнить все пары Bash/Zsh и Kakoune/Helix, в том числе `EDITOR`, дополнения, группы и доверие. |
+| 08–09: тема и редакторы | Оставить форматы цвета и общий набор действий. Убрать повтор семантических цветов в QML на шаге 21. | Сменить роль `primary` с base0D на base0E, а не только значение base0D. Проверить QML и реальное редактирование. |
+| 10–12: сеансы и панель | Оставить KDL, TOML и тесты входа. Убрать повтор перечня исполнителей и аргумента `-e` в самостоятельной обёртке Quickshell. Последнюю правку внутри каталога QML совместить с шагом 21. | Сравнить argv с пробелами в IPC, меню, Niri и Umbriel. Проверить Foot с встроенными уведомлениями и Ghostty с внешними. |
+| 13–14: сеть и обход | Оставить проверку адресов, разделение доверия и маршрутов, GUI отдельно от daemon. Не считать вызовы Browsec в QML универсальным интерфейсом. | Переименовать интерфейс, выбрать иной исполнитель, отключить. Не остаются старые ACL, секреты и пункты управления. Защищённый трафик не выходит напрямую. |
+| 15–17: машины | Удалить `nixos/hosts/_configuration.nix`, хостовую диспетчеризацию Gru и `lib/settings.nix` после последнего потребителя. Объединить одноразовые перенаправления. Оставить независимые границы SSH, sudo, ключей, оборудования и вычисления deploy. | Сравнить учетные записи, флаги, последовательности пакетов и групп, тома, ACL и маршруты, включая выключенные и переименованные варианты. Не менять диски или ключи. |
+| 18: VCS | Сохранить принятую B1. | Не заменять полноценный набор проверок VCS только сверкой путей. |
+| 24–26: Sanctum | Оставить сервисы, тома, состояние и рабочие ограничения. Убрать ручную регистрацию у владельца агрегата после миграции сервисов. | Новый тестовый сервис без правок списка, проверка HTTP, портов, виджетов и DNS. |
+
+Расположение по функциональности: например, `modules/desktop/ghostty.nix` может определять пакет, NixOS-интеграцию и проверку. Для приложения с ресурсами подходит каталог. Физические перемещения делать только вместе с изменением связей. Общие тестовые фикстуры остаются в `tests/`. В `lib/` оставлять вычисления вроде плана адресов, а не вторую систему модулей.
 
 ### Шаблоны
-
-Маленький компонент держать одним файлом. Каталог с `default.nix` нужен при наличии исходников, ассетов или нескольких тесно связанных файлов. Обычный `.nix` внутри автоимпорта экспортирует flake-parts модуль, `_*.nix` только явно импортируется. Для новой интеграции сначала найти владельца по зависимости: пригодится без NixOS, значит пакет; создаёт группу, службу или путь в `/etc`, значит системный модуль; знает две стороны, значит отдельная интеграция; знает конкретный диск, ключ или исключение, значит адаптер машины. Фикстуры только в `tests/`.
 
 Пример экспортирующего файла пакета и его обычного помощника соответственно:
 
@@ -398,33 +343,32 @@ wrapPackage {
 }
 ```
 
-Системный лист использует существующую опцию. Пример интеграции читает её итоговое значение, не задаёт вторую `enable`:
+Уже существующий переключатель не оборачиваем в другой. Для собственного профиля объявление и его определения можно разделить между файлами. Пример двух автоматически найденных файлов:
 
 ```nix
 {
-  flake.nixosModules.trim = {
-    services.fstrim.enable = true;
+  flake.modules.nixos.personal = {lib, ...}: {
+    options.profiles.personal.enable = lib.mkEnableOption "personal CLI environment";
   };
 }
 ```
 
 ```nix
-{self, ...}: {
-  flake.nixosModules.admin-network = {config, lib, ...}: let
-    account = config.preferences.user.name;
-  in {
-    imports = [self.nixosModules.preferences];
-    config.users.users.${account}.extraGroups =
-      lib.optional config.networking.networkmanager.enable "networkmanager";
+{
+  flake.modules.nixos.personal = {config, lib, ...}: {
+    config = lib.mkIf config.profiles.personal.enable {
+      programs.nh.enable = lib.mkDefault true;
+      programs.nh.clean.enable = lib.mkDefault config.programs.nh.enable;
+    };
   };
 }
 ```
 
-В реальной конфигурации одиночное `services.fstrim.enable` оставляем прямо в данных, как у Gru. Интеграция с пользователем должна сама импортировать объявление имени, если оно не upstream. Новую локальную опцию объявить прямо с реализацией: узкий тип, default только при безопасном поведении, проверка конфликтов с именами полей, тест с альтернативным значением. Не превращать каждый параметр генератора в опцию.
+Второй фрагмент дополняет профиль и не экспортируется как отдельный лист. Самостоятельная возможность должна работать при импорте только с собственными зависимостями. Оригинальный пакет, его выбор основным и его установка не обязаны совпадать. Конфигурация роли принадлежит её модулю: например, типизированная единственная пара «пакет + аргументы запуска», а не отдельные назначения, которые могут разойтись. Только выбранный исполнитель заполняет роль. Проверять отсутствие обязательного исполнителя и две одновременные заявки, даже с одинаковым пакетом. Не вводить универсальный реестр провайдеров.
 
 ## Роли и потребители
 
-Область выбора: shell и редактор принадлежат окружению пользователя, сеть и обход ограничений машине, композитор конкретной сессии. Терминал, браузер и уведомления выбираются для графических сессий машины. Список `sessions` устанавливает несколько сессий, но каждая запускает только свой композитор и один набор исполнителей. Пока потребности в различных браузерах по сессиям нет, не заводить ещё один слой переопределений. Первая сессия определяет defaultSession и команду по умолчанию, не отменяя ручного выбора в greetd/tuigreet или ly.
+Рабочее окружение владеет shell и редактором, машина сетью и обходом, сеанс композитором. Включение сеансов через `programs.niri.enable` и `programs.umbriel.enable`. При одном он основной. При двух задавать первую через нативную `services.displayManager.defaultSession`, проверять принадлежность установленным, оставлять вторую доступной для входа. Прежний внешний список `desktop-session.compositors` сохраняет порядок и первый элемент по умолчанию. Не требовать одновременно список и флаги; двух разных источников истины быть не должно. Primary не определяет, какой композитор уже запущен. При переходе между двумя доступными сессиями меняется только `defaultSession`. Для новой реализации не добавлять ветку в общий код: каждый модуль знает свой startup, IPC и способ выключить экран, передаёт их через контракт сеанса.
 
 | Выбор | Текущие исполнители и альтернатива | Что получает потребитель |
 | --- | --- | --- |
@@ -432,8 +376,9 @@ wrapPackage {
 | `shell` | обёрнутый Zsh, штатный Bash Tai Lung | Пакет login shell, путь к binary и способ подключить дополнения; `users.users.<name>.shell` и запуск окружения. Не менять shell служб. |
 | `browser` | Zen, Chromium, `null` | argv открытия URL и имя для меню. При `null` нет переменной, записи, webApps и пакета. Явное сочетание клавиш без команды ошибочно. |
 | `editor` | Kakoune или Helix | Выбранная команда для `EDITOR`, редактирования командной строки и `nix-check-bin`. Остальные установленные редакторы не удалять. |
-| `sessions[]` | Niri, Umbriel | Нативная конфигурация, имя сессии, команда старта, действие lock/blank и интерфейс управления окнами. Не использовать первый элемент для определения текущей сессии. |
-| `notifications` | Quickshell, второй вариант для проверки: отдельный mako | Один владелец `org.freedesktop.Notifications`. Действия истории и очистки только при поддержке. Внешний исполнитель требует отключить `NotificationServer` в `Services/Notifs.qml`, его историю, IPC и зависимые кнопки. Панель, блокировка и обычная отправка через D-Bus остаются. |
+| Сеанс | Niri, Umbriel | Нативная конфигурация, имя сессии, команда старта, действие lock/blank и интерфейс управления окнами. Не использовать первый элемент для определения текущей сессии. |
+| Панель | Quickshell или тестовая замена | Панель предоставляет уведомления, если не выбран отдельный сервер. Если не умеет, требовать внешний. Потребитель использует возможности панели, а не имя программы. |
+| Уведомления | по умолчанию сервер панели, явно `mako` | Один владелец `org.freedesktop.Notifications`. Действия истории и очистки только при поддержке. Внешний исполнитель требует отключить `NotificationServer` в `Services/Notifs.qml`, его историю, IPC и зависимые кнопки. Панель, блокировка и обычная отправка через D-Bus остаются. |
 | `bypass` | Browsec desktop на Gru, Browsec media на Tai Lung, выключено | Для UI: статус, управление и маршруты через адаптер `Browsec*.qml`. Для медиа: proxy URL, исключения, изоляция, готовность и зависимости юнитов. Не считать GUI с capabilities заменой headless. |
 | `mesh` | Tailscale, выключено; иной backend только с явными адресами и маршрутом | Вычисленные интерфейс, доверенные префиксы обеих семей и доступность узла; потребители: firewall, SSH, Git, Pecunia, deploy и Sanctum. Подключение WG клиента не даёт доверия само по себе. |
 
@@ -451,7 +396,7 @@ wrapPackage {
 
 Проверка замены: тестовый модуль с другим интерфейсом, IPv4/IPv6, именем узла и без автообнаружения, с отдельной тестовой публикацией HTTPS и без неё. Сверить итоговые ACL, SSH Match, firewall, юниты и выбор маршрута без сетевых обращений. В результате не должно быть старых CIDR, вызовов Tailscale и зависимостей от tailscaled. Проверить и полностью отключённый вариант. Общую часть проверить на шаге 13, deploy на 17, Git и Pecunia только при переносе Sanctum на 25. Обновить [руководство Tai Lung](../hosts/tai-lung/README.md) и [политику доступа](../nixos/README.md#tai-lung-deployment-access) вместе с любым изменением интерфейса маршрутов.
 
-`profiles/home-lan.nix` задаёт одну LAN. У Tailscale один владелец `100.64.0.0/10` и `fd7a:115c:a1e0::/48`. Разделить источники deploy и политику веб-сервисов: `private` у Tai Lung сейчас означает LAN `192.168.31.0/24` и включённую mesh; `public` разрешает пустой ACL только перечисленным сервисам, не включает сервис. `gitFrom` ограничивает Git, `musicFrom` даёт только gateway /32. Отдельно сохранить IPv4 default standalone Updaterr, loopback-default реестра и RFC1918 для split routing. Не превращать диапазон маршрутизации в ACL. Проверить смену подсети, шлюза, интерфейса и отсутствие mesh на всех потребителях.
+`profiles/home-lan.nix` задаёт одну LAN. У Tailscale один владелец `100.64.0.0/10` и `fd7a:115c:a1e0::/48`. Разделить источники deploy и политику веб-сервисов: `private` у Tai Lung сейчас означает LAN `192.168.31.0/24` и включённую mesh; `public` разрешает пустой ACL только перечисленным сервисам, не включает сервис. `gitFrom` ограничивает Git, `sanctum.media.musicFetch.from` даёт только gateway /32. Отдельно сохранить IPv4 default standalone Updaterr, loopback-default реестра и RFC1918 для split routing. Не превращать диапазон маршрутизации в ACL. Проверить смену подсети, шлюза, интерфейса и отсутствие mesh на всех потребителях.
 
 ### Тема, клавиши и редакторы
 
@@ -471,7 +416,7 @@ wrapPackage {
 
 `packages/environment/_bundle.nix` получает `pkgs`, выбранные обёртки и данные ролей. Внутри один упорядоченный список `tools`, из него строятся PATH и дополнения. Зависимости направлены так: программы → дополнения → shell → bundle. Не включать shell, bundle или агрегат дополнений в их собственные входы. Программы, которым нужен бинарник shell, получают базовый интерпретатор, не bundle.
 
-1. `packages.<system>.environment` сохраняет запускаемый обёрнутый Zsh со всеми текущими инструментами (в том числе Pi и Rex), man pager и именем команды. `packages.zsh`, `completions` и `shell-completions` остаются доступны. Пакету не нужен пользователь NixOS.
+1. `packages.<system>.environment` использует тот же выбор по умолчанию, что и модуль (сейчас обёрнутый Zsh) со всеми текущими инструментами (в том числе Pi и Rex), man pager и именем команды. `packages.zsh`, `completions` и `shell-completions` остаются доступны. Значения по умолчанию формируются один раз у bundle, без чтения NixOS. Хост может заменить готовый shell или входные пакеты, не меняя отдельный пакет. Проверить и случай, когда общий выбор сменился на Bash.
 2. `nixosModules.environment` назначает ровно этот пакет выбранному пользователю для того же набора ролей. Публичный `user-environment` остаётся агрегатом из `environment`, политики nh и совместимых входов; не создавать между ними циклический импорт. Для нестандартного выбора вызывает тот же конструктор, не копирует `tools` в `environment.systemPackages`. Контракт: одинаковые `drvPath` при одинаковом выборе, бинарники, PATH и дополнения. Создание пользователя отделено от wheel, nh clean и WSL. При замене shell инструменты bundle должны сохраниться; отдельное отсутствие bundle на сервере явно выбрано.
 
 | Область | Переменные и поведение |
@@ -498,6 +443,8 @@ wrapPackage {
 
 Срез базовой ревизии по четырём вычисленным `options`: пройти `preferences`, `features`, `custom-hardware`, `desktop-session`, `user-environment` и `sanctum` до `_type = "option"`, объединить пути по имени. Хост назначает опцию, если в `option.files` есть определение из `hosts/`, включая `_*.nix` и производные настройки. Это не число ручных решений и не статистика использования. Из 219 путей 107 назначаются, 112 нет. Границу подсчёта проводить до подмодулей и динамических имён. Отдельно ниже перечислены не попавшие в срез публичные входы. Переснять список после каждого переноса: после переезда в адаптер одна лишь проверка пути `hosts/` уже недостаточна.
 
+Сверка B1 для тех же шести веток: 226 путей, все 219 исходных на месте. Семь новых: `desktop-session.autostart`, `desktop-session.niri.{autostart,binds,renderDrmDevice}` (перенос к владельцу с совместимостью), `desktop-session.notifications` (внешний совместимый выбор), `features.mesh.{link,trustInterface}` (отдельно связь и доверие). Вне этих веток у `environment` есть три точки подмены: `bundleShell`, `editorPackage`, `shellPackage`. Они означают разные операции. Словарь фиксирует исходное назначение, а не требование сохранить внутренние фасады. При миграции каждой группы сравнить с актуальными upstream-опциями, оставить совместимый путь без второго владельца. Так, использование Solaar должно опираться на `programs.solaar.enable`, а не требовать сразу два флага.
+
 ### Без определений из hosts: 112
 
 Для удаления нужно доказать отсутствие потребителя, проверить alternate/disabled и явно показать исчезнувшие пути. Поддерживаемые внешние входы, тестируемые варианты и внутренние каналы не считать неиспользуемыми. Если совместимость требует старого пути, оставить alias с единственным владельцем, согласовать его удаление отдельно. Из 112 путей 70 относятся к Sanctum: не ломать контракт сервисов ради сокращения числа опций.
@@ -507,7 +454,7 @@ wrapPackage {
 | Пути на базе | Решение |
 | --- | --- |
 | `custom-hardware.intelgpu.driver`, `custom-hardware.intelgpu.loadInInitrd`, `custom-hardware.intelgpu.vaapiDriver`, `custom-hardware.intelgpu.enableHybridCodec` | Оставить в самостоятельном intel. По умолчанию i915 в initrd, оба VAAPI и hybrid=false. В module-compatibility проверить xe и ограничение версии ядра, выключенный initrd, выбор одного VAAPI и hybrid для старого драйвера, включая 32-битные пакеты. |
-| `desktop-session.compositors`, `desktop-session.loginManager` | Сохранить порядок и выбор greetd/ly в desktop-session. В данных источник списка только sessions. |
+| `desktop-session.compositors`, `desktop-session.loginManager` | Сохранить порядок и выбор greetd/ly в desktop-session. Список только на старом публичном входе. У новых хостов нативное включение и defaultSession. |
 | `desktop-session.terminalPackage`, `desktop-session.terminalExecArgs`, `desktop-session.browserPackage`, `desktop-session.quickshellPackage` | Сохранить как входы заменяемых компонентов и совместимые точки настройки; аргументы запуска принадлежат исполнителю. Не создавать второй выбор пакета в профиле. |
 | `desktop-session.audioPackage`, `desktop-session.webApps` | Оставить в интеграции меню: отключение звука, подмена приложений и URL проверяются в gru-desktop. |
 | `desktop-session.cursor`, `desktop-session.gtkTheme.name`, `desktop-session.gtkTheme.package`, `desktop-session.icons.name`, `desktop-session.icons.package` | Перенести общие значения в тему, сохранить совместимые подмены ресурсов в appearance/gtk и проверки каталогов. |
@@ -554,7 +501,8 @@ wrapPackage {
 | `sanctum.services`, `sanctum.tcpPorts`, `sanctum.terminalUser` | Реестр, порты Minecraft и ограниченный operator формирует интеграция. |
 | `sanctum.feishin.enable`, `sanctum.jellystat.enable`, `sanctum.navidrome.enable`, `sanctum.homepage.networkInterface`, `sanctum.homepage.overview.mediaDisk`, `sanctum.homepage.title`, `sanctum.updaterr.enable`, `sanctum.updaterr.encryptedLogin` | Сохранить производные определения: тома, условное включение, пользователь, доступ и интеграция приложений. |
 | `sanctum.git.authorizedKeys`, `sanctum.pecunia.api.tailnetPort`, `sanctum.pecunia.api.tokenSecret`, `sanctum.pecunia.bot.ownerSecret`, `sanctum.pecunia.bot.tokenSecret`, `sanctum.skinem.environment`, `sanctum.skinem.secrets` | Разрешённые назначения ключей, привязки SOPS, производные URL и вход из mesh. |
-| `sanctum.media.backup.enable`, `sanctum.media.beets.enable`, `sanctum.media.configureApplications`, `sanctum.media.enable`, `sanctum.media.gids`, `sanctum.media.report.enable`, `sanctum.media.trackfs.enable`, `sanctum.media.trackfs.mappedAlbums`, `sanctum.media.uids`, `sanctum.media.unpackerr.enable`, `sanctum.media.yandexMusic.enable` | Явные настройки медиа в данных Tai Lung. Декларации и проверки остаются в media. |
+| `sanctum.media.backup.enable`, `sanctum.media.beets.enable`, `sanctum.media.configureApplications`, `sanctum.media.enable`, `sanctum.media.gids`, `sanctum.media.report.enable`, `sanctum.media.trackfs.enable`, `sanctum.media.uids`, `sanctum.media.unpackerr.enable`, `sanctum.media.yandexMusic.enable` | Явные настройки медиа в данных Tai Lung. Декларации и проверки остаются в media. |
+| `sanctum.media.trackfs.mappedAlbums` | На 18f убрать список у Tai Lung. Единственный источник для TrackFS и Lidarr в автоматическом режиме: валидированные JSON-каталоги на машине. Сохранить явно переданный список как ограничение совместимости для внешнего пользователя и различать отсутствие настройки и пустой список. |
 | `sanctum.displayName`, `sanctum.domain`, `sanctum.git.repositories`, `sanctum.homepage.overview.mediaWidgets`, `sanctum.homepage.temperatureSensor`, `sanctum.nginx.acmeEmail`, `sanctum.updaterr.addGoblinTrack`, `sanctum.updaterr.autoDownload`, `sanctum.updaterr.maxEpisodeGiB`, `sanctum.updaterr.maxMovieGiB`, `sanctum.updaterr.minSeeders` | Прямые значения Tai Lung для сервисов, не менять типы или имена. |
 | `sanctum.cockpit.enable`, `sanctum.croc.enable`, `sanctum.git.enable`, `sanctum.homepage.enable`, `sanctum.homepage.overview.enable`, `sanctum.microbin.enable`, `sanctum.nginx.enable`, `sanctum.nginx.sshOverTls.enable`, `sanctum.pecunia.api.enable`, `sanctum.pecunia.bot.enable`, `sanctum.pecunia.enable`, `sanctum.scrutiny.enable`, `sanctum.skinem.enable`, `sanctum.ttyd.enable`, `sanctum.uptime-kuma.enable`, `sanctum.vaultwarden.enable` | Выбор сервисов остаётся в данных. Не генерировать enable из ACL или наличия настроек. |
 | `sanctum.media.musicFetch.albumUid`, `sanctum.media.musicFetch.maxAlbums`, `sanctum.media.musicFetch.maxTracks`, `sanctum.media.musicFetch.reserveGiB`, `sanctum.media.musicFetch.soulUid`, `sanctum.media.preferences.applications`, `sanctum.media.preferences.extraVideoLibraries`, `sanctum.media.recyclarr.enable`, `sanctum.media.recyclarr.instancePrefix`, `sanctum.media.recyclarr.profileName`, `sanctum.media.recyclarr.profiles.radarr`, `sanctum.media.recyclarr.profiles.sonarr` | Явные настройки поиска и профилей на машине, не вычислять повторно в других модулях. |
@@ -570,7 +518,7 @@ wrapPackage {
 
 ### Последний перенос: Sanctum
 
-Сохранить `sanctum-core`, `sanctum-media` и `sanctum-media-browsec` как отдельные расширения. Сервисы из `serviceNames` регистрировать один раз, не создавать второй список реализаций у Tai Lung. Прежние `enable`, типы, значения по умолчанию, standalone, enabled и выключение в агрегате остаются контрактом. Проверять домены без учёта регистра и конечной точки, совпадение портов с другими слушателями, nginx, URL, Homepage и DNS Slade при изменении одного значения. В частности, прокси без порта запрещён, собственный vhost допускается.
+Сохранить `sanctum-core`, `sanctum-media` и `sanctum-media-browsec` как отдельные расширения. До 25 действует исходный реестр `serviceNames`. Затем выводить его из вкладов самих сервисов в одном месте, без ручного списка. Проверить равенство прежнего состава на переходе. Прежние `enable`, типы, значения по умолчанию, standalone, enabled и выключение в агрегате остаются контрактом. Проверять домены без учёта регистра и конечной точки, совпадение портов с другими слушателями, nginx, URL, Homepage и DNS Slade при изменении одного значения. В частности, прокси без порта запрещён, собственный vhost допускается.
 
 В адаптере Tai Lung сохранить зависимость Jellystat, Navidrome, Updaterr, FlareSolverr и media-bypass от media, Feishin от Navidrome, musicFetch от media, bypass и Yandex Music. Использовать итоговые значения, включая пользовательское отключение. Сохранить список томов `/srv`, маркер готовности, недоступные пути, UID/GID, resumeStorage, conditional widgets, адреса skinem и ACME `--ari-disable`. Не включать запись настроек приложений вместо `configureApplications = false`. Для отключённого сервиса проверить удаление его прокси, таймера, зависимостей и секретов. Тесты состояния: пустой, существующий, повторный и прерванный запуск на фикстуре. Не мигрировать живые данные.
 
@@ -654,15 +602,17 @@ exports "$src" | sha256sum
 
 На B0 и прототипе прошёл `devenv test`. На прототипе прошли `devenv shell flake-test session-prototype` (`/nix/store/5vs902cbdvpdzlrzrh687qd2m5gs5zr9-session-prototype.drv`) и `devenv shell flake-test gru-desktop`. Совпали B0.1–18. Ни хосты, ни прошивку, ни VM для этого не собирали. Прототип проверяет границу, не запуск login на железе, не вынос всех ролей и не паритет инструментов при замене shell. В частности, замена на Bash в нём меняет весь пакет. На этапе 2 потребуются отдельные тесты полноценного альтернативного bundle, слоёв VCS, роли уведомлений и сетей.
 
-Проверка примеров этапа 1: все 12 блоков Nix разбираются, восемь блоков данных вычисляются отдельно. Из 122 прямых назначений `settings` с учётом профилей 120 совпали с итоговыми значениями B0. Два списка `networking.firewall.allowedTCPPorts` и `allowedUDPPorts` совпали с определениями самого Tai Lung в `definitionsWithLocations`: итоговые списки дополнены модулями служб. Это сверка данных, не вычисление будущей композиции.
+Историческая проверка примеров этапа 1 (до пересмотра): все 12 блоков Nix разбираются, восемь блоков данных вычисляются отдельно. Из 122 прямых назначений `settings` с учётом профилей 120 совпали с итоговыми значениями B0. Два списка `networking.firewall.allowedTCPPorts` и `allowedUDPPorts` совпали с определениями самого Tai Lung в `definitionsWithLocations`: итоговые списки дополнены модулями служб. Это сверка данных, не вычисление будущей композиции.
+
+Новые примеры 18a проверять отдельно: разобрать все блоки Nix, вычислить шесть наборов данных, исключить прежние поля диспетчера. До 18c–26 это проект опций, а не утверждение, что B1 уже умеет их вычислять. Сверку с живыми выходами flake повторить при каждом переносе без обращения к установленным системам.
 
 ## Журнал миграции
 
 Каждая строка ниже предусматривает отдельный описанный `jj change`. Если строку приходится дробить, до работы добавить подстроки, каждая проходит те же проверки. Никаких смешанных чисток. Сразу удалять заменённый код и переносить потребителей, тесты и ссылки. Для изменённых экспортов и сервисов [перегенерировать каталог](README.md#каталог), проверить diff. Не переписывать каталог вручную. Не трогать lock, приватные данные или живую систему.
 
-Для каждой строки: проверить родителя и diff, вычислить все выходы B0.1–20, выполнить `taskset -c 2-15,18-31 devenv test` и получить независимое ревью готового изменения в чистом контексте. Не более двух кругов на шаг, после замечаний повторить проверки. Если входы недоступны, остаётся необъяснимое отличие или замечание, остановиться. Сохранить в строке change/revision, факт проверок, решение и результат ревью. Знак `= Bn` означает точное равенство с указанной версией всей таблицы, а не только отсутствие ошибок eval. Для каждого отличия записать полный новый путь, первый изменившийся вход из `nix-diff OLD.drv NEW.drv` и причину. Изменение самой проверки отметить отдельно. Сравнивать также с родителем, чтобы намеренное отличие не скрыло следующее. При сборке под `taskset` соблюдать лимиты машины.
+Для каждой строки: проверить родителя и diff, вычислить все выходы B0.1–20, выполнить `taskset -c 2-15,18-31 devenv test` и пройти [независимую приёмку](#приёмка). Не более двух кругов на шаг, после замечаний повторить проверки. Если входы недоступны, остаётся необъяснимое отличие или замечание, остановиться. Сохранить в строке change/revision, факт проверок, решение и результат ревью. Знак `= Bn` означает точное равенство с указанной версией всей таблицы, а не только отсутствие ошибок eval. Для каждого отличия записать полный новый путь, первый изменившийся вход из `nix-diff OLD.drv NEW.drv` и причину. Изменение самой проверки отметить отдельно. После 18 дополнительно сравнивать с B1, затем с последней принятой базой. Сравнивать также с родителем, чтобы намеренное отличие не скрыло следующее. При сборке под `taskset` соблюдать лимиты машины.
 
-Строки со звёздочкой меняют поведение или удаляют опции. Кроме общих проверок собрать каждую затронутую проверку через `devenv shell flake-test NAME`. Новые названия ниже предложены, их нет на базе. После **каждой** такой строки показать тесты, diff и пути, остановиться для решения; только принятые отличия образуют B1, B2 и далее. Не строить `tai-lung-toplevel` и `tai-lung-invariants` как обычный eval: они строят хост. Сначала согласовать расходы, если такой тест необходим. Никакого deploy, активации, подключения к машинам или подмены входов.
+Строки со звёздочкой меняют поведение или удаляют опции. Кроме общих проверок собрать каждую затронутую проверку через `devenv shell flake-test NAME`. Новые названия ниже предложены, их нет на базе. После **каждой** такой строки показать тесты, diff и пути, остановиться для решения; только принятые отличия образуют B1, B2 и далее. Не строить `tai-lung-toplevel`, `tai-lung-invariants`, `deploy-activate` и `deploy-schema` как обычный eval: они строят хост. Сначала согласовать расходы, если такой тест необходим. Никакого deploy, активации, подключения к машинам или подмены входов.
 
 | Шаг | Статус / change | drvPath | Граница, решение и дополнительные проверки |
 | --- | --- | --- | --- |
@@ -687,7 +637,13 @@ exports "$src" | sha256sum
 | 15 | готово, `wyvrkxxn` (`95e89443`) | = B0.1–19; + `desktop-components`, `nixos-module-desktop-components`, `gru-host-data` | Gru на данных. Сохранены порядок пакетов и групп Gru и WSL, PRIME и Disko. Два ревью: исправлены типы ID Solaar в YAML, проверки zram и клиента deploy-rs, отделены тестовые импорты от выбора машины. Проверены минимальная Gru, сессии, роли и отказ от pkexec. После исправлений прошли `devenv test` и 18 `flake-test`. |
 | 16 | готово, `slxwpqkp` (`7e330c5f`) | = B0.1–19 и экспорты 15 | EFI, PRIME, Disko, тома, серверное окружение, аккаунты и четыре набора публичных ключей отделены. Восстановлен порядок групп, снимки с SSH и sudo совпали. Два ревью: усилены проверки групп и пакетов; исключение переименованного администратора из Browsec отклонено в `_tai-lung.nix:118`. Повторно прошли `devenv test` и 12 `flake-test`. |
 | 17 | готово, `kqmwxuvx` (`2ced6e5b`) | = B0.1–19 и экспорты 16 | Разделены SSH, sudo, узел, маршруты и серверные интеграции. Сохранены снимки аккаунтов, SSH, sudo и deploy. Два ревью: подтверждены раздельные источники SSH и веб-ACL при активной mesh. Повторно прошли `devenv test`, 12 `flake-test` и локальный preflight. У `deploy-schema` и `deploy-activate` совпали `drvPath`; не строили, обе требуют сборки хоста. |
-| 18* | на согласовании, `zwzmxvxz` (`eb268bfb`) | [6 изменений](#шаг-18-приоритеты-git-и-jj) относительно B0 и 17, добавлен `vcs-config-precedence` | Четыре красные регрессии, затем 14 успешных тестов VCS. Два ревью: устранено наследование настроек дочерним Git, проверены коды возврата. Повторно прошли `devenv test` и 18 `flake-test`. |
+| 18* | принято в B1, `zwzmxvxz` (`261e219a`) | [6 изменений](#шаг-18-приоритеты-git-и-jj) относительно B0 и 17, добавлен `vcs-config-precedence` | Четыре красные регрессии, затем 14 успешных тестов VCS. Два ревью: устранено наследование настроек дочерним Git, проверены коды возврата. Повторно прошли `devenv test` и 18 `flake-test`. |
+| 18a | готово, `mnpxoxmk` (`57304669`) | = B1, экспорты сохранены | Аудит 01–18. После первого ревью уточнены обнаружение, RD05, замена панели, TrackFS и повторная проверка. Второй круг: два чистых ревью без блокеров. Проверены 10 блоков, 6 наборов данных, два вклада профиля, 219 исходных опций и 7 новых в тех же ветках, полный тест. На 18b проверить вложенные имена `modules.nixos` мутацией: прежний снимок видит только класс. |
+| 18b | ждёт | B1 | Отдельный прототип dendritic pattern. Проверить все эксперименты 18b, показать стоимость изменений до переноса. |
+| 18c | ждёт | B1 | Автоимпорт и одно дерево хостов. Убрать ручные экспорты, проверить оба класса и совместимость. |
+| 18d | ждёт | B1 | Профили, системные опции и права. Удалить интерпретатор хостов; для не перенесённых ещё интеграций временно использовать прямые модули, не второй формат данных. |
+| 18e | ждёт | B1 | Программы, shell, роли, панель и интеграции. Запуск из обеих сессий, установка и выбор по отдельности. |
+| 18f* | ждёт | ожидает | TrackFS: автоматический выбор проверенных каталогов, изоляция Lidarr. Согласовать изменения до следующей базы. |
 | 19* | ждёт | ожидает | Дополнения: красный тест → исправление → environment-completions, zsh-history |
 | 20* | ждёт | ожидает | Область окружения: красный тест → исправление → shell-scope, zsh-history, gru-desktop, проверки environment и VCS |
 | 21* | ждёт | ожидает | Только согласованные отличия темы. bat-theme, kakoune-workflow, quickshell-config, gru-desktop и тесты всех затронутых форматов |
@@ -731,4 +687,18 @@ exports "$src" | sha256sum
 
 ### Приёмка
 
-Показать десять реальных минимальных diff на итоговой схеме: (1) поменять терминал Gru, (2) выбрать shell пользователя, (3) отключить браузер, (4) сменить редактор, (5) поставить Umbriel первым, оставив обе сессии, (6) заменить сервер уведомлений, (7) отключить обход без утечки, (8) сменить mesh с другим CIDR, (9) изменить одну клавишу и цвет в двух форматах, (10) изменить доступ сервиса и проверить его исчезновение из DNS Slade. Для каждой роли указать фактическое число файлов, строк, зависимых программ и проверок отдельно для выбора уже существующей реализации и для добавления новой. Ожидание: выбор готового исполнителя меняет одно поле без правок потребителей. Новый композитор требует своего рендерера, IPC/старта и теста, новый сетевой исполнитель требует явной политики отказа. Не считать эти затраты нулевыми.
+Проверять исходное поручение, а не только соответствие этому документу. Ведущий читает diff, воспроизводит замечания и проверяет систему сам. Дополнительно на каждом шаге два новых независимых рецензента проверяют одну точную ревизию без истории разговора и выводов друг друга. Передать исходные требования с уточнениями, базу, ревизию, границы шага и ограничения. Один проверяет независимость и необходимость абстракций, второй ищет неверную реализацию, которую пропустят тесты. После правок повторить проверки и ревью. Максимум два круга. Если после второго нужно менять проверенное решение или остался спорный результат, остановиться без приёмки до решения Daniil. После записи только результатов в журнал ещё раз проверить ссылки и отсутствие других изменений.
+
+**18b, отдельный эксперимент.** Вложенная композиция на тех же закреплённых flake-parts и nixpkgs, не новые реализации рабочих хостов. Использовать настоящий `nixosSystem` и наблюдать outputs, не подменять входы и не подключать архивный прототип. Изолировать тестовые модули, хосты, команды и пользователя от реальной системы. На каждую операцию сравнить контроль с вариантом и намеренно ошибочной мутацией. Проверять причину отказа. До массового переноса показать diff, ограничения и стоимость, остановиться для решения. Не наследовать эксперимент в рабочей цепочке автоматически. Формат экспериментальных файлов не отменяет проверок корня, стенд не подмешивается в настоящие хосты. Вложенная композиция проверяет подключение и функциональные границы. Изоляцию реальных аккаунтов, SOPS и иных системных эффектов после переноса всё равно проверять повторно.
+
+- Добавить, переименовать и убрать тестовую машину только через каталог с данными и оборудованием. Независимо от фильтра discovery проверить содержимое корня и реальный набор выходов. Обнаруживать дублирующее дерево, пропуск или замену ссылкой любого обязательного файла, неизвестную платформу и коллизию имён/ключей. Не исполнять код из данных и секретов.
+- Вставить ровно один файл с новой возможностью без правок загрузчика, разрешительного списка или общего агрегата. Импортировать отдельно, включить одной опцией, выключить и удалить. Сравнить с системой без компонента: службы, пользователи, группы, секреты, firewall, пакеты и их порядок. Использовать контрольные defaults, в том числе проверять отсутствие новых настроек при уже включённой upstream-службе. Опечатки, конфликтующие значения и недопустимые полномочия не должны проходить.
+- Проверить два независимых вклада в один профиль, переопределение обычной опции хостом и прямое задание upstream-опции без desktop. Сравнить реальный пакет и login shell при смене общего выбора, затем альтернативный shell на одной машине. Проверить исполняемые команды и редактор.
+- Поставить два терминала, выбрать один, добавить третий в новом файле без изменений потребителей. Проверить выбранный argv и отказ при конфликте. Проверить обе сессии, их состав и первичную. Заменить панель тестовым адаптером без правок потребителей, проверить замену и возврат сервера уведомлений. В 18b проверять реальные пакеты и запуск команд с изолированной пробой для панели/сервера; не выдавать её за проверку настоящего login.
+- Сохранить неизменные рабочие эталоны B1. Временный экспорт проверки прототипа учитывать отдельно. Если без дополнительного слоя цель не достигнута, показать контрпример, а не дописывать диспетчер.
+
+**18c–27, действующая система.** Повторить проверки прототипа через настоящую точку входа flake и реальные потребители. Проверять изменение профиля на Lich, терминала и редактора по отдельности. В 18e проверить оба порядка сессий через greeter, очередь D-Bus и PID владельца до и после уведомления: один текущий владелец не исключает второго претендента. Заменить панель и проверить отсутствие старой панели и её зависимостей. Вариант без истории не должен терять блокировку. Для OpenWrt проверить обязательность Wi-Fi RD05 и отключение необязательного DNS без чтения другого хоста.
+
+На 18f один проверенный набор каталогов должен определять и виртуальное представление, и read-only пути Lidarr. FLAC+CUE без JSON виден автоматически. Добавить проверенный JSON с ранее неизвестным путём и убрать его без Nix и пересборки. Сравнить имена, теги и аудио через приложение, проверить чтение и невозможность записи именно в нужные альбомы, сохранение записи в соседние каталоги, отсутствие дублей и изменений оригиналов. Проверить повторы, битые записи, симлинки, выход из библиотеки и ручные исключения. Проверить поведение работающего Lidarr, при необходимости описать безопасное обновление его пространства монтирования. Не оставлять устаревшие монтирования после обновления. Проверить откат на синтетических данных. Не менять живую медиатеку.
+
+Показать десять реальных минимальных diff на итоговой схеме: (1) поменять терминал Gru, (2) выбрать shell пользователя, (3) отключить браузер, (4) сменить редактор, (5) поставить Umbriel первым, оставив обе сессии, (6) заменить сервер уведомлений, (7) отключить обход без утечки, (8) сменить mesh с другим CIDR, (9) изменить одну клавишу и цвет в двух форматах, (10) изменить доступ сервиса и проверить его исчезновение из DNS Slade. Для каждой роли указать фактическое число файлов, строк, зависимых программ и проверок отдельно для выбора уже существующей реализации и для добавления новой. Ожидание: выбор готового исполнителя заменяет одно назначение без правок потребителей. Новый композитор требует своего рендерера, IPC/старта и теста, новый сетевой исполнитель требует явной политики отказа. Не считать эти затраты нулевыми.
