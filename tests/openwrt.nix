@@ -6,9 +6,10 @@
   perSystem = {pkgs, ...}: let
     inherit (self.openwrtConfigurations) slade;
     data = import ../hosts/slade;
-    fromData = import ../hosts/slade/configuration.nix {
-      inherit lib;
-      inherit (self) nixosConfigurations;
+    binding = nixosConfigurations: import ../hosts/slade/configuration.nix {inherit nixosConfigurations;};
+    configuration = hosts: declaration: {
+      imports = [(binding hosts)];
+      config = declaration;
     };
     evaluateWith = configuration: changes:
       import ../openwrt {
@@ -16,36 +17,31 @@
         modules = [self.openwrtModules.slade-hardware configuration changes];
       };
     evaluate = evaluateWith self.openwrtModules.slade-configuration;
-    evaluateData = changes: evaluateWith (fromData (lib.recursiveUpdate data changes)) {};
-    withoutDNS = evaluateData {
-      modules = ["home-lan"];
-      local.dnsHost = null;
-    };
+    isolated = configuration (throw "Disabled DNS evaluated the server");
+    withoutDNS = evaluateWith (isolated (data
+      // {
+        features = removeAttrs data.features ["sanctum-dns"];
+      })) {};
     dnsRecords = nginx: let
       service = name: {
         enable = true;
         domain = "${name}.example.org";
         allowedNetworks = [];
       };
-      configuration =
-        import ../hosts/slade/configuration.nix {
-          inherit lib;
-          nixosConfigurations.tai-lung.config = {
-            services.nginx.virtualHosts = lib.genAttrs ["public.example.org" "disabled.example.org"] (_: {});
-            sanctum = {
-              inherit nginx;
-              domain = "example.org";
-              services = {
-                public = service "public";
-                disabled = service "disabled" // {enable = false;};
-                missing = service "missing";
-              };
-            };
+      hosts.tai-lung.config = {
+        services.nginx.virtualHosts = lib.genAttrs ["public.example.org" "disabled.example.org"] (_: {});
+        sanctum = {
+          inherit nginx;
+          domain = "example.org";
+          services = {
+            public = service "public";
+            disabled = service "disabled" // {enable = false;};
+            missing = service "missing";
           };
-        }
-        data;
+        };
+      };
     in
-      (evaluateWith configuration {}).config.features.dns.overrides;
+      (evaluateWith (configuration hosts data) {}).config.features.dns.overrides;
     nginx = {
       enable = true;
       sshOverTls = {
@@ -57,37 +53,9 @@
       "example.org" = "tai-lung";
       "public.example.org" = "tai-lung";
     };
-    invalidData = [
-      {platform = "nixos";}
-      {profiles = ["unknown"];}
-      {modules = ["home-lan" "sanctum-dns" "home-lan"];}
-      {modules = ["home-lan" "sanctum-dns" "../unknown"];}
-      {modules = ["sanctum-dns"];}
-      {local.adminKey = "../admin";}
-      {local.firmwareKey = "admin";}
-      {local.dnsHost = "gru";}
-      {settings.imports = [];}
-      {settings._module.args.spoof = true;}
-      {settings.networking.lan.hostname = "bad";}
-      {settings.features.dns.overrides = {};}
-      {settings.features.ssh.authorizedKey = "other";}
-      {
-        settings.features.wifi.ssid = {
-          _type = "override";
-          priority = 1;
-          content = "other";
-        };
-      }
-      {
-        settings.firmware.packages = [
-          {
-            _type = "merge";
-            contents = [];
-          }
-        ];
-      }
-    ];
     invalid = [
+      {features.sanctum-dns.dnsHost = lib.mkForce null;}
+      {features.sanctum-dns.dnsHost = lib.mkForce "unknown";}
       {networking.lan = lib.mkForce (slade.plan // {gateway = "192.168.42.1";});}
       {features.dns.overrides."example.org" = "unknown";}
       {features.dns.overrides."bad'.example.org" = "gru";}
@@ -116,7 +84,6 @@
     };
   in {
     checks.openwrt-slade = assert lib.all (changes: !(builtins.tryEval (evaluate changes)).success) invalid;
-    assert lib.all (changes: !(builtins.tryEval (evaluateData changes)).success) invalidData;
     assert !(self.nixosConfigurations ? slade);
     assert slade.plan.hostname == "slade";
     assert (evaluate {networking.lan = lib.mkForce (import ../profiles/home-lan.nix);}).plan == slade.plan;
@@ -124,7 +91,7 @@
     assert dnsRecords (nginx // {enable = false;}) == {};
     assert dnsRecords (nginx // {sshOverTls.enable = false;}) == public;
     assert dnsRecords nginx == public // {"ssh.example.org" = "tai-lung";};
-    assert (evaluateData {settings.features.wifi.ssid = "fixture";}).config.features.wifi.ssid == "fixture";
+    assert (evaluateWith (isolated data) {features.sanctum-dns.enable = lib.mkForce false;}).config.features.dns.overrides == {};
     assert lib.hasInfix "option name 'example.org'\n  option ip '${slade.plan.hosts.gru.ip}'" changed.profile.dhcp;
     assert lib.all (name: slade.config.features.dns.overrides."${name}.ssmirnovd.online" == "tai-lung") ["jellyfin" "split" "music" "remote" "home" "updaterr" "terminal"];
     assert changed.config.firmware.extraPackages == ["kmod-wireguard"];

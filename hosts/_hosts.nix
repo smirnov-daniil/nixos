@@ -49,14 +49,9 @@
   };
   router = name: {
     "${name}-hardware" = hardware name;
-    "${name}-configuration" =
-      if regular name "configuration.nix"
-      then
-        import (directory name + "/configuration.nix") {
-          inherit lib;
-          inherit (self) nixosConfigurations;
-        } (import (directory name))
-      else data name;
+    "${name}-configuration".imports =
+      [(data name)]
+      ++ lib.optional (regular name "configuration.nix") (import (directory name + "/configuration.nix") {inherit (self) nixosConfigurations;});
   };
   nodes = lib.filter (name: regular name "_node.nix") machines;
   names = lib.concatMap (name: builtins.attrNames (exports name)) machines;

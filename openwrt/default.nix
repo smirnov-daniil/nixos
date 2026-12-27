@@ -16,7 +16,11 @@
       ]
       ++ modules;
   };
-  inherit (evaluated) config;
+  config =
+    evaluated.config
+    // {
+      features = removeAttrs evaluated.config.features ["sanctum-dns"];
+    };
   plan = config.networking.lan // {leaseHours = config.features.dhcp.leaseHours;};
   profile = import ../packages/rd05/_home-profile.nix {inherit lib plan config;};
 in
@@ -27,4 +31,4 @@ in
       subtarget = "rtl8197f";
       device = "xiaomi_r4_rd05";
     }) "Unsupported OpenWrt board";
-    builtins.deepSeq config (builtins.deepSeq profile {inherit config plan profile;})
+    builtins.deepSeq evaluated.config (builtins.deepSeq profile {inherit config plan profile;})
