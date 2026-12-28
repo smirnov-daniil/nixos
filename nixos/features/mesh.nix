@@ -14,6 +14,11 @@
         };
         endpoint = mkOption {type = types.str;};
         prefixes = mkOption {type = types.listOf types.str;};
+        privateHttps = mkOption {
+          type = types.nullOr (types.functionTo (types.attrsOf types.raw));
+          default = null;
+          description = "Build a private HTTPS systemd service for a name, port, loopback URL and backend unit.";
+        };
         directIPv4Probe = mkOption {
           type = types.nullOr (types.enum ["tailscale-ping"]);
           default = null;

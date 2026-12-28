@@ -128,19 +128,12 @@ in {
     ttyd.enable = true;
     cockpit = public;
     croc.enable = true;
-    git = {
-      enable = true;
-      repositories = ["nixos" "pecunia" "tributum" "browsec-headless"];
-    };
     pecunia = {
-      enable = true;
       api = {
-        enable = true;
         tokenSecret = secrets.pecunia.api.PECUNIA_API_TOKEN;
-        tailnetPort = lib.mkIf config.services.tailscale.enable 9444;
+        tailnetPort = lib.mkIf (config.features.mesh.link != null) (lib.mkDefault 9444);
       };
       bot = {
-        enable = true;
         tokenSecret = secrets.pecunia.bot.TELEGRAM_BOT_TOKEN;
         ownerSecret = secrets.pecunia.bot.PECUNIA_TELEGRAM_ID;
       };

@@ -3,8 +3,10 @@ import ../_service.nix "git" ({
   config,
   lib,
   pkgs,
+  self,
   ...
 }: let
+  inherit (config.features.mesh) link;
   home = "/var/lib/git";
   repositories = map (name: "${name}.git") cfg.repositories;
   commands = lib.concatMap (repo: ["git-upload-pack '${repo}'" "git-receive-pack '${repo}'"]) repositories;
@@ -19,7 +21,8 @@ import ../_service.nix "git" ({
     esac
   '';
 in {
-  description = "Secondary bare Git repositories over OpenSSH on the tailnet";
+  imports = [self.modules.nixos.mesh-tailscale];
+  description = "Secondary bare Git repositories over OpenSSH on the private mesh";
   options = {
     repositories = lib.mkOption {
       type = lib.types.listOf (lib.types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_-]*");
@@ -43,10 +46,10 @@ in {
       openssh.authorizedKeys.keys = cfg.authorizedKeys;
     };
     services.openssh = {
-      settings.DenyUsers = lib.mkIf (!config.services.tailscale.enable) ["git"];
-      extraConfig = lib.mkAfter ''
+      settings.DenyUsers = lib.mkIf (link == null) ["git"];
+      extraConfig = lib.mkIf (link != null) (lib.mkAfter ''
         Match User git
-          AllowUsers git@100.64.0.0/10 git@fd7a:115c:a1e0::/48
+          AllowUsers ${lib.concatMapStringsSep " " (prefix: "git@${prefix}") link.prefixes}
           AuthenticationMethods publickey
           AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u
           DisableForwarding yes
@@ -54,7 +57,7 @@ in {
           PermitUserRC no
           ForceCommand git-only
         Match all
-      '';
+      '');
     };
     systemd.tmpfiles.rules = ["d ${home} 0750 root git -"] ++ map (repo: "d ${home}/${repo} 0700 git git -") repositories;
     systemd.services.sanctum-git-init = {

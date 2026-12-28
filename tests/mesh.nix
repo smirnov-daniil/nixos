@@ -19,6 +19,7 @@
       };
       features.wireguard.interfaces.wg0.envSecret = "wireguard/wg0-env";
     };
+    isTailnet = link: name: link.privateHttps != null && removeAttrs link ["privateHttps"] == tailnet name;
     tailnet = name: {
       interface = "tailscale0";
       prefixes = ["100.64.0.0/10" "fd7a:115c:a1e0::/48"];
@@ -30,6 +31,7 @@
       prefixes = ["10.17.0.0/16" "fd43:1::/48"];
       endpoint = "peer.example.test";
       directIPv4Probe = null;
+      privateHttps = null;
     };
     provider = link: {
       imports = [mesh];
@@ -40,7 +42,21 @@
         modules = [{services.tailscale.enable = lib.mkForce false;}] ++ modules;
       }).config;
     portOnly = (gru.extendModules {modules = [{services.tailscale.openFirewall = true;}];}).config;
-    other = replace tai-lung [(provider alternate)];
+    other = replace tai-lung [
+      (provider (alternate
+        // {
+          privateHttps = {
+            port,
+            url,
+            unit,
+            ...
+          }: {
+            wantedBy = ["multi-user.target"];
+            after = [unit];
+            serviceConfig.ExecStart = "${pkgs.coreutils}/bin/true ${toString port} ${url}";
+          };
+        }))
+    ];
     untrusted = replace gru [(provider alternate)];
     off = replace gru [mesh {features.mesh.trustInterface = true;}];
     wg = cfg:
@@ -71,18 +87,20 @@
     server = tai-lung.config;
   in {
     checks.nixos-enabled-mesh = assert actual.config.services.tailscale.enable == (data.services.tailscale.enable or false);
-    assert host.features.mesh.link == tailnet "gru" && wg host;
+    assert isTailnet host.features.mesh.link "gru" && wg host;
     assert host.services.tailscale.useRoutingFeatures == "client";
     assert clientFirewall host && clientFirewall actual.config;
-    assert portOnly.features.mesh.link == tailnet "gru" && trusted portOnly == ["lo"];
+    assert isTailnet portOnly.features.mesh.link "gru" && trusted portOnly == ["lo"];
     assert lib.elem portOnly.services.tailscale.port portOnly.networking.firewall.allowedUDPPorts;
-    assert server.features.mesh.link == tailnet "tai-lung";
+    assert isTailnet server.features.mesh.link "tai-lung";
     assert server.services.tailscale.useRoutingFeatures == "none" && server.services.tailscale.openFirewall;
     assert server.services.tailscale.extraSetFlags == ["--ssh=false" "--accept-dns=false"];
     assert trusted server == ["tailscale0" "lo"] && lib.elem server.services.tailscale.port server.networking.firewall.allowedUDPPorts;
     assert noTailnet off && off.features.mesh.link == null && wg off && trusted off == ["lo"];
     assert noTailnet untrusted && untrusted.features.mesh.link == alternate && wg untrusted && trusted untrusted == ["lo"];
-    assert noTailnet other && other.features.mesh.link == alternate && trusted other == [alternate.interface "lo"];
+    assert noTailnet other && removeAttrs other.features.mesh.link ["privateHttps"] == removeAttrs alternate ["privateHttps"] && trusted other == [alternate.interface "lo"];
+    assert other.systemd.services.pecunia-https.serviceConfig.ExecStart == "${pkgs.coreutils}/bin/true 9444 http://127.0.0.1:5018";
+    assert lib.elem "pecunia-api.service" other.systemd.services.pecunia-https.after;
     assert accepts [(provider alternate)];
     assert accepts [(provider (alternate // {endpoint = "10.17.0.2";}))];
     assert accepts [(provider ((tailnet "100.127.255.254") // {interface = "tun3";}))];

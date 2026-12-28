@@ -5,11 +5,10 @@
   ...
 }: let
   cfg = config.sanctum.pecunia;
-  ts = config.services.tailscale;
+  publish = config.features.mesh.link.privateHttps or null;
   package = self.packages.${pkgs.stdenv.hostPlatform.system}.pecunia;
   archive = "/var/lib/pecunia-inbox";
   group = "pecunia-inbox";
-  api = "http://127.0.0.1:${toString cfg.api.port}";
   secret = lib.mkOption {type = lib.types.nonEmptyStr;};
   intake = role: credentials: let
     unit = "pecunia-${role}";
@@ -64,7 +63,7 @@ in {
       tailnetPort = lib.mkOption {
         type = lib.types.nullOr lib.types.port;
         default = null;
-        description = "Private Tailscale Serve HTTPS port, or null for loopback only.";
+        description = "Private mesh HTTPS port, or null for loopback only.";
       };
     };
     bot = {
@@ -90,21 +89,16 @@ in {
     (lib.mkIf (cfg.api.enable && cfg.api.tailnetPort != null) {
       assertions = [
         {
-          assertion = ts.enable;
-          message = "Pecunia tailnet HTTPS requires Tailscale.";
+          assertion = publish != null && config.systemd.services.pecunia-https.enable;
+          message = "Pecunia requires a private HTTPS adapter for the requested port.";
         }
       ];
-      systemd.services.pecunia-https = {
-        description = "Pecunia HTTPS on the tailnet";
-        wantedBy = ["multi-user.target"];
-        wants = ["tailscaled.service" "pecunia-api.service"];
-        after = ["tailscaled.service" "pecunia-api.service"];
-        serviceConfig = {
-          ExecStart = "${ts.package}/bin/tailscale serve --https=${toString cfg.api.tailnetPort} ${api}";
-          Restart = "always";
-          RestartSec = 30;
-        };
-      };
+      systemd.services.pecunia-https = lib.mkIf (publish != null) (publish {
+        name = "Pecunia";
+        port = cfg.api.tailnetPort;
+        url = "http://127.0.0.1:${toString cfg.api.port}";
+        unit = "pecunia-api.service";
+      });
     })
   ]);
 }

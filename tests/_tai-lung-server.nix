@@ -34,6 +34,7 @@
       users.users.operator.openssh.authorizedKeys.keys = mkForce custom.users.users.operator.openssh.authorizedKeys.keys;
     };
   alternate = connect other lanNetworks null;
+  replaced = extend {features.mesh.link = other;};
   restricted = connect other lanNetworks ["lan"];
   lanOnly = connect null lanNetworks null;
   closed = connect null [] null;
@@ -77,7 +78,7 @@
     assert lib.all (user: !lib.hasInfix "${user}@100.64.0.0/10" extraConfig && !lib.hasInfix "${user}@fd7a:115c:a1e0::/48" extraConfig) ["deploy" "operator"];
     assert lib.all web ["ttyd" "homepage" "updaterr"];
     assert !c.services.tailscale.enable && !lib.elem "tailscale0" c.networking.firewall.trustedInterfaces;
-    assert lib.all (name: !lib.elem name settings.DenyUsers) ["deploy" "operator"]; true;
+    assert settings.DenyUsers == null || lib.all (name: !lib.elem name settings.DenyUsers) ["deploy" "operator"]; true;
   power = cfg.systemd.settings.Manager;
   sleep = cfg.systemd.sleep.settings.Sleep;
   login = cfg.services.logind.settings.Login;
@@ -92,6 +93,16 @@ in
   assert route alternate other.endpoint (lanNetworks ++ other.prefixes) (lanNetworks ++ other.prefixes);
   assert route restricted other.endpoint lanNetworks (lanNetworks ++ other.prefixes);
   assert alternate.features.mesh.link.directIPv4Probe == null;
+  assert lib.hasInfix "Match User git\n  AllowUsers git@10.17.0.0/16 git@fd43:1::/48\n" alternate.services.openssh.extraConfig;
+  assert alternate.services.openssh.settings.DenyUsers == null || !lib.elem "git" alternate.services.openssh.settings.DenyUsers;
+  assert lib.elem "git" lanOnly.services.openssh.settings.DenyUsers;
+  assert !lib.hasInfix "git@" lanOnly.services.openssh.extraConfig;
+  assert lanOnly.sanctum.pecunia.api.tailnetPort == null && !(lanOnly.systemd.services ? pecunia-https);
+  assert lanOnly.systemd.services.pecunia-api.serviceConfig.IPAddressAllow == "localhost";
+  assert lib.all (c:
+    !(c.systemd.services ? pecunia-https)
+    && lib.any (entry: !entry.assertion && entry.message == "Pecunia requires a private HTTPS adapter for the requested port.") c.assertions)
+  [alternate replaced];
   assert route lanOnly lanOnly.networking.hostName lanNetworks lanNetworks;
   assert lib.all (user: lib.elem user closed.services.openssh.settings.DenyUsers && !lib.hasInfix "Match User ${user}" closed.services.openssh.extraConfig) ["operator" "deploy"];
   assert !closed.features.deploy-rs.server.enable && !(closed.users.users ? deploy);

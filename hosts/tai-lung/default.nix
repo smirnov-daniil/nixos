@@ -13,6 +13,15 @@
       interval = "Sun *-*-01..07 04:00:00";
     };
   };
+  sanctum.git = {
+    enable = true;
+    repositories = ["nixos" "pecunia" "tributum" "browsec-headless"];
+  };
+  sanctum.pecunia = {
+    enable = true;
+    api.enable = true;
+    bot.enable = true;
+  };
   sanctum.updaterr = {
     autoDownload = true;
     addGoblinTrack = true;
