@@ -24,7 +24,7 @@
 
 ## nixosModules
 
-`aku`, `aku-configuration`, `aku-hardware`, `base`, `browsec`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `gru`, `gru-configuration`, `gru-hardware`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `net`, `nh-clean`, `nix`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`
+`aku`, `aku-configuration`, `aku-hardware`, `base`, `browsec`, `deploy-rs`, `deploy-rs-initiator`, `deploy-rs-server`, `gru`, `gru-configuration`, `gru-hardware`, `lich`, `lich-configuration`, `lich-hardware`, `mesh`, `preferences`, `rex`, `rex-session`, `sanctum`, `sanctum-cockpit`, `sanctum-core`, `sanctum-croc`, `sanctum-feishin`, `sanctum-git`, `sanctum-homepage`, `sanctum-jellystat`, `sanctum-media`, `sanctum-media-browsec`, `sanctum-microbin`, `sanctum-navidrome`, `sanctum-nginx`, `sanctum-pecunia`, `sanctum-scrutiny`, `sanctum-skinem`, `sanctum-ttyd`, `sanctum-updaterr`, `sanctum-uptime-kuma`, `sanctum-vaultwarden`, `tai-lung`, `tai-lung-configuration`, `tai-lung-hardware`, `user-account`
 
 ## wrappersModules
 

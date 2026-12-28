@@ -9,6 +9,8 @@ The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggreg
 
 [user-account](features/user-account.nix) creates the account named by `preferences.user.name` without choosing a shell or granting administrative groups. [access.wheel](features/access.nix) grants that account `wheel`, plus `networkmanager` only when NetworkManager is enabled. Set additional groups directly in `users.users.<name>.extraGroups`. Importing `user-account` or `environment` alone leaves existing group assignments untouched.
 
+Import `modules.nixos.nix`, `modules.nixos.net` or `modules.nixos.nh-clean` individually outside the host loader. Enable Nix tooling with `features.nix.enable` and network defaults with `features.net.enable`.
+
 [nh-clean](features/nh-clean.nix) selects the wrapped package when `programs.nh.enable` is set. `programs.nh.clean.enable` separately enables cleanup with `--keep 5 --keep-since 7d`. Override the package with `programs.nh.package`. The wrapper takes precedence over the nixpkgs default but not over a caller's `mkDefault`.
 
 `deploy-rs` aggregates the disabled server and initiator roles: the server role enables SSH and wheel membership for its explicit user, while the initiator role installs only the deploy-rs client. `features.deploy-rs.server.passwordlessSudo` grants unrestricted passwordless sudo. It defaults to false. Tai Lung keeps this option off and defines narrower rules in its host module. Gru is the initiator.

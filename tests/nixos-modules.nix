@@ -49,11 +49,15 @@
       programs.niri.enable = true;
       desktop.foot.primary = true;
       features.environment.enable = true;
+      features.nix.enable = true;
+      features.net.enable = true;
+      programs.nh.enable = true;
+      programs.nh.clean.enable = true;
       imports = with self.nixosModules; [
         self.modules.nixos.environment
-        nh-clean
-        nix
-        net
+        self.modules.nixos.nh-clean
+        self.modules.nixos.nix
+        self.modules.nixos.net
         self.modules.nixos.desktop-components
         self.modules.nixos.gtk
         self.modules.nixos.pipewire

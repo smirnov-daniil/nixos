@@ -1,9 +1,4 @@
 {self, ...}: {
-  flake.nixosModules.nh-clean = {
-    imports = [self.modules.nixos.nh-clean];
-    programs.nh.enable = true;
-    programs.nh.clean.enable = true;
-  };
   flake.modules.nixos.nh-clean = {
     config,
     pkgs,

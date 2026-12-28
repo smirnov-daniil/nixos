@@ -29,8 +29,9 @@
         inherit system;
         modules = [
           self.modules.nixos.wsl
-          self.nixosModules.net
+          self.modules.nixos.net
           {
+            features.net.enable = true;
             system.stateVersion = "25.11";
             networking.hostName = "work";
             preferences.user.name = lib.mkDefault "operator";

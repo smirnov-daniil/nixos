@@ -1,12 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
-  flake.nixosModules.nix = {
-    imports = [self.modules.nixos.nix];
-    features.nix.enable = true;
-  };
+{inputs, ...}: {
   flake.modules.nixos.nix = {
     pkgs,
     lib,

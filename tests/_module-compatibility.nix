@@ -9,9 +9,14 @@
     name = "alternate-rex";
     paths = [self.packages.${pkgs.stdenv.hostPlatform.system}.rex];
   };
+  withCleanup = {
+    imports = [self.modules.nixos.nh-clean];
+    programs.nh.enable = true;
+    programs.nh.clean.enable = true;
+  };
   configured =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
+      imports = with modules; [self.modules.nixos.environment withCleanup self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
       features.environment.enable = true;
       preferences.user.name = "alice";
       desktop.enable = true;
@@ -63,7 +68,7 @@
     }).config;
   disabled =
     (evaluate {
-      imports = with modules; [self.modules.nixos.environment nh-clean self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
+      imports = with modules; [self.modules.nixos.environment self.modules.nixos.nh-clean self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
       features.environment.enable = true;
       features.deploy-rs.initiator.package = pkgs.hello;
       features.solaar.rules = "---\n";
@@ -77,7 +82,7 @@
       preferences.user.name = "alice";
       networking.networkmanager.enable = true;
     }).config;
-  clean = (evaluate modules.nh-clean).config;
+  clean = (evaluate withCleanup).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
   services = configured.systemd.user.services;
@@ -88,7 +93,8 @@
 in
   assert account.users.users.alice.isNormalUser && account.users.users.alice.extraGroups == [];
   assert !account.programs.nh.enable && !account.programs.nh.clean.enable;
-  assert clean.programs.nh.clean.enable && !(clean.users.users ? ds2);
+  assert clean.programs.nh.package == self.packages.${pkgs.stdenv.hostPlatform.system}.nh && !(clean.users.users ? ds2);
+  assert !disabled.programs.nh.enable && !disabled.programs.nh.clean.enable;
   assert configured.programs.nh.package == pkgs.nh;
   assert !(lib.elem "extra" configured.users.users.bob.extraGroups);
   assert !configured.security.polkit.enablePkexecWrapper && !configured.security.wrappers.pkexec.enable;

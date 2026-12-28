@@ -1,8 +1,4 @@
 {self, ...}: {
-  flake.nixosModules.net = {
-    imports = [self.modules.nixos.net];
-    features.net.enable = true;
-  };
   flake.modules.nixos.net = {
     config,
     pkgs,
