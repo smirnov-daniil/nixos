@@ -1,26 +1,17 @@
-{self, ...}: let
-  serviceNames = [
-    "cockpit"
-    "croc"
-    "feishin"
-    "git"
-    "homepage"
-    "jellystat"
-    "microbin"
-    "navidrome"
-    "nginx"
-    "pecunia"
-    "scrutiny"
-    "skinem"
-    "ttyd"
-    "updaterr"
-    "uptime-kuma"
-    "vaultwarden"
-  ];
-in {
-  _module.args.sanctumServiceNames = serviceNames;
+{
+  config,
+  lib,
+  self,
+  ...
+}: {
+  options.sanctumServiceNames = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [];
+    internal = true;
+    apply = lib.sort builtins.lessThan;
+  };
 
-  flake.nixosModules.sanctum.imports =
+  config.flake.nixosModules.sanctum.imports =
     [self.nixosModules.sanctum-core]
-    ++ map (name: self.nixosModules."sanctum-${name}") serviceNames;
+    ++ map (name: self.nixosModules."sanctum-${name}") config.sanctumServiceNames;
 }

@@ -3,6 +3,7 @@ name: define: {
   self,
   ...
 }: {
+  sanctumServiceNames = [name];
   flake.nixosModules."sanctum-${name}" = {
     config,
     lib,

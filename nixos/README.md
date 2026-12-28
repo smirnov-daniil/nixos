@@ -343,7 +343,7 @@ For remote viewing, use an account allowed to forward ports, not the deployment 
 
 ## Add a Sanctum service
 
-A typical service needs two changes: define a leaf and register its name. For example, to add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:
+To add Prometheus, create `nixos/features/sanctum/prometheus/default.nix`:
 
 ```nix
 import ../_service.nix "prometheus" ({
@@ -369,7 +369,7 @@ import ../_service.nix "prometheus" ({
 })
 ```
 
-Add `"prometheus"` to `serviceNames` in [default.nix](features/sanctum/default.nix). This imports `sanctum-prometheus` into the `sanctum` aggregate and generates standalone and enabled checks. An unlisted export fails `nixos-inventory`. Only add an entry to `sanctumFixtures` in [tests/nixos-modules.nix](../tests/nixos-modules.nix) if the enabled check needs extra setup, such as a user or an encrypted SOPS file.
+`_service.nix` exports `sanctum-prometheus` and contributes its name to [the aggregate](features/sanctum/default.nix) and the standalone and enabled checks. No central list needs editing. Only add an entry to `sanctumFixtures` in [tests/nixos-modules.nix](../tests/nixos-modules.nix) if the enabled check needs extra setup, such as a user or an encrypted SOPS file.
 
 ```sh
 devenv shell flake-test nixos-inventory

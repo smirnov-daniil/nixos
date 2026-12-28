@@ -362,7 +362,7 @@ The `gru-desktop` check validates both configs and alternate applications. `quic
 
 ## Add a feature
 
-For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.nix` and add the name to `serviceNames` in [the Sanctum aggregate](nixos/features/sanctum/default.nix). That list also generates both module checks. Skip the manual `enabledLeaves` fixture below.
+For [a Sanctum service](nixos/README.md#add-a-sanctum-service), use `_service.nix`. It registers the service for [the Sanctum aggregate](nixos/features/sanctum/default.nix) and both module checks. Skip the manual `enabledLeaves` fixture below.
 
 For an opt-in feature, create `modules/banner.nix` as a flake-parts module:
 

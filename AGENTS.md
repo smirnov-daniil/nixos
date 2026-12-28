@@ -35,7 +35,7 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 - Feature: export a named `flake.modules.nixos` leaf, add standalone and enabled checks as appropriate, then enable it on the selected host.
 - Package: export it under `perSystem.packages`, then add it explicitly to a feature, wrapper, or package bundle when installation is intended.
 - Host: follow the [host pattern](README.md#nixos) for data and hardware. NixOS evaluation checks are generated automatically.
-- [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` and register the name once in `serviceNames` in `nixos/features/sanctum/default.nix`. This drives the aggregate and both module checks. Keep host enablement separate.
+- [Sanctum service](nixos/README.md#add-a-sanctum-service): use `_service.nix` to export the leaf and contribute its name to the aggregate and module checks. Keep host enablement separate.
 - Keep encrypted secrets under each host's `secrets/` directory and never add plaintext credentials.
 
 ## Documentation ownership

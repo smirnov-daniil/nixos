@@ -1,7 +1,7 @@
 {
   inputs,
   self,
-  sanctumServiceNames,
+  config,
   ...
 }: {
   perSystem = {
@@ -29,6 +29,7 @@
       builtins.seq host.config.system.build.toplevel.drvPath (
         pkgs.runCommand "nixos-host-${name}" {} "touch $out"
       );
+    inherit (config) sanctumServiceNames;
     sanctumLeaves = lib.genAttrs (map (name: "sanctum-${name}") sanctumServiceNames) (name: self.nixosModules.${name});
     leaves = removeAttrs self.nixosModules (builtins.attrNames aggregates ++ hostModules);
     aggregates = {
@@ -76,9 +77,9 @@
     inventory = assert lib.assertMsg (lib.allUnique keys) "NixOS modules must have distinct import keys.";
     assert lib.assertMsg (hostNames == lib.sort builtins.lessThan (builtins.attrNames self.nixosConfigurations ++ builtins.attrNames self.openwrtConfigurations)) "Host profiles must match NixOS and OpenWrt configurations";
     assert builtins.deepSeq self.openwrtConfigurations true;
-    assert lib.assertMsg (unregistered == []) "Register Sanctum services in serviceNames: ${lib.concatStringsSep ", " unregistered}";
+    assert lib.assertMsg (unregistered == []) "Define Sanctum services with _service.nix: ${lib.concatStringsSep ", " unregistered}";
     assert lib.assertMsg (missing == []) "Missing nixosModules exports: ${lib.concatStringsSep ", " missing}";
-    assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate entry in Sanctum serviceNames.";
+    assert lib.assertMsg (sanctumServiceNames == lib.unique sanctumServiceNames) "Duplicate Sanctum service name.";
       pkgs.runCommand "nixos-inventory" {} "touch $out";
     secretFixture.sops = {
       defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
@@ -96,114 +97,112 @@
       imports = [module (sanctumFixtures.${name} or {})];
       sanctum.${name}.enable = true;
     };
-    enabledLeaves =
-      lib.mapAttrs enableSanctum sanctumLeaves
-      // {
-        rex = {
-          imports = [self.nixosModules.rex];
-          services.rex.enable = true;
+    enabledLeaves = lib.attrsets.unionOfDisjoint (lib.mapAttrs enableSanctum sanctumLeaves) {
+      rex = {
+        imports = [self.nixosModules.rex];
+        services.rex.enable = true;
+      };
+      rex-session = {
+        imports = [self.nixosModules.rex-session];
+        features.rex-session = {
+          enable = true;
+          user = "operator";
         };
-        rex-session = {
-          imports = [self.nixosModules.rex-session];
-          features.rex-session = {
-            enable = true;
-            user = "operator";
-          };
-          users.users.operator.isNormalUser = true;
-        };
-        sanctum-media = {
-          imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
-        };
-        sanctum-media-browsec = {
-          imports = [self.nixosModules.sanctum-media-browsec ./_media-fixture.nix];
-          sanctum.media.browsec.enable = true;
-          services.browsec-headless = {
-            country = "de";
-            auth.sourceCountry = "ru";
-          };
-        };
-        sanctum-skinem-credentials = {
-          imports = [self.nixosModules.sanctum-skinem];
-          sanctum.skinem = {
-            enable = true;
-            localDatabase = false;
-            secrets.DATABASE_URL = "skinem/database-url";
-          };
-          sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
-          sops.age.keyFile = "/tmp/test-age-key";
-        };
-        solaar = {config, ...}: let
-          unit = config.systemd.user.services.solaar;
-        in {
-          imports = [self.modules.nixos.solaar];
-          preferences.user.name = "operator";
-          users.users.operator.isNormalUser = true;
-          programs.solaar.enable = true;
-          features.solaar.rules = "sample";
-          assertions = [
-            {
-              assertion = unit.unitConfig.ConditionUser == "operator" && lib.any (lib.hasSuffix ":%E/solaar/rules.yaml") unit.serviceConfig.BindReadOnlyPaths;
-              message = "Solaar rules must follow the configured user and stay scoped to the service.";
-            }
-          ];
-        };
-        vm-admin = {config, ...}: let
-          inherit (config.virtualisation.incus) preseed;
-          inherit (config.networking.firewall) interfaces;
-          inherit (builtins.head preseed.profiles) devices;
-          pool = builtins.head preseed.storage_pools;
-        in {
-          imports = [self.modules.nixos.vm];
-          virtualisation.incus.enable = true;
-          features.vm = {
-            adminUser = "operator";
-            bridgeName = "vmtest0";
-            storagePool = "images";
-          };
-          users.users.operator.isNormalUser = true;
-          assertions = [
-            {
-              assertion =
-                devices.eth0.network
-                == "vmtest0"
-                && (builtins.head preseed.networks).name == devices.eth0.network
-                && lib.elem 67 interfaces.${devices.eth0.network}.allowedUDPPorts
-                && !(interfaces ? incusbr0)
-                && devices.root.pool == "images"
-                && pool.name == devices.root.pool
-                && lib.hasSuffix "/${pool.name}" pool.config.source;
-              message = "Incus must use the configured bridge and storage pool in the profile, network and firewall.";
-            }
-          ];
-        };
-        vm-disabled = {config, ...}: {
-          imports = [self.modules.nixos.vm];
-          virtualisation.incus.enable = false;
-          features.vm.adminUser = "operator";
-          assertions = [
-            {
-              assertion = !(config.users.users ? operator) && !(config.networking.firewall.interfaces ? incusbr0);
-              message = "Disabling Incus should also disable its firewall and user changes.";
-            }
-          ];
-        };
-        deploy-rs-server = {
-          imports = [self.nixosModules.deploy-rs-server];
-          features.deploy-rs.server = {
-            enable = true;
-            user = "operator";
-          };
-          users.users.operator.isNormalUser = true;
-        };
-        deploy-rs-initiator = {
-          imports = [self.nixosModules.deploy-rs-initiator];
-          features.deploy-rs.initiator.enable = true;
-        };
-        display-mirror = {
-          imports = [self.modules.nixos.display-mirror];
-          features.display-mirror.enable = true;
+        users.users.operator.isNormalUser = true;
+      };
+      sanctum-media = {
+        imports = [self.nixosModules.sanctum-media ./_media-fixture.nix];
+      };
+      sanctum-media-browsec = {
+        imports = [self.nixosModules.sanctum-media-browsec ./_media-fixture.nix];
+        sanctum.media.browsec.enable = true;
+        services.browsec-headless = {
+          country = "de";
+          auth.sourceCountry = "ru";
         };
       };
+      sanctum-skinem-credentials = {
+        imports = [self.nixosModules.sanctum-skinem];
+        sanctum.skinem = {
+          enable = true;
+          localDatabase = false;
+          secrets.DATABASE_URL = "skinem/database-url";
+        };
+        sops.defaultSopsFile = ../hosts/tai-lung/secrets/secrets.yaml;
+        sops.age.keyFile = "/tmp/test-age-key";
+      };
+      solaar = {config, ...}: let
+        unit = config.systemd.user.services.solaar;
+      in {
+        imports = [self.modules.nixos.solaar];
+        preferences.user.name = "operator";
+        users.users.operator.isNormalUser = true;
+        programs.solaar.enable = true;
+        features.solaar.rules = "sample";
+        assertions = [
+          {
+            assertion = unit.unitConfig.ConditionUser == "operator" && lib.any (lib.hasSuffix ":%E/solaar/rules.yaml") unit.serviceConfig.BindReadOnlyPaths;
+            message = "Solaar rules must follow the configured user and stay scoped to the service.";
+          }
+        ];
+      };
+      vm-admin = {config, ...}: let
+        inherit (config.virtualisation.incus) preseed;
+        inherit (config.networking.firewall) interfaces;
+        inherit (builtins.head preseed.profiles) devices;
+        pool = builtins.head preseed.storage_pools;
+      in {
+        imports = [self.modules.nixos.vm];
+        virtualisation.incus.enable = true;
+        features.vm = {
+          adminUser = "operator";
+          bridgeName = "vmtest0";
+          storagePool = "images";
+        };
+        users.users.operator.isNormalUser = true;
+        assertions = [
+          {
+            assertion =
+              devices.eth0.network
+              == "vmtest0"
+              && (builtins.head preseed.networks).name == devices.eth0.network
+              && lib.elem 67 interfaces.${devices.eth0.network}.allowedUDPPorts
+              && !(interfaces ? incusbr0)
+              && devices.root.pool == "images"
+              && pool.name == devices.root.pool
+              && lib.hasSuffix "/${pool.name}" pool.config.source;
+            message = "Incus must use the configured bridge and storage pool in the profile, network and firewall.";
+          }
+        ];
+      };
+      vm-disabled = {config, ...}: {
+        imports = [self.modules.nixos.vm];
+        virtualisation.incus.enable = false;
+        features.vm.adminUser = "operator";
+        assertions = [
+          {
+            assertion = !(config.users.users ? operator) && !(config.networking.firewall.interfaces ? incusbr0);
+            message = "Disabling Incus should also disable its firewall and user changes.";
+          }
+        ];
+      };
+      deploy-rs-server = {
+        imports = [self.nixosModules.deploy-rs-server];
+        features.deploy-rs.server = {
+          enable = true;
+          user = "operator";
+        };
+        users.users.operator.isNormalUser = true;
+      };
+      deploy-rs-initiator = {
+        imports = [self.nixosModules.deploy-rs-initiator];
+        features.deploy-rs.initiator.enable = true;
+      };
+      display-mirror = {
+        imports = [self.modules.nixos.display-mirror];
+        features.display-mirror.enable = true;
+      };
+    };
     gui = evaluate self.nixosModules.browsec;
     guiEnabled = evaluate {
       imports = [self.nixosModules.browsec];
