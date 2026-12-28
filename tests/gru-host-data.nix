@@ -18,7 +18,6 @@
     matches = host: cfg:
       cfg.networking.hostName
       == "gru"
-      && cfg.time.timeZone == (host.time.timeZone or null)
       && client cfg (host.features.deploy-rs.initiator.enable or false)
       && cfg.programs.niri.enable == (host.programs.niri.enable or false)
       && cfg.programs.umbriel.enable == (host.programs.umbriel.enable or false)

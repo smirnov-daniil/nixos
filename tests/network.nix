@@ -108,7 +108,7 @@
     checks.wsl-network = assert integration windowsDns && integration custom;
     assert integration noWifi && wifiDisabled noWifi;
     assert lich.networking.hostName == "lich" && lich.wsl.defaultUser == "ds2";
-    assert lich.time.timeZone == null && !lich.virtualisation.incus.enable;
+    assert !lich.virtualisation.incus.enable;
     assert lib.elem "wheel" lich.users.users.ds2.extraGroups && !(lib.elem "incus-admin" lich.users.users.ds2.extraGroups);
     assert lich.networking.networkmanager.enable && wifiDisabled lich;
     assert !(lib.elem "type:wifi" aku.networking.networkmanager.unmanaged) && aku.networking.wireless.iwd.enable;

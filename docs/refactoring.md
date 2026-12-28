@@ -45,7 +45,7 @@
 
 Ниже целевые `default.nix`, не текущие входы B1. В них нужны только опции платформы и конкретных возможностей. Будущие опции политики показаны, чтобы не потерять факты при переносе: на каждом шаге сначала сверять с upstream и уже существующими опциями. Если опция не нужна, убрать её из проекта и примера одновременно. Никакого перевода этих примеров обратно в старый формат.
 
-`profiles.system.enable` выбирает общую политику Nix и сети четырёх NixOS: текущие настройки Nix, NetworkManager, DNS и nftables. `profiles.personal.enable` выбирает рабочее CLI-окружение с nh и очисткой, обычный аккаунт `ds2` и `system.stateVersion = "25.11"` для Aku, Lich и Gru. Определения профилей находятся в модулях возможностей. Общие литералы LAN и темы остаются данными. Имена профилей не преобразуются в пути.
+`profiles.system.enable` выбирает общую политику Nix, сети и часового пояса четырёх NixOS: текущие настройки Nix, NetworkManager, DNS и nftables. `profiles.personal.enable` выбирает рабочее CLI-окружение с nh и очисткой, обычный аккаунт `ds2` и `system.stateVersion = "25.11"` для Aku, Lich и Gru. Определения профилей находятся в модулях возможностей. Общие литералы LAN и темы остаются данными. Имена профилей не преобразуются в пути.
 
 `profiles/home-lan.nix` для Slade, Tai Lung и потребителей LAN:
 
@@ -65,7 +65,7 @@
 }
 ```
 
-`stateVersion` фиксирует историю установки, не версию nixpkgs. При расхождении вынести в конкретные машины. До шага 22 зона только у Gru и Tai Lung, у Aku и Lich `null`. На 22 убрать оба назначения `time.timeZone` и добавить одно в общую политику `profiles.system`. Пока Tai Lung не переведён на данные, убрать его старое назначение лишь при замене на общий источник.
+`stateVersion` фиксирует историю установки, не версию nixpkgs. При расхождении вынести в конкретные машины. У всех четырёх NixOS `profiles.system` задаёт `time.timeZone` через `mkDefault`. Хост может выбрать другую зону или `null`.
 
 ### Aku
 
@@ -106,7 +106,6 @@ WSL берёт имя, uid и gid из итогового пользовател
   access.wheel = true;
   security.polkit.enablePkexecWrapper = true;
   custom-hardware.intelgpu.enable = true;
-  time.timeZone = "Europe/Moscow";
 
   desktop = {
     enable = true;
@@ -154,7 +153,6 @@ WSL берёт имя, uid и gid из итогового пользовател
   features.rex-session.enable = true;
   server.lan = "enp3s0";
   server.minecraftVersion = "1_21";
-  time.timeZone = "Europe/Moscow";
   system.stateVersion = "25.05";
   custom-hardware.intelgpu.enable = true;
   hardware.bluetooth = { enable = true; powerOnBoot = false; };
@@ -658,8 +656,8 @@ exports "$src" | sha256sum
 | 20a* | принято как B4, `zovzovqq` | B3 | Оболочка и дочерние процессы: красный тест → исправление → shell-scope, zsh-history, environment и VCS |
 | 20* | принято как B5, `nsmyrzzp` | B4 | Графическая сессия и службы: красный тест → исправление → gru-desktop, login VM и изоляция окружения |
 | 21* | принято как B6, `wnnvpmnw` | B5 | Только согласованные отличия темы. bat-theme, kakoune-workflow, quickshell-config, gru-desktop и тесты всех затронутых форматов |
-| 22* | ждёт | B6 | Только Europe/Moscow на Aku и Lich. aku, lich, wsl-network и проверка итоговой зоны |
-| 23* | ждёт | ожидает | Проверить кандидатов на удаление по словарю. Если после переносов нет неиспользуемых внутренних опций, пропустить шаг. Для удалений показать список, отрицательные тесты и затронутые standalone/enabled/aggregate checks. Внешние входы сохраняются |
+| 22* | принято как B7, `losormnz` | B6 | Только Europe/Moscow на Aku и Lich. aku, lich, wsl-network и проверка итоговой зоны |
+| 23* | ждёт | B7 | Проверить кандидатов на удаление по словарю. Если после переносов нет неиспользуемых внутренних опций, пропустить шаг. Для удалений показать список, отрицательные тесты и затронутые standalone/enabled/aggregate checks. Внешние входы сохраняются |
 | 24 | ждёт | ожидает | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
 | 25 | ждёт | ожидает | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
 | 26 | ждёт | ожидает | Завершить данные Tai Lung, убрать переходный discovery. Все 5 хостов, все контракты Sanctum и повторная сверка DNS Slade |
@@ -788,6 +786,21 @@ Quickshell читает готовые значения через FileView. У�
 | `packages.desktop` | `/nix/store/532c3m8c8r1078r2kqkcfyvsgllqnk84-niri-26.04.drv` | `/nix/store/8yqcf7ias0z6175y86azr7ba19d90bc2-desktop-menu.drv` | Меню вызывает IPC новой обёртки панели |
 | `packages.niri` | `/nix/store/yvarj938gy713gmiphjraz51rykmpifd-niri-26.04.drv` | `/nix/store/8yqcf7ias0z6175y86azr7ba19d90bc2-desktop-menu.drv` | Та же зависимость меню в самостоятельной сессии |
 | `packages.quickshellWrapped` | `/nix/store/idsriw3jbm6v4239wvmw7i2nvx20rw17-quickshell-wrapped.drv` | `/nix/store/bc97qs5dbf6dlzaxci26dx4japsacsp1-quickshell.drv` | Изменились каталог QML, файл темы и окружение обёртки |
+
+### Шаг 22. Часовой пояс
+
+Срез `8282a303`, родитель B6 `cb584129`. В `modules/system.nix` один `time.timeZone = lib.mkDefault "Europe/Moscow";`. Gru и Tai Lung больше не задают зону. Tai Lung выбирает системный профиль вместо отдельных включений Nix, сети и NetworkManager. У Gru и Tai Lung сохранились пути систем. У Tai Lung сверены также Nix, NetworkManager, iwd и порядок пакетов с исходным снимком. Попытка воспроизвести старые импорты через `extendModules` переставила пакеты только в искусственном варианте. Возврат порядка восстановил путь B6.
+
+На B6 проверка четырёх зон упала: на Aku и Lich зона и ссылка отсутствовали. Теперь на всех четырёх машинах NixOS создаёт прямую ссылку `/etc/localtime` на `/etc/zoneinfo/Europe/Moscow`. В обеих WSL изменение видно в сборке `etc`, а явный `null` возвращает исходный путь системы. Без профиля в чистой NixOS зона остаётся `null`. Явный выбор Asia/Tokyo меняет и зону, и ссылку.
+
+Оба рецензента отметили, что тест переопределения не обнаружит удаления значения по умолчанию. Четыре зоны, отключение и сервер проверены отдельно при миграции. Не фиксируем географию машин в постоянных тестах. Убраны ожидания `null` в проверках WSL и чтение зоны из декларации Gru. В `nixos-host-data` проверяется явное переопределение.
+
+Прошли `devenv test` (71 тест, eval 255 с), 12 целевых сборок и сверка ссылок. Сравнение 19 эталонов и экспортов с B0–B6 и родителем: от B6 отличаются только две системы. Все 61 пакет и 162 проверки сохранили пути.
+
+| Хост | Новый `drvPath` | Первый новый вход по `nix-diff` | Причина |
+| --- | --- | --- | --- |
+| aku | `/nix/store/ankc3nng3qkqil1bdk4ca7b9b36s4mz1-nixos-system-aku-27.05.20261129.e713fda.drv` | `/nix/store/6d3iaci9v4nw1xkm2rmilz940ry0kpf0-activate.drv` | Ссылка localtime в etc |
+| lich | `/nix/store/5czd21s6xf072zs11bbcf61kzli8rgiv-nixos-system-lich-27.05.20261129.e713fda.drv` | `/nix/store/lbwm54bhyzmcx0nzgwmaynwgmy1h5h2h-activate.drv` | Ссылка localtime в etc |
 
 ### Какие проверки останутся
 

@@ -4,7 +4,6 @@
   profiles.personal.enable = true;
   access.wheel = true;
   security.polkit.enablePkexecWrapper = true;
-  time.timeZone = "Europe/Moscow";
 
   desktop.ghostty.primary = true;
   desktop.zen.primary = true;

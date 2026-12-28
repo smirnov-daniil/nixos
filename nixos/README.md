@@ -15,7 +15,9 @@ The [catalog](../docs/catalog.md#nixosmodules) lists the exported leaves, aggreg
 
 ### Host profiles
 
-[Aku](../hosts/aku/default.nix) and [Lich](../hosts/lich/default.nix) enable [profiles.system](../modules/system.nix) for Nix tooling and networking and [profiles.personal](../modules/personal.nix) for the account, shell, nh and state version. Set NixOS options directly in `default.nix`. Host settings override profile defaults. Neither profile grants the account administrative groups.
+All four NixOS hosts use [profiles.system](../modules/system.nix) for Nix tooling, networking and the default time zone (`Europe/Moscow`). Set `time.timeZone` on a host to choose another zone or `null` to leave `/etc/localtime` unmanaged by this option.
+
+[Aku](../hosts/aku/default.nix) and [Lich](../hosts/lich/default.nix) enable [profiles.personal](../modules/personal.nix) for the account, shell, nh and state version. Set NixOS options directly in `default.nix`. Host settings override profile defaults. Neither profile grants the account administrative groups.
 
 On WSL, set `access.wheel = true` explicitly. The upstream module already grants the default user wheel membership and defaults to passwordless sudo. Omitting that choice or setting it to false is an error, not a way to revoke access. The default user comes from `preferences.user.name`. `access.incusAdmin = true` grants this account access to Incus and requires `virtualisation.incus.enable = true`. Omitting it leaves the Incus service available without that grant.
 

@@ -64,6 +64,7 @@
       });
     noClean = evaluate (lib.recursiveUpdate host {programs.nh.clean.enable = false;});
     other = evaluate (lib.recursiveUpdate host {
+      time.timeZone = "Asia/Tokyo";
       preferences.user.name = "alice";
       programs.nh.package = pkgs.nh;
       environment.bundleShell = pkgs.bashInteractive;
@@ -95,7 +96,7 @@
     assert disabled.features.vm.adminUser == null && disabled.wsl.defaultUser == "bob";
     assert !(lib.elem "incus-admin" disabled.users.users.bob.extraGroups) && !(disabled.networking.firewall.interfaces ? incusbr0);
     assert aku.networking.hostName == "aku" && aku.wsl.defaultUser == aku.preferences.user.name;
-    assert aku.time.timeZone == null && aku.networking.wireless.iwd.enable;
+    assert aku.networking.wireless.iwd.enable;
     assert aku.features.vm.adminUser == aku.wsl.defaultUser && aku.virtualisation.incus.enable;
     assert lib.all (group: lib.elem group aku.users.users.${aku.wsl.defaultUser}.extraGroups) ["incus-admin" "wheel" "networkmanager"];
     assert client aku && aku.programs.nh.clean.enable;
@@ -105,6 +106,7 @@
     assert other.environment.bundleShell == pkgs.bashInteractive;
     assert other.users.users.alice.shell == other.environment.shellPackage;
     assert other.features.vm.adminUser == null && !(lib.elem "incus-admin" other.users.users.alice.extraGroups);
+    assert other.time.timeZone == "Asia/Tokyo";
     assert other.virtualisation.incus.enable && !client other;
       builtins.seq other.system.build.toplevel.drvPath (pkgs.runCommand "nixos-host-data" {} ''
         export HOME="$TMPDIR"

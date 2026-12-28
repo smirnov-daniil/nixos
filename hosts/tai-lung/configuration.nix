@@ -52,8 +52,6 @@ in {
     ./_always-on.nix
     ./_openvpn-manual.nix
     # self.nixosModules.general
-    self.nixosModules.net
-    self.nixosModules.nix
     self.nixosModules.sanctum
     self.nixosModules.sanctum-media-browsec
     (import ./_media-storage.nix {inherit volumes;})
@@ -75,7 +73,6 @@ in {
   features.mesh.trustInterface = local.trustMeshInterface;
 
   networking = {
-    networkmanager.enable = true;
     firewall = {
       enable = true;
       allowedTCPPorts = [1234];
@@ -126,8 +123,6 @@ in {
       };
     };
   };
-
-  time.timeZone = "Europe/Moscow";
 
   zramSwap = {
     enable = true;
