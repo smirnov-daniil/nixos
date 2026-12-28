@@ -41,18 +41,8 @@
     packages.zsh =
       (inputs.wrappers.wrapperModules.zsh.apply {
         inherit pkgs;
+        extraPackages = lib.mkForce [];
         settings = {
-          integrations = {
-            fzf = {
-              enable = true;
-              package = self'.packages.fzf;
-            };
-            oh-my-posh = {
-              enable = true;
-              package = self'.packages.oh-my-posh;
-            };
-            zoxide.enable = true;
-          };
           shellAliases = {
             ".." = "cd ..";
             "x" = "eza --group-directories-first --icons=always --git --color=always";
@@ -66,6 +56,17 @@
             colors = true;
             fuzzySearch = true;
             init = lib.mkForce ''
+              path+=(${lib.concatMapStringsSep " " (tool: "${lib.getBin tool}/bin") [
+                self'.packages.fzf
+                pkgs.fzf-zsh-plugin
+                pkgs.zoxide
+                self'.packages.oh-my-posh
+                pkgs.devenv
+                pkgs.sqlite
+                pkgs.nix-zsh-completions
+              ]})
+              _flake_ctrl_t="''${FZF_CTRL_T_COMMAND-${lib.getExe pkgs.fd} --type f}"
+              _flake_fzf_opts="''${FZF_DEFAULT_OPTS-${self'.packages.fzf.defaultOptions}}"
               typeset -gaU fpath _flake_bundle_sources _flake_bundle_fpath
               _flake_bundle_marker=${self'.packages.shell-completions}/bin
               _flake_bundle_sources=($(<${self'.packages.completions}/sources))
@@ -99,16 +100,21 @@
         };
         ".zshenv".content = ''
           if [ -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ]; then
+            _flake_path=$PATH
             . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+            PATH=$_flake_path:$PATH
+            unset _flake_path
           fi
-          path=($HOME/.local/bin $path)
           typeset -U path
+          (( ''${path[(Ie)$HOME/.local/bin]} )) || path=($HOME/.local/bin $path)
         '';
         extraRC = ''
-          export FZF_DEFAULT_OPTS=${lib.escapeShellArg self'.packages.fzf.defaultOptions}
-          export FZF_CTRL_T_COMMAND='${lib.getExe pkgs.fd} --type f'
-          export FZF_CTRL_T_OPTS="--preview '${lib.getExe self'.packages.bat} --paging=never --style=numbers --color=always --line-range :500 -- {}'"
-          path=(${pkgs.devenv}/bin ${pkgs.sqlite}/bin $path)
+          source <(${lib.getExe self'.packages.fzf} --zsh)
+          eval "$(${lib.getExe self'.packages.oh-my-posh} init zsh)"
+          eval "$(${lib.getExe pkgs.zoxide} init zsh)"
+          export FZF_DEFAULT_OPTS=$_flake_fzf_opts FZF_CTRL_T_COMMAND=$_flake_ctrl_t
+          unset _flake_fzf_opts _flake_ctrl_t
+          (( $+FZF_CTRL_T_OPTS )) || export FZF_CTRL_T_OPTS="--preview '${lib.getExe self'.packages.bat} --paging=never --style=numbers --color=always --line-range :500 -- {}'"
           source ${histdb}/share/zsh-histdb/sqlite-history.zsh
           source ${histdb}/share/zsh-histdb/histdb-fzf.zsh
           bindkey '^R' _fzf_histdb_widget

@@ -31,6 +31,7 @@
     evaluate = options: systemConfig [self.modules.nixos.environment {features.environment.enable = true;} options];
     installedTools = cfg: lib.filter (package: lib.elem package bundle.tools) cfg.environment.systemPackages;
     baseline = installedTools (systemConfig []);
+    personal = systemConfig [self.modules.nixos.personal {profiles.personal.enable = true;}];
     standard = evaluate {};
     alice = evaluate {
       preferences.user.name = "alice";
@@ -66,8 +67,6 @@
       test "$*" = "build .#fixture --no-link --print-out-paths" || exit 1
       printf '%s\n' "$HOME/build result"
     '';
-    zshIntegrations = [packages.fzf pkgs.zoxide packages.oh-my-posh];
-    zshTools = lib.subtractLists zshIntegrations bundle.tools;
     probe = pkgs.writeText "environment-probe" ''
       set -eu
       test "$EDITOR" = ${lib.getExe packages.environment.editor}
@@ -76,17 +75,10 @@
       command -v pi
       command -v rex
       command -v jj
-      if test -n "''${ZSH_VERSION-}"; then
-        case ":$PATH:" in
-          *":${lib.getBin packages.fzf}/bin:"*":${lib.makeBinPath [pkgs.zoxide packages.oh-my-posh]}:"*":${lib.makeBinPath zshTools}:"*) ;;
-          *) echo "Unexpected Zsh integration or tool order" >&2; exit 1 ;;
-        esac
-      else
-        case ":$PATH:" in
-          *":${lib.makeBinPath bundle.tools}:"*) ;;
-          *) echo "Unexpected Bash tool order" >&2; exit 1 ;;
-        esac
-      fi
+      case ":$PATH:" in
+        *":${lib.makeBinPath bundle.tools}:"*) ;;
+        *) echo "Unexpected bundle tool order" >&2; exit 1 ;;
+      esac
     '';
   in {
     checks.editor-choice =
@@ -111,6 +103,8 @@
       '';
 
     checks.environment-bundle = assert login.drvPath == packages.environment.drvPath;
+    assert !(personal.environment.variables ? EDITOR);
+    assert personal.users.users.ds2.shell.drvPath == login.drvPath;
     assert alice.users.users.alice.shell.drvPath == login.drvPath;
     assert !(alice.users.users ? ds2);
     assert !alice.programs.nh.enable;

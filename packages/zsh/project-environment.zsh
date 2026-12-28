@@ -20,7 +20,9 @@ _flake_project_completions() {
     fi
     for directory in "$bin/../share/zsh/site-functions" "$bin/../share/zsh/vendor-completions"; do
       for file in "$directory"/_*(N); do
-        (( ${_flake_bundle_sources[(Ie)${file:A}]} )) && continue
+        if (( ${directories[(Ie)$_flake_bundle_fpath[1]]} && ${_flake_bundle_sources[(Ie)${file:A}]} )); then
+          continue
+        fi
         directories+=(${directory:A})
         break
       done
@@ -29,7 +31,8 @@ _flake_project_completions() {
   local -aU next=($directories $_flake_base_fpath)
   [[ ${(j.:.)next} == ${(j.:.)fpath} ]] && return
   typeset -ga _flake_project_files
-  local -aU files stale
+  local -aU files stale previous
+  previous=(${_flake_project_files:t})
   local fn
   for directory in $directories; do
     (( ${_flake_bundle_fpath[(Ie)$directory]} )) || files+=("$directory"/_*(N))
@@ -47,7 +50,9 @@ _flake_project_completions() {
     fn=${_comps[$cmd]}
     original=${_flake_auto_comps[$cmd]}
     [[ $fn == $original ]] && continue
-    (( ${stale[(Ie)$original]} )) && continue
+    if (( ${previous[(Ie)$original]} )) && [[ -n ${functions_source[$fn]} || ${functions[$fn]} == *'autoload -X'* || -z ${functions[$fn]} ]]; then
+      continue
+    fi
     if (( $+_services[$cmd] )); then
       services[$cmd]=${_services[$cmd]}
     elif (( ! ${stale[(Ie)$fn]} )); then

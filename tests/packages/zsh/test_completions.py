@@ -113,6 +113,8 @@ esac""",
         self.tab("pi cust", "pi custom-first")
         self.term.send("cd ../second\n")
         self.tab("pi cust", "pi custom-second")
+        self.term.send('compdef personal pi\nPATH=$saved\nPATH="$PWD/bin:$saved"\nPATH=$saved\n')
+        self.tab("pi local-c", "pi local-choice")
 
     def test_commands(self):
         self.start()

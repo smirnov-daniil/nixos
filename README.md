@@ -112,6 +112,14 @@ Ghostty opens a login shell. Kakoune is the default `$EDITOR`. The [editor defau
 
 In Kakoune under Rex, `Space Space` opens the file picker in a split below the editor. `Space b` switches buffers and `Space /` searches project contents. Press Enter to open a result or Esc to return to the editor.
 
+The personal profile keeps nano installed without setting a system-wide `EDITOR`.
+The CLI bundle supplies `EDITOR`, `MANPAGER` and `MANROFFOPT` only when unset and
+leaves `SHELL` to the login environment. Project commands precede `~/.local/bin`,
+then bundle tools and the inherited PATH. A nested shell keeps that order.
+When starting directly inside a project, the bundle uses the devenv profile's
+`bin` as the boundary. Without a known boundary in an active Nix shell, it
+keeps the existing PATH first to avoid hiding project tools.
+
 The wrapped zsh aliases `c` to `clear`. Trust a project once with `devenv allow`;
 its environment also applies to nested repositories. The native hook does not
 re-enter an already active devenv shell. Project packages' zsh completions are

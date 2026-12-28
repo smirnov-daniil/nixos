@@ -17,7 +17,7 @@ def main(rex, tui, shell, bundle, helix, probe):
         path = Path(home) / "editor test.txt"
         path.write_text("ORIGINAL_CONTENT\n")
         launch = ('set -e; test "$EDITOR" = "$1"; command -v kak; command -v hx; '
-                  '"$EDITOR" "$2"; touch finished; exec "$3" -i')
+                  '"$EDITOR" "$2"; touch finished; unset EDITOR; exec "$3" -i')
         session = cli("new", "helix", "--cwd", home, "--shell=none", "--",
                       bundle, "-c", launch, "test", helix, str(path), probe).stdout.strip()
         master, slave = pty.openpty()

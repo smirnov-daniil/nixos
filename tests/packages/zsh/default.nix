@@ -8,6 +8,17 @@
     histdb = self'.packages.zsh-histdb;
     testPython = pkgs.python3.withPackages (p: [p.pyte]);
   in {
+    checks.shell-scope =
+      pkgs.runCommand "shell-scope" {
+        nativeBuildInputs = [testPython pkgs.coreutils pkgs.gawk];
+        ZSH_TEST_WRAPPER = lib.getExe self'.packages.environment;
+        OTHER_SHELL = lib.getExe (self'.packages.environment.override {shell = pkgs.bashInteractive;});
+      } ''
+        cp ${./test_history.py} test_history.py
+        cp ${./test_scope.py} test_scope.py
+        python3 -B -m unittest test_scope -v
+        touch "$out"
+      '';
     checks.environment-completions =
       pkgs.runCommand "environment-completions" {
         nativeBuildInputs = [testPython pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.gnused];

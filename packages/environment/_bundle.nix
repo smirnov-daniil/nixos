@@ -127,13 +127,31 @@ in {
     wrapPackage {
       inherit pkgs;
       package = shell;
-      runtimeInputs = tools;
-      env = {
-        EDITOR = lib.getExe editor;
-        MANPAGER = lib.getExe packages.bat-man-pager;
-        MANROFFOPT = "-c";
+      preHook = ''
         # New shells inherit this environment instead of an older profile.
-        SHELL = "\${BASH_SOURCE[0]}";
-      };
+        export EDITOR="''${EDITOR-${lib.getExe editor}}"
+        export MANPAGER="''${MANPAGER-${lib.getExe packages.bat-man-pager}}"
+        export MANROFFOPT="''${MANROFFOPT--c}"
+        _local="$HOME/.local/bin"
+        _profile="''${DEVENV_PROFILE-}"
+        IFS=: read -r -a _dirs <<< "$PATH:"
+        _prefix=()
+        if [[ ":$PATH:" == *":${packages.shell-completions}/bin:"* && ":$PATH:" == *":$_local:"* ]]; then
+          for _dir in "''${_dirs[@]}"; do
+            [[ "$_dir" != "$_local" ]] || break
+            _prefix+=("$_dir")
+          done
+        elif [[ -n "$_profile" || -n "''${DEVENV_ROOT-}" || -n "''${IN_NIX_SHELL-}" ]]; then
+          for _dir in "''${_dirs[@]}"; do
+            _prefix+=("$_dir")
+            if [[ -n "$_profile" && "$_dir" == "$_profile/bin" ]]; then break; fi
+          done
+        fi
+        _path=:
+        for _dir in "''${_prefix[@]}" "$_local" ${lib.concatMapStringsSep " " (tool: "${lib.getBin tool}/bin") tools} "''${_dirs[@]}"; do
+          if [[ "$_path" != *":$_dir:"* ]]; then _path+="$_dir:"; fi
+        done
+        export PATH="''${_path:1:-1}"
+      '';
     };
 }
