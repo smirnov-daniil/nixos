@@ -119,6 +119,28 @@ refreshed after PATH changes. After rebuilding, start a fresh login shell. Nativ
 installed login-shell executable: launching a staged `bin/zsh` alone can still
 spawn an old subshell. Existing editor processes retain their original environment.
 
+Zsh reads package completions from both `share/zsh/site-functions` and
+`share/zsh/vendor-completions`. The bundle generates Rex and SecretSpec
+completions at build time. [Local adapters](packages/shell-completions.nix)
+cover tools such as Pi and jjui. Codex and Claude are optional: their adapters
+query the installed CLI on Tab, not when starting the shell. A project can
+override a completion by adding a package's `bin` to the front of PATH.
+Changing the completion directories invalidates loaded project functions.
+Project files must work as Zsh autoload functions. The wrapper adapts
+registration-only scripts in the bundle at build time, not scripts supplied
+by a project. It neither reads nor writes a shared `.zcompdump`.
+
+The bundle registers file completion only where no more specific handler
+exists. This covers the fzf plugin shortcuts, cliphist launchers, imv commands,
+`brightnessctl`, `c_rehash`, `compare`, `conjure`, `devenv-proxy`,
+`devenv-run-tests`, `ffplay`, `ffprobe`, `file`, `funzip`, `fzf-share`,
+`fzf-tmux`, `genactions`, `git-credential-netrc`, `git-http-backend`,
+`git-jump`, `magick`, `magick-script`, `microfetch`, `mount.fuse.sshfs`,
+`mount.sshfs`, `nix-check-bin`, `qt-faststart`, `reviewctl-setup`,
+`rex-open`, `scalar`, `stream`, `unzipsfx`, `wtype`, `zipcloak`, `zipgrep`,
+`zipnote` and `zipsplit`. This fallback does not suggest program flags.
+Run `devenv shell flake-test environment-completions` to check Tab in a PTY.
+
 `Ctrl+R` (also `Alt+R`) searches the existing histdb database through a themed fzf
 picker. Commands stay compact in the list; the lower preview shows the full
 multiline command, host, directory, timestamp, exit status, and duration.

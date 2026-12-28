@@ -8,6 +8,21 @@
     histdb = self'.packages.zsh-histdb;
     testPython = pkgs.python3.withPackages (p: [p.pyte]);
   in {
+    checks.environment-completions =
+      pkgs.runCommand "environment-completions" {
+        nativeBuildInputs = [testPython pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.gnused];
+        TOOL_PATH = lib.makeBinPath (self'.packages.completions.paths ++ [pkgs.sqlite pkgs.fzf-zsh-plugin]);
+        NATIVE_JJ = "${self'.packages.jujutsu}/share/zsh/site-functions/_jj";
+        COMMANDS = "${self'.packages.completions}/commands";
+        STANDALONE = lib.getExe self'.packages.zsh;
+        BASH = pkgs.runtimeShell;
+        ZSH_TEST_WRAPPER = lib.getExe self'.packages.environment;
+      } ''
+        cp ${./test_history.py} test_history.py
+        cp ${./test_completions.py} test_completions.py
+        python3 -B -m unittest test_completions -v
+        touch "$out"
+      '';
     checks.zsh-history =
       pkgs.runCommand "zsh-history-tests" {
         nativeBuildInputs = [testPython pkgs.zsh pkgs.sqlite pkgs.coreutils];

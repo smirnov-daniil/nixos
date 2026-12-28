@@ -66,8 +66,23 @@
             colors = true;
             fuzzySearch = true;
             init = lib.mkForce ''
-              fpath+=(${self'.packages.completions}/share/zsh/site-functions)
-              autoload -U compinit && compinit -u
+              typeset -gaU fpath _flake_bundle_sources _flake_bundle_fpath
+              _flake_bundle_marker=${self'.packages.shell-completions}/bin
+              _flake_bundle_sources=($(<${self'.packages.completions}/sources))
+              _flake_bundle_fpath=(${self'.packages.completions}/share/zsh/{site-functions,vendor-completions}(N-/))
+              fpath=($_flake_bundle_fpath ${pkgs.zsh-completions}/share/zsh/site-functions $fpath)
+              _flake_compinit() {
+                autoload -Uz compinit
+                compinit -i -D -d /dev/null
+                local mapping
+                for mapping in exa=eza batfd=fd batman=man battail=tail; do
+                  (( $+_comps[''${mapping%%=*}] )) || compdef "$mapping"
+                done
+                compdef -n _files $(<${self'.packages.completions}/commands)
+                typeset -gA _flake_auto_comps
+                _flake_auto_comps=("''${(@kv)_comps}")
+              }
+              _flake_compinit
             '';
           };
           autoSuggestions = {
