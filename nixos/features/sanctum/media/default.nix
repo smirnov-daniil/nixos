@@ -71,6 +71,7 @@
       inputs.sops-nix.nixosModules.sops
       ./_registry.nix
       ./_storage.nix
+      ./_bypass.nix
       ./_configure.nix
       ./_arr-tools.nix
       ./_backup.nix

@@ -146,7 +146,7 @@ in {
       user = admin;
     };
     media.musicFetch = {
-      enable = lib.mkDefault (media.enable && media.browsec.enable && media.yandexMusic.enable);
+      enable = lib.mkDefault (media.enable && media.bypass.provider != null && media.yandexMusic.enable);
       albumUid = 951;
       soulUid = 952;
       allowedNetworks = ["${homeLan.gateway}/32"];
@@ -163,8 +163,8 @@ in {
     media.browsec = {
       enable = mediaEnabled;
       operators = [admin];
-      noProxy = [homeLan.hosts.tai-lung.ip];
     };
+    media.bypass.noProxy = [homeLan.hosts.tai-lung.ip];
     media.trackfs.enable = true;
     updaterr = {
       enable = mediaEnabled;

@@ -185,6 +185,7 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
+  assert import ./_media-bypass.nix {inherit lib extend;};
   assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
   assert import ./_tai-lung-server.nix {inherit self node lib deployment extend custom reduced;};
   assert albumNames selected == ["Second" "First" "Alias"];

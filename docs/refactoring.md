@@ -659,8 +659,8 @@ exports "$src" | sha256sum
 | 22* | принято как B7, `losormnz` | B6 | Только Europe/Moscow на Aku и Lich. aku, lich, wsl-network и проверка итоговой зоны |
 | 23* | принято как B8, `wrszkxxw` | B7 | Аудит опций и снятие трёх оставшихся после шага 22 активаторов `nix`, `net`, `nh-clean`. Проверить кандидатов на удаление по словарю. Если после переносов нет неиспользуемых внутренних опций, пропустить шаг. Для удалений показать список, отрицательные тесты и затронутые standalone/enabled/aggregate checks. Внешние входы сохраняются |
 | 24a* | принято как B9, `skzmrrtm` | B8 | Общие индексеры Prowlarr и независимые выборки FlareSolverr и Music Fetch в модуле media |
-| 24b | в работе | B9 | Отделить требования медиа к обходу и готовности от Browsec |
-| 24 | ждёт | ожидает | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
+| 24b* | принято как B10, `mstvnnuw` | B9 | Отделить требования медиа к обходу и готовности от Browsec |
+| 24 | в работе | B10 | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
 | 25 | ждёт | ожидает | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
 | 26 | ждёт | ожидает | Завершить данные Tai Lung, убрать переходный discovery. Все 5 хостов, все контракты Sanctum и повторная сверка DNS Slade |
 | 26a | ждёт | последняя принятая база | [Сократить проверки](#какие-проверки-останутся). Сверить публичные выходы и пользовательские сценарии. Изменения контрактов согласовать до удаления. |
@@ -825,6 +825,23 @@ Quickshell читает готовые значения через FileView. У�
 - B8: `/nix/store/10p8qkl1wdwbqdi3vzq5yiaqjmisqkma-vm-test-run-sanctum-media.drv`.
 - Новый путь: `/nix/store/qpkkxwkwvc8c2skishc9j608gkf7l3jz-vm-test-run-sanctum-media.drv`.
 - Первый изменившийся вход: `/nix/store/w3917wfgfjbp34ccwlarnw90b9zykxx3-nixos-test-driver-sanctum-media.drv`.
+
+### Шаг 24b. Обход и готовность медиасервисов
+
+Срез `5da31039`, родитель B9 `39f83ea9`. Теперь медиасервисы получают прокси, имена служб и прямые сети через `sanctum.media.bypass.provider`. Исключения Jellyfin переехали из `sanctum.media.browsec.noProxy` в `sanctum.media.bypass.noProxy` без alias. Адаптер Browsec отвечает за маршрутизацию пользователей, права и секрет.
+
+На первом срезе `6b6483d9` проверка Tai Lung обнаружила, что Seerr принудительно заменяет `After`. В общей интеграции вернули `Before` на стороне guard. Проверили все шесть клиентов, зависимости обоих загрузчиков, отключение, замену, конфликт исполнителей и отсутствие старых прав и ссылок. Сравнили три JSON отчёта, проверили отказ прокси без обращения в сеть. Синтетическая замена проверяет конфигурацию потребителей, не передачу трафика.
+
+Две пары независимых ревью, №148–151. На втором срезе блокеров нет. Прошли `devenv test` (71 тест, eval 260 с), 16 целевых сборок и сверка ссылок. Сравнили B0–B9 и родителя. Совпали экспорты, 18 из 19 эталонов, 61 пакет и 157 из 162 проверок. Изменились только два юнита Tai Lung: в guard переставлены имена внутри `Before` без изменения состава, в отчёте изменился путь скрипта из-за подписи `Media proxy HTTPS` вместо `Browsec HTTPS`. Проверка media-extras учитывает новую подпись. Остальные отличия следуют из пути системы. Полную систему и зависящие от неё проверки только вычислили.
+
+Новые пути и первые изменившиеся входы по `nix-diff`:
+
+- `checks.x86_64-linux.deploy-activate`: `/nix/store/qwvmxpqbmcn9p2capgdiccaw2g33ncbq-deploy-rs-check-activate.drv`, вход `/nix/store/lay8h8wzm47aw03hb7blcdlr1vsiqsz1-activatable-nixos-system-tai-lung-27.05.20261129.e713fda.drv`.
+- `checks.x86_64-linux.deploy-schema`: `/nix/store/wq7krpf7i1d3p7xd56g997kw827qs72w-jsonschema-deploy-system.drv`, вход `/nix/store/33kk29hlp718hyarv0y5jk7br4b63z70-deploy.json.drv`.
+- `checks.x86_64-linux.tai-lung-invariants`: `/nix/store/04lpfn2ir764qd272g6fl6l8khxadms4-tai-lung-invariants.drv`, вход `/nix/store/hsqvpxva5zdz3l0qzkffdnlpj3rhhcwg-closure-info.drv`.
+- `checks.x86_64-linux.tai-lung-media-extras`: `/nix/store/x8ykpp7x3xlrpdbabr2jvkbjcq9z48vi-tai-lung-media-extras.drv`, вход `/nix/store/fcfda88cpila9qmrcv4v8p6856fixq7r-media-extras.py`.
+- `checks.x86_64-linux.tai-lung-toplevel`: `/nix/store/qixh6l7xkaqm8ijaqqnbq4k255mj0189-nixos-system-tai-lung-27.05.20261129.e713fda.drv`, вход `/nix/store/q9y14h9i5idbvxmsv3xgwa0gxqaw4gl0-activate.drv`.
+- `tai-lung`: `/nix/store/qixh6l7xkaqm8ijaqqnbq4k255mj0189-nixos-system-tai-lung-27.05.20261129.e713fda.drv`, вход `/nix/store/q9y14h9i5idbvxmsv3xgwa0gxqaw4gl0-activate.drv`.
 
 ### Какие проверки останутся
 

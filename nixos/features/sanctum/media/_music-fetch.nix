@@ -29,7 +29,9 @@
   base = layout.likes;
   target = layout.yandexTarget;
   owner = media.yandexMusic.user;
-  guard = "browsec-guard.service";
+  link = media.bypass.provider;
+  routing = lib.optionals (link != null) ["${link.tunnel}.service"];
+  guard = lib.optionals (link != null) ["${link.guard}.service"];
   shared = {
     UMask = "0027";
     ProtectSystem = "strict";
@@ -48,9 +50,9 @@
     wantedBy = ["multi-user.target"];
     unitConfig = gated;
     inherit (client) environment;
-    after = [guard "browsec-tun.service" "network-online.target"];
-    bindsTo = [guard];
-    wants = ["browsec-tun.service" "network-online.target"];
+    after = guard ++ routing ++ ["network-online.target"];
+    bindsTo = guard;
+    wants = routing ++ ["network-online.target"];
     serviceConfig =
       shared
       // {
@@ -64,14 +66,14 @@
         RestartSec = 30;
         ReadWritePaths = [layout.downloaderPaths.${name}];
         InaccessiblePaths = [layout.roots.lidarr layout.downloads];
-        IPAddressDeny = lib.unique (layout.privateNetworks ++ ["169.254.0.0/16" "fe80::/10"] ++ lib.concatMap (rule: rule.ipCidr or []) config.services.browsec-headless.tun.routing.direct);
+        IPAddressDeny = lib.unique (layout.privateNetworks ++ ["169.254.0.0/16" "fe80::/10"] ++ lib.optionals (link != null) link.directNetworks);
         IPAddressAllow = cfg.allowedNetworks;
         Nice = 10;
       };
   };
 in {
   options.sanctum.media.musicFetch = {
-    enable = lib.mkEnableOption "limited album and single-track downloads via Browsec";
+    enable = lib.mkEnableOption "limited album and single-track downloads via guarded routing";
     albumUid = lib.mkOption {type = lib.types.ints.positive;};
     soulUid = lib.mkOption {type = lib.types.ints.positive;};
     allowedNetworks = lib.mkOption {
@@ -122,8 +124,8 @@ in {
   config = lib.mkIf (daemons != []) {
     assertions = [
       {
-        assertion = media.browsec.enable or false;
-        message = "sanctum.media.musicFetch needs sanctum-media-browsec with the VPN enabled.";
+        assertion = link != null;
+        message = "sanctum.media.musicFetch requires a media routing provider.";
       }
       {
         assertion = media.yandexMusic.enable;

@@ -113,7 +113,7 @@ def main():
         "curl", "-q", "--silent", "--fail", "--max-time", "10", "--proxy", cfg["proxy"],
         "--output", "/dev/null", "https://www.gstatic.com/generate_204"
     ]).returncode:
-        issues.append("Browsec HTTPS")
+        issues.append("Media proxy HTTPS")
     for path in ("/", cfg["mediaDir"]):
         usage = shutil.disk_usage(path)
         if usage.free < max(10 * 1024**3, usage.total // 10):

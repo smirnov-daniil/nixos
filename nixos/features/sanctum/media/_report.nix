@@ -9,7 +9,7 @@
   cfg = media.report;
   layout = import ./_layout.nix {inherit config lib;};
   apps = layout.libraries;
-  socks = config.services.browsec-headless.socks;
+  link = media.bypass.provider;
   watched = lib.filter (name: config.systemd.services.${name}.enable or false);
   jobs = watched ["tai-beets" "recyclarr" "restic-backups-tai-media" "scrutiny-collector" "tai-music-fetch" "tai-yandex-music"];
   timers = map (name: "${name}.timer") (lib.filter (name: config.systemd.timers.${name}.enable or false) jobs);
@@ -17,9 +17,9 @@
     inherit (media) mediaDir;
     inherit (sanctum) displayName;
     proxy =
-      if media.browsec.enable or false
-      then "socks5h://${socks.address}:${toString socks.port}"
-      else null;
+      if link == null
+      then null
+      else link.probeProxy;
     updaterr =
       if sanctum.updaterr.enable or false
       then sanctum.updaterr.port
@@ -31,10 +31,8 @@
     api = lib.getAttrs apps layout.api;
     active =
       watched (layout.daemons
+        ++ lib.optionals (link != null) (link.extraServices ++ [link.tunnel link.guard])
         ++ [
-          "browsec-headless"
-          "browsec-tun"
-          "browsec-guard"
           "navidrome"
           "flaresolverr"
           "updaterr"

@@ -57,7 +57,7 @@ Path("report.json").write_text(json.dumps({
 }))
 subprocess.run([sys.executable, report, "report.json"], check=True, env={"STATE_DIRECTORY": str(root)})
 state = json.loads((root / "status.json").read_text())
-assert state["added"] == [] and not any("API" in item or "Browsec" in item for item in state["issues"])
+assert state["added"] == [] and not any("API" in item or "Media proxy" in item for item in state["issues"])
 checks = runpy.run_path(report)
 summarize = checks["summarize"]
 drive = {"device": {"device_name": "sda", "device_status": 0}, "smart": {"temperature": 42}}

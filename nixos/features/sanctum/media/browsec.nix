@@ -23,11 +23,6 @@
         type = lib.types.listOf lib.types.nonEmptyStr;
         default = [];
       };
-      noProxy = lib.mkOption {
-        type = lib.types.listOf lib.types.nonEmptyStr;
-        default = [];
-        description = "Additional hosts Jellyfin can reach without the HTTPS proxy.";
-      };
     };
     config = lib.mkIf cfg.enable {
       assertions = [
@@ -36,6 +31,14 @@
           message = "sanctum.media.browsec requires sanctum.media.enable.";
         }
       ];
+      sanctum.media.bypass.provider = {
+        inherit proxy;
+        probeProxy = "socks5h://${socks.address}:${toString socks.port}";
+        guard = "browsec-guard";
+        tunnel = "browsec-tun";
+        directNetworks = lib.concatMap (rule: rule.ipCidr or []) config.services.browsec-headless.tun.routing.direct;
+        extraServices = ["browsec-headless"];
+      };
       sanctum.tcpPorts.browsec = [socks.port];
       users.groups.${operators} = {};
       users.users = lib.genAttrs cfg.operators (_: {extraGroups = [operators];});
@@ -68,21 +71,11 @@
         };
       };
 
-      systemd.services =
-        lib.genAttrs searchers (_: {bindsTo = ["browsec-guard.service"];})
-        // {
-          flaresolverr = lib.mkIf config.services.flaresolverr.enable {environment.PROXY_URL = proxy;};
-          jellyfin.environment = {
-            HTTPS_PROXY = proxy;
-            NO_PROXY = lib.concatStringsSep "," (["localhost" "127.0.0.1" "::1" config.networking.hostName] ++ cfg.noProxy);
-          };
-          browsec-guard = {
-            requiredBy = lib.mkForce [];
-            wantedBy = ["sysinit.target"];
-            onFailure = lib.mkForce [];
-            before = map (name: "${name}.service") searchers;
-          };
-        };
+      systemd.services.browsec-guard = {
+        requiredBy = lib.mkForce [];
+        wantedBy = ["sysinit.target"];
+        onFailure = lib.mkForce [];
+      };
     };
   };
 }
