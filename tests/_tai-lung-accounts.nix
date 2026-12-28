@@ -6,9 +6,8 @@
   extend,
 }: let
   inherit (node) config pkgs;
-  local = import ../hosts/tai-lung/_local.nix;
   keys = import ../hosts/tai-lung/_ssh-keys.nix {inherit lib;};
-  selected = keys.resolve local.sshKeys;
+  selected = keys.resolve config.access.sshKeys;
   original = {
     admin = ["server"];
     deploy = ["deploy"];
@@ -30,8 +29,8 @@
     owner = admin ctx;
     browsec = ctx.sanctum.media.browsec;
     groups =
-      lib.optional local.wheel "wheel"
-      ++ lib.optional (local.wheel && ctx.networking.networkmanager.enable) "networkmanager"
+      lib.optional ctx.access.wheel "wheel"
+      ++ lib.optional (ctx.access.wheel && ctx.networking.networkmanager.enable) "networkmanager"
       ++ lib.optional (browsec.enable && lib.elem ctx.preferences.user.name browsec.operators) "browsec-operators";
     tools = with pkgs; [ghostty.terminfo git jujutsu jjui kakoune];
   in

@@ -1,4 +1,4 @@
-{operatorUnits}: {
+{
   config,
   lib,
   ...
@@ -55,8 +55,9 @@
       "journalctl --no-pager -u ${unit}"
     ];
 in {
-  sanctum.terminalUser = "operator";
-  security.sudo.extraRules = lib.optional (operatorUnits && units != []) {
+  config.sanctum.terminalUser = "operator";
+  options.access.operatorUnits = lib.mkEnableOption "operator access to selected Sanctum units";
+  config.security.sudo.extraRules = lib.optional (config.access.operatorUnits && units != []) {
     users = ["operator"];
     runAs = "root";
     commands = lib.concatMap commands units;

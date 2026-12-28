@@ -19,7 +19,7 @@
         }
       ];
       users.users = lib.mkIf wheel {
-        ${name}.extraGroups = lib.mkAfter (import ./_wheel-groups.nix {inherit config lib;});
+        ${name}.extraGroups = lib.mkAfter (["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager");
       };
     };
   };

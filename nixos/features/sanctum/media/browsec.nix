@@ -41,7 +41,7 @@
       };
       sanctum.tcpPorts.browsec = [socks.port];
       users.groups.${operators} = {};
-      users.users = lib.genAttrs cfg.operators (_: {extraGroups = [operators];});
+      users.users = lib.genAttrs cfg.operators (_: {extraGroups = lib.mkAfter [operators];});
 
       sops.secrets."browsec/credentials" = {
         owner = "root";

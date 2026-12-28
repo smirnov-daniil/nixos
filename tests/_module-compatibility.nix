@@ -78,7 +78,8 @@
     }).config;
   account =
     (evaluate {
-      imports = [modules.user-account];
+      imports = [self.modules.nixos.user-account];
+      features.user-account.enable = true;
       preferences.user.name = "alice";
       networking.networkmanager.enable = true;
     }).config;

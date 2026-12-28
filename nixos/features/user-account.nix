@@ -1,8 +1,4 @@
 {self, ...}: {
-  flake.nixosModules.user-account = {
-    imports = [self.modules.nixos.user-account];
-    features.user-account.enable = true;
-  };
   flake.modules.nixos.user-account = {
     config,
     lib,

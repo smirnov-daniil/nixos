@@ -1,7 +1,4 @@
-{
-  inputs,
-  minecraftVersion,
-}: {
+{inputs}: {
   config,
   lib,
   pkgs,
@@ -11,9 +8,13 @@
   enabled = lib.filterAttrs (_: server: server.enable) minecraft.servers;
 in {
   imports = [inputs.nix-minecraft.nixosModules.minecraft-servers];
-  nixpkgs.overlays = [inputs.nix-minecraft.overlay];
-  services.minecraft-servers.servers.minecraft-server.package = pkgs.vanillaServers."vanilla-${minecraftVersion}";
-  sanctum.tcpPorts.minecraft =
+  options.server.minecraftVersion = lib.mkOption {
+    type = lib.types.nonEmptyStr;
+    description = "Version suffix of the vanilla Minecraft package.";
+  };
+  config.nixpkgs.overlays = [inputs.nix-minecraft.overlay];
+  config.services.minecraft-servers.servers.minecraft-server.package = pkgs.vanillaServers."vanilla-${config.server.minecraftVersion}";
+  config.sanctum.tcpPorts.minecraft =
     lib.optionals minecraft.enable
     (lib.mapAttrsToList (_: server: server.serverProperties.server-port or 25565) enabled);
 }

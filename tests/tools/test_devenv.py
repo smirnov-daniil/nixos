@@ -218,7 +218,7 @@ class CommandTests(unittest.TestCase):
             "        sys.exit(int(os.environ.get('NIX_TEST_DEPLOY_EVAL_EXIT', '0')))\n"
             "    if any('#nixosConfigurations.tai-lung.config' in arg for arg in sys.argv):\n"
             "        mesh = None if os.getenv('NO_MESH') else {'endpoint': os.getenv('MESH_ENDPOINT', 'fixture.invalid'), 'directIPv4Probe': os.getenv('MESH_PROBE', 'tailscale-ping') or None}\n"
-            "        print(json.dumps({'mesh': mesh, 'user': 'admin', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
+            "        print(json.dumps({'mesh': mesh, 'auto': not os.getenv('LAN_ONLY'), 'lan': not os.getenv('MESH_ONLY'), 'user': 'admin', 'port': 2202, 'domain': 'example.org', 'publicPort': None if os.getenv('NO_PUBLIC_SSH') else 9443}))\n"
             "        sys.exit(0)\n"
             "    if sys.argv[-1] == 'builtins.currentSystem': print('x86_64-linux')\n"
             "    elif sys.argv[-1] == 'builtins.attrNames': print(json.dumps(['pi-runtime', 'sanctum-invariants']))\n"
@@ -373,6 +373,14 @@ fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("fastConnection=true", result.stderr)
         self.assertEqual([call[0] for call in self.calls()], ["eval", "eval", "eval"])
+
+    def test_deploy_rejects_excluded_sources_before_probing(self):
+        for args, env in [((), {"LAN_ONLY": "1"}), (("--lan", "192.168.10.30"), {"MESH_ONLY": "1"})]:
+            result = self.run_command("deploy", *args, "tai-lung", **env)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("access.deployFrom", result.stderr)
+            self.assertFalse((self.root / "pings").exists())
+            self.assertNotIn("run", [call[0] for call in self.calls()])
 
     def test_missing_or_mismatched_mesh_requires_explicit_route(self):
         for env in [{"NO_MESH": "yes"}, {"MESH_ENDPOINT": "different.invalid"}, {"MESH_PROBE": "unknown"}]:

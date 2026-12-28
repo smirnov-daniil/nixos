@@ -1,5 +1,4 @@
 {
-  self,
   node,
   lib,
   deployment,
@@ -9,23 +8,17 @@
 }: let
   inherit (lib) mkForce;
   cfg = node.config;
-  local = import ../hosts/tai-lung/_local.nix;
   other = {
     endpoint = "10.17.0.2";
     interface = "mesh-test";
     prefixes = ["10.17.0.0/16" "fd43:1::/48"];
   };
   lanNetworks = ["192.168.42.0/24"];
-  sources = link: deployFrom:
-    import ../hosts/tai-lung/_ssh-sources.nix {
-      inherit lib lanNetworks link deployFrom;
-    };
   rejects = value: !(builtins.tryEval (builtins.deepSeq value true)).success;
   connect = link: networks: policy:
     extend {
       services.tailscale.enable = mkForce false;
-      disabledModules = lib.optional (policy != null) ../hosts/tai-lung/_ssh.nix;
-      imports = [self.nixosModules.mesh] ++ lib.optional (policy != null) (import ../hosts/tai-lung/_ssh.nix {deployFrom = policy;});
+      access.deployFrom = lib.mkIf (policy != null) (mkForce policy);
       features.mesh = {inherit link;};
       features.deploy-rs.server = {
         lanNetworks = mkForce networks;
@@ -39,6 +32,7 @@
   lanOnly = connect null lanNetworks null;
   closed = connect null [] null;
   withoutHomepage = extend {sanctum.homepage.enable = mkForce false;};
+  settings = c: builtins.fromJSON (builtins.toJSON (import ../tools/_deploy-route.nix c));
   route = c: host: networks: webNetworks: let
     target = deployment c;
     port = c.sanctum.nginx.sshOverTls.sshPort;
@@ -85,12 +79,12 @@
   invalidFlags = flags: let
     bad = extend {services.tailscale = flags;};
   in
-    lib.any (entry: !entry.assertion && lib.hasPrefix "Tai Lung requires meshSsh" entry.message) bad.assertions;
+    lib.any (entry: !entry.assertion && lib.hasPrefix "Tai Lung requires OpenSSH" entry.message) bad.assertions;
 in
-  assert sources other ["mesh"] == other.prefixes && sources null ["mesh"] == [];
-  assert sources other ["lan"] == lanNetworks;
-  assert lib.all (names: rejects (sources other names)) [[] ["lan" "lan"] ["mesh" "public"]];
+  assert lib.all (names: rejects (connect other lanNetworks names).access.deployFrom) [[] ["lan" "lan"] ["mesh" "public"]];
   assert route alternate other.endpoint (lanNetworks ++ other.prefixes) (lanNetworks ++ other.prefixes);
+  assert (settings cfg).auto && (settings cfg).mesh.endpoint == cfg.features.mesh.link.endpoint;
+  assert !(settings restricted).auto && (settings restricted).lan;
   assert route restricted other.endpoint lanNetworks (lanNetworks ++ other.prefixes);
   assert alternate.features.mesh.link.directIPv4Probe == null;
   assert lib.hasInfix "Match User git\n  AllowUsers git@10.17.0.0/16 git@fd43:1::/48\n" alternate.services.openssh.extraConfig;
@@ -123,7 +117,7 @@ in
   assert lib.all (key: sleep.${key} == "no") ["AllowSuspend" "AllowHibernation" "AllowHybridSleep" "AllowSuspendThenHibernate"];
   assert lib.all (key: login.${key} == "ignore") ["HandleLidSwitch" "HandleLidSwitchDocked" "HandleLidSwitchExternalPower" "HandlePowerKey" "HandleSuspendKey" "IdleAction"];
   assert !cfg.services.openvpn.servers.somevpn.autoStart;
-  assert cfg.networking.interfaces.${local.lan}.useDHCP && cfg.sanctum.homepage.networkInterface == local.lan;
+  assert cfg.networking.interfaces.${cfg.server.lan}.useDHCP && cfg.sanctum.homepage.networkInterface == cfg.server.lan;
   assert custom.sanctum.tcpPorts.minecraft == [25575] && reduced.sanctum.tcpPorts.minecraft == [];
   assert cfg.services.minecraft-servers.servers.minecraft-server.package == node.pkgs.vanillaServers.vanilla-1_21;
   assert custom.services.glances.extraArgs == ["--webserver" "--bind" "127.0.0.1"];

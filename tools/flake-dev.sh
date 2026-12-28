@@ -77,16 +77,11 @@ deploy_route() {
   probe="$(dirname "${BASH_SOURCE[0]}")/deploy_route.py"
   settings=$(nix eval --json "path:$source#nixosConfigurations.$node.config" \
     --no-write-lock-file --option allow-import-from-derivation false \
-    "${skinem_input_flags[@]}" --apply 'cfg: let
-      inherit (cfg.sanctum) domain nginx;
-      ssh = nginx.sshOverTls;
-    in {
-      inherit domain;
-      mesh = cfg.features.mesh.link;
-      user = cfg.preferences.user.name;
-      port = ssh.sshPort;
-      publicPort = if nginx.enable && ssh.enable && ssh.plainSsh then nginx.httpsPort else null;
-    }')
+    "${skinem_input_flags[@]}" --apply "$(<"$(dirname "${BASH_SOURCE[0]}")/_deploy-route.nix")")
+  if [[ $mode != ssh ]] && ! jq -e --arg mode "$mode" '.[$mode] == true' <<<"$settings" >/dev/null; then
+    echo "Deployment route $mode is not permitted by access.deployFrom." >&2
+    exit 2
+  fi
   method=$(jq -r '.mesh.directIPv4Probe // ""' <<<"$settings")
   if [[ $mode != ssh && -z $address ]] && ! jq -e --arg host "$host" '.mesh.endpoint == $host' <<<"$settings" >/dev/null; then
     echo 'No matching mesh endpoint. Choose --lan IP or --ssh explicitly.' >&2

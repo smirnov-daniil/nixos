@@ -1,4 +1,4 @@
-{deployFrom}: {
+{
   config,
   lib,
   ...
@@ -19,13 +19,19 @@
     Match all
   '';
   inherit (config.features.mesh) link;
-  sources = import ./_ssh-sources.nix {
-    inherit lib link deployFrom;
-    inherit (cfg) lanNetworks;
-  };
+  sources = lib.concatMap (name:
+    if name == "lan"
+    then cfg.lanNetworks
+    else lib.optionals (link != null) link.prefixes)
+  config.access.deployFrom;
   octet = "(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])";
   private = "(10[.]${octet}|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)";
 in {
+  options.access.deployFrom = lib.mkOption {
+    type = lib.types.nonEmptyListOf (lib.types.enum ["lan" "mesh"]);
+    apply = names: assert lib.assertMsg (lib.allUnique names) "Duplicate access.deployFrom network."; names;
+    description = "Allowed source networks for deploy and operator logins.";
+  };
   options.features.deploy-rs.server.lanNetworks = lib.mkOption {
     type = lib.types.listOf (lib.types.strMatching "${private}[.]${octet}[.]${octet}/(1[6-9]|2[0-9]|3[0-2])");
     default = [];
@@ -35,7 +41,7 @@ in {
   config = {
     features.deploy-rs.server = {
       user = "deploy";
-      enable = cfg.authorizedKeys != [] && sources != [];
+      enable = lib.mkDefault (cfg.authorizedKeys != [] && sources != []);
     };
     assertions = [
       {

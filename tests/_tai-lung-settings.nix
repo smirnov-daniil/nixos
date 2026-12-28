@@ -187,7 +187,7 @@
 in
   assert import ./_media-bypass.nix {inherit lib extend;};
   assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
-  assert import ./_tai-lung-server.nix {inherit self node lib deployment extend custom reduced;};
+  assert import ./_tai-lung-server.nix {inherit node lib deployment extend custom reduced;};
   assert albumNames selected == ["Second" "First" "Alias"];
   assert moved.services.btrfs.autoScrub.fileSystems == ["/data/music"];
   assert moved.sanctum.media.mediaDir == "/data/music" && moved.sanctum.media.backup.mountPoint == "/data/copies";
