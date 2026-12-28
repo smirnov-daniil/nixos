@@ -21,11 +21,14 @@
           import ../../packages/niri/_session.nix (session.common
             // {
               inherit inputs package;
-              inherit (config.desktop-session) cursor niri;
+              inherit (config.desktop-session) niri;
               terminalExecArgs = session.terminal.execArgs;
               idle = session.idle "'${lib.getExe package} msg action power-off-monitors'";
             });
     };
-    config.desktop-session.commands.niri = lib.mkIf enabled "niri-session";
+    config = lib.mkIf enabled {
+      desktop-session.commands.niri = "niri-session";
+      systemd.user.services.niri.environment = session.environment;
+    };
   };
 }

@@ -56,7 +56,7 @@
         };
       };
 
-      environment.variables = {
+      desktop-session.environment = {
         GTK_THEME = gtkTheme.name;
       };
 

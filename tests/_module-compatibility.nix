@@ -96,7 +96,7 @@ in
   assert configured.users.users.alice.extraGroups == ["extra"];
   assert disabled.users.users.ds2.extraGroups == ["wheel"];
   assert configured.desktop.browser == pkgs.chromium;
-  assert configured.environment.sessionVariables.TERMINAL == lib.getExe pkgs.foot;
+  assert configured.desktop-session.environment.TERMINAL == lib.getExe pkgs.foot;
   assert lib.elem pkgs.hello configured.environment.systemPackages && !lib.elem pkgs.hello disabled.environment.systemPackages;
   assert services.rex.serviceConfig.ExecStart == "${rex}/bin/rex server run";
   assert services.solaar.unitConfig.ConditionUser == "bob" && services.solaar-rules.unitConfig.ConditionUser == "bob";

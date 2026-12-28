@@ -1,5 +1,6 @@
 {
   lib,
+  cursor,
   keyboard,
   shortcuts,
   commands,
@@ -9,6 +10,10 @@
 in {
   general.mod_key = keyboard.modifier;
   general.autostart = autostart;
+  input.cursor = {
+    theme = cursor.name;
+    inherit (cursor) size;
+  };
   input.keyboard = {
     inherit (keyboard) layout options;
     repeat_rate = keyboard.repeatRate;

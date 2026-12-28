@@ -49,6 +49,11 @@
     invalid = settings: lib.any (check: !check.assertion && lib.hasPrefix "Enable a Wayland session" check.message) (variant settings).assertions;
     configToml = cfg: cfg.environment.etc."xdg/umbriel/config.toml".source;
     primary = variant {desktop.zen.primary = true;};
+    unmanaged = variant {
+      desktop.enable = lib.mkForce false;
+      desktop.zen.primary = true;
+      programs.umbriel.enable = true;
+    };
     both = variant {
       desktop.chromium.primary = true;
       desktop.ghostty.primary = false;
@@ -121,7 +126,7 @@
     };
     checks.desktop-login-vm = import ./packages/quickshell/_login.nix {
       inherit pkgs;
-      desktopSession.imports = [self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.quickshell self.modules.nixos.mako];
+      desktopSession.imports = [self.modules.nixos.gtk self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.quickshell self.modules.nixos.mako];
     };
     checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
       inherit pkgs;
@@ -167,15 +172,17 @@
       desktop-session.shortcuts.history = "Mod+N";
     };
     assert failed {shortcuts.telegram = "Mod+Y";};
-    assert both.environment.sessionVariables.BROWSER == browser;
-    assert both.environment.sessionVariables.TERMINAL == foot;
+    assert lib.all (key: !(both.environment.variables ? ${key}) && !(both.environment.sessionVariables ? ${key})) ["TERMINAL" "FLAKE_TERMINAL_COMMAND" "BROWSER" "GTK_THEME" "XCURSOR_THEME" "XCURSOR_SIZE"];
+    assert lib.all (name: builtins.intersectAttrs unmanaged.desktop-session.environment unmanaged.systemd.user.services.${name}.environment == {}) ["niri" "umbriel"];
+    assert both.desktop-session.environment.BROWSER == browser;
+    assert both.desktop-session.environment.TERMINAL == foot;
     assert both.desktop.panel.provider.package.iconTheme == "Adwaita";
     assert lib.elem pkgs.adwaita-icon-theme both.environment.systemPackages;
     assert lib.all (version: lib.hasInfix "gtk-icon-theme-name=Adwaita" both.environment.etc."xdg/gtk-${version}.0/settings.ini".text) ["3" "4"];
     assert !alternative.programs.niri.enable && alternative.programs.umbriel.enable;
     assert !alternative.services.greetd.enable && alternative.services.displayManager.ly.enable;
     assert alternative.services.displayManager.defaultSession == "umbriel";
-    assert !(alternative.environment.sessionVariables ? BROWSER);
+    assert !(alternative.desktop-session.environment ? BROWSER);
     assert failed {shortcuts.menu = "Mod+Q";};
     assert failed {shortcuts.menu = "Ctrl+Super+v";};
     assert failed {shortcuts.menu = "Mod+1";};

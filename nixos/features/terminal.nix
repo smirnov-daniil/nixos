@@ -7,6 +7,7 @@
     cfg = config.desktop.terminal;
     roles = import ../../packages/_desktop-roles.nix {inherit lib;};
   in {
+    imports = [./_desktop.nix];
     options.desktop.terminal = lib.mkOption {
       type = lib.types.unique {message = "Select only one primary terminal.";} (lib.types.nullOr (lib.types.submodule {
         options = {
@@ -20,7 +21,7 @@
         then null
         else value // roles.terminal (lib.getExe value.package) value.execArgs;
     };
-    config.environment.sessionVariables = lib.mkIf (cfg != null) {
+    config.desktop-session.environment = lib.mkIf (cfg != null) {
       TERMINAL = cfg.exe;
       FLAKE_TERMINAL_COMMAND = lib.escapeShellArgs cfg.command;
     };

@@ -8,6 +8,7 @@
     inherit (config.desktop-session) cursor icons;
     packages = self.packages.${pkgs.stdenv.hostPlatform.system};
   in {
+    imports = [./_desktop.nix];
     options.desktop-session = {
       cursor = (import ../../packages/_desktop-settings.nix {inherit pkgs lib;}).cursor;
       icons = {
@@ -25,12 +26,10 @@
 
     options.desktop.appearance.enable = lib.mkEnableOption "desktop icons and cursor";
     config = lib.mkIf config.desktop.appearance.enable {
-      environment = {
-        systemPackages = [cursor.package icons.package];
-        sessionVariables = {
-          XCURSOR_THEME = cursor.name;
-          XCURSOR_SIZE = toString cursor.size;
-        };
+      environment.systemPackages = [cursor.package icons.package];
+      desktop-session.environment = {
+        XCURSOR_THEME = cursor.name;
+        XCURSOR_SIZE = toString cursor.size;
       };
       system.checks = [
         (pkgs.runCommand "desktop-themes" {} ''

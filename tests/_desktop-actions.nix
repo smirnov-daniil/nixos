@@ -78,7 +78,7 @@
     }).config;
   common = {
     inherit pkgs self;
-    inherit (defaults) keyboard shortcuts;
+    inherit (defaults) cursor keyboard shortcuts;
     actions = {
       terminal = lib.getExe pkgs.foot;
       panel = import ../packages/_quickshell-panel.nix {
@@ -107,7 +107,7 @@
   standalone.niriPackage = import ../packages/niri/_session.nix (common
     // {
       inherit inputs;
-      inherit (defaults) cursor terminalExecArgs;
+      inherit (defaults) terminalExecArgs;
       idle = "niri-idle";
       niri = {
         autostart = ["niri-only"];
@@ -151,8 +151,8 @@ in
   assert !(lib.elem panel external.environment.systemPackages);
   assert panel.quickshellBase == pkgs.quickshell;
   assert external.desktop-session.shortcuts.history == [];
-  assert separate.environment.sessionVariables.TERMINAL == lib.getExe packages.ghostty;
-  assert separate.environment.sessionVariables.BROWSER == lib.getExe packages.zen-browser-plain;
+  assert separate.desktop-session.environment.TERMINAL == lib.getExe packages.ghostty;
+  assert separate.desktop-session.environment.BROWSER == lib.getExe packages.zen-browser-plain;
   assert lib.all (pkg: lib.elem pkg separate.environment.systemPackages) [pkgs.foot pkgs.chromium];
   assert !lib.any (pkg: lib.elem pkg separate.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
   assert primary.desktop.terminal.package == packages.ghostty;
@@ -167,8 +167,8 @@ in
     repeatDelay = 250;
   };
   assert keys.workspaceNames == ["w0" "w1" "w2" "w3" "w4" "w5" "w6" "w7" "w8" "w9"];
-  assert selected.environment.sessionVariables.TERMINAL == terminal;
-  assert selected.environment.sessionVariables.BROWSER == browser;
+  assert selected.desktop-session.environment.TERMINAL == terminal;
+  assert selected.desktop-session.environment.BROWSER == browser;
   assert selected.desktop.browser == pkgs.chromium;
   assert lib.all (pkg: lib.elem pkg selected.environment.systemPackages) [pkgs.foot pkgs.chromium];
   assert !lib.any (pkg: lib.elem pkg selected.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
@@ -178,7 +178,7 @@ in
     pkgs.runCommand "desktop-actions" {
       nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.pyyaml]))];
       inherit terminal browser;
-      terminalCommand = both.environment.sessionVariables.FLAKE_TERMINAL_COMMAND;
+      terminalCommand = both.desktop-session.environment.FLAKE_TERMINAL_COMMAND;
       actions = both.desktop.panel.provider.package.actionsFile;
     } ''
       export HOME="$TMPDIR"

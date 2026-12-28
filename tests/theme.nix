@@ -15,7 +15,7 @@
     gru = self.nixosConfigurations.gru.config;
     inherit (gru.desktop-session) cursor icons gtkTheme;
     inherit (gru.fonts.fontconfig) defaultFonts;
-    inherit (gru.environment) sessionVariables;
+    sessionVariables = gru.desktop-session.environment;
     gtk = version: let
       ini = gru.environment.etc."xdg/gtk-${version}.0/settings.ini".text;
     in

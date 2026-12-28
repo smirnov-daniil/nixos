@@ -14,9 +14,10 @@
     else config.desktop.panel.provider;
 in {
   inherit terminal;
+  environment = builtins.mapAttrs (_: builtins.replaceStrings ["%"] ["%%"]) cfg.environment;
   common = {
     inherit pkgs self;
-    inherit (cfg) keyboard shortcuts autostart;
+    inherit (cfg) cursor keyboard shortcuts autostart;
     actions = {
       terminal = terminal.exe;
       browserPackage = config.desktop.browser;

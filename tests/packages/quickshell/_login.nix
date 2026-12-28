@@ -19,6 +19,19 @@
       memorySize = 3072;
     };
     desktop.foot.primary = true;
+    desktop-session.cursor.size = 32;
+    desktop.browser = lib.mkIf (!waybar) pkgs.hello;
+    environment.etc."session-vars.json".text = builtins.toJSON {
+      TERMINAL = lib.getExe pkgs.foot;
+      FLAKE_TERMINAL_COMMAND = lib.escapeShellArgs config.desktop.terminal.command;
+      BROWSER =
+        if waybar
+        then null
+        else lib.getExe pkgs.hello;
+      GTK_THEME = config.desktop-session.gtkTheme.name;
+      XCURSOR_THEME = config.desktop-session.cursor.name;
+      XCURSOR_SIZE = toString config.desktop-session.cursor.size;
+    };
     desktop.enable = true;
     desktop.panel.quickshell.enable = !waybar;
     desktop.notifications.mako.enable = mako;

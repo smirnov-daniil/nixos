@@ -10,6 +10,7 @@
   in {
     imports = [self.modules.nixos.desktop-session];
     config = lib.mkIf (config.desktop.enable && config.programs.umbriel.enable) {
+      systemd.user.services.umbriel.environment = session.environment;
       desktop-session.commands.umbriel = "${umbriel}/bin/start-umbriel";
       environment.etc."xdg/umbriel/config.toml".source = import ../../packages/umbriel/_session.nix (session.common
         // {

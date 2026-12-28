@@ -36,6 +36,8 @@ def login(machine, first, second, notifications):
     machine.wait_for_unit("greetd.service")
     machine.wait_for_unit("user@1000.service")
     initial = machine.succeed(manager)
+    machine.succeed(f"su - desktop -c '{bin_dir}/python3 /etc/probe-session.py text'")
+    machine.succeed(f"{probe} clean /nonexistent")
     challenge = secrets.token_hex(8)
     status, _ = machine.execute(f"printf '%s\\n' desktop:{challenge} | chpasswd")
     assert status == 0

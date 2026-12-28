@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -44,6 +45,13 @@ def idle_lock(procs):
     return idle, lock
 
 
+expected = json.loads(Path("/etc/session-vars.json").read_text())
+if sys.argv[1] in ("text", "clean", "niri", "umbriel"):
+    for key in expected.keys() & os.environ.keys():
+        assert sys.argv[1] == "umbriel" and key in ("XCURSOR_THEME", "XCURSOR_SIZE"), key
+        assert os.environ[key] == expected[key], (key, os.environ[key], expected[key])
+
+
 def check(name, notifications):
     other = "umbriel" if name == "niri" else "niri"
     start = "niri-session" if name == "niri" else "start-umbriel"
@@ -77,16 +85,19 @@ def check(name, notifications):
     else:
         assert not daemons and notifications == "quickshell"
         owner = panel
+    for process in {panel, owner, Path(f"/proc/{pid}")}:
+        entries = process.joinpath("environ").read_bytes().split(b"\0")
+        env = dict(item.decode().split("=", 1) for item in entries if b"=" in item)
+        for key, value in expected.items():
+            assert env.get(key) == value, (name, process, key, env.get(key), value)
+        if process == panel:
+            for key in (socket, "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY"):
+                assert env[key] == os.environ[key]
+            assert stale not in env
     assert notification_owner() == f"u {owner.name}"
     if notifications != "waybar":
         targets = run("/etc/session-panel", "ipc", "show")
         assert "lock" in targets and ("history" in targets) == (notifications == "quickshell"), targets
-    session = dict(entry.split(b"=", 1) for entry in panel.joinpath("environ").read_bytes().split(b"\0")
-                   if entry.startswith((b"NIRI_SOCKET=", b"UMBRIEL_SOCKET=", b"XDG_CURRENT_DESKTOP=", b"WAYLAND_DISPLAY=")))
-    for key in (socket, "XDG_CURRENT_DESKTOP", "WAYLAND_DISPLAY"):
-        assert session[key.encode()] == os.environ[key].encode()
-    assert stale.encode() not in session
-    if notifications != "waybar":
         stream = one(args for _, args in procs if "event-stream" in args or "subscribe" in args and "workspaces," in args[-1])
         assert Path(stream[0]).name == name, stream
     idle, _ = idle_lock(procs)
@@ -119,6 +130,8 @@ def clean(ipc):
     assert "org.freedesktop.Notifications" not in run("busctl", "--user", "--acquired", "list")
 
 
+if sys.argv[1] == "text":
+    sys.exit(0)
 if sys.argv[1] == "clean":
     clean(sys.argv[2])
 elif sys.argv[1] == "swaylock":

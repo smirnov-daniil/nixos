@@ -2,6 +2,7 @@
   pkgs,
   self,
   actions,
+  cursor,
   keyboard,
   shortcuts,
   autostart,
@@ -11,7 +12,7 @@
 in
   (pkgs.formats.toml {}).generate "umbriel.toml" (import ./_settings.nix {
     inherit (pkgs) lib;
-    inherit keyboard shortcuts;
+    inherit cursor keyboard shortcuts;
     inherit (desktop) commands;
     autostart = desktop.startCommands (desktop.startup ++ autostart ++ [idle]);
   })
