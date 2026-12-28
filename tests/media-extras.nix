@@ -10,9 +10,13 @@
       inherit (pkgs) lib;
       config.sanctum.media = {
         mediaDir = "/srv/fixture";
+        prowlarr.indexers = {
+          noname = ["NoNaMe Club" "NoNaMe ClubL"];
+          rutracker = ["RuTracker" "RuTracker.org"];
+        };
         musicFetch = {
           maxAlbums = 5;
-          indexers = ["NoNaMe Club" "NoNaMe ClubL" "RuTracker" "RuTracker.org"];
+          albumIndexers = ["noname" "rutracker"];
           maxLikesAgeHours = 8;
           maxTracks = 20;
           minAlbumTracks = 5;

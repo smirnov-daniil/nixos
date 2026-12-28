@@ -76,6 +76,7 @@
       ./_backup.nix
       ./_beets.nix
       ./_report.nix
+      ./_indexers.nix
       ./_preferences.nix
       (import ./_yandex-music.nix {inherit self;})
       (import ./_music-fetch.nix {inherit self;})

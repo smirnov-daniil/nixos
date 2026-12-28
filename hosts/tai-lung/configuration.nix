@@ -19,15 +19,6 @@
     enable = true;
     allowedNetworks = lib.mkDefault [];
   };
-  indexers = import ./_indexers.nix {
-    inherit lib;
-    prowlarr.indexers = {
-      noname = ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club"];
-      rutracker = ["RuTracker" "RuTracker.org"];
-    };
-    prowlarr.flareSolverrIndexers = ["noname" "rutracker"];
-    musicFetch.albumIndexers = ["noname" "rutracker"];
-  };
 in {
   imports = [
     (import ./_minecraft.nix {
@@ -159,7 +150,6 @@ in {
       albumUid = 951;
       soulUid = 952;
       allowedNetworks = ["${homeLan.gateway}/32"];
-      indexers = indexers.albums;
       maxAlbums = 5;
       maxTracks = 20;
       reserveGiB = 100;
@@ -167,7 +157,6 @@ in {
     media.preferences = {
       applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
       extraVideoLibraries = ["Сериалы" "Series"];
-      flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable indexers.flareSolverr;
     };
     navidrome = public // {enable = mediaEnabled;};
     feishin = public // {enable = lib.mkDefault config.sanctum.navidrome.enable;};

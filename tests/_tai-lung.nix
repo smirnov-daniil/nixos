@@ -45,7 +45,7 @@
   assert lib.all (name: !lib.hasInfix "/run/secrets/media/" (unit name)) layout.daemons;
   assert lib.hasInfix "jellyfin-index.html" (unit "jellyfin") == lib.elem "jellyfin" preferences.applications;
   assert lib.all profile preferences.applications;
-  assert profile "prowlarr" == (preferences.flareSolverrIndexers != []);
+  assert profile "prowlarr" == (config.services.flaresolverr.enable && media.prowlarr.flareSolverrIndexers != []);
   assert units.qbittorrent.serviceConfig.LoadCredential == ["webui:${layout.webui}"];
   assert lib.all (name: let
     unit = config.systemd.services.${name}.serviceConfig;

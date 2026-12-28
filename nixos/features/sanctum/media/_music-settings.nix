@@ -60,7 +60,8 @@ in {
     library = layout.roots.lidarr;
     likesFile = "${layout.serviceState.tai-yandex-music}/likes.csv";
     state = layout.serviceState.tai-music-fetch;
-    inherit (cfg) indexers maxLikesAgeHours reserveGiB minAlbumTracks;
+    indexers = lib.concatMap (key: media.prowlarr.indexers.${key} or []) cfg.albumIndexers;
+    inherit (cfg) maxLikesAgeHours reserveGiB minAlbumTracks;
     qbittorrentUrl = "http://${host}:${toString cfg.qbittorrentPort}/";
     soulseekUrl = "http://${host}:${toString cfg.soulseekPort}/api/v0/";
     prowlarrUrl = layout.url "prowlarr";

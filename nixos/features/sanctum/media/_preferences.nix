@@ -6,13 +6,15 @@
 }: let
   media = config.sanctum.media;
   cfg = media.preferences;
+  flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable media.prowlarr.flareSolverrIndexers;
   layout = import ./_layout.nix {inherit config lib;};
   settings = import ./preferences/_profile.nix {
     inherit pkgs;
-    inherit (cfg) flareSolverrIndexers videoProfiles;
+    inherit flareSolverrIndexers;
+    inherit (cfg) videoProfiles;
     internetLibraries = lib.unique (layout.videoLibraries ++ cfg.extraVideoLibraries);
   };
-  selected = cfg.applications ++ lib.optional (cfg.flareSolverrIndexers != []) "prowlarr";
+  selected = cfg.applications ++ lib.optional (flareSolverrIndexers != []) "prowlarr";
   jellyfin = config.nixflix.jellyfin;
   plugins = [
     "File Transformation"
@@ -39,11 +41,6 @@ in {
       type = lib.types.listOf (lib.types.enum ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"]);
       default = [];
       description = "Existing applications to update with the Russian media and lossless music preferences at startup.";
-    };
-    flareSolverrIndexers = lib.mkOption {
-      type = names;
-      default = [];
-      description = "Unique name tokens identifying indexers that use the existing FlareSolverr proxy tag.";
     };
     videoProfiles = lib.mkOption {
       type = names;

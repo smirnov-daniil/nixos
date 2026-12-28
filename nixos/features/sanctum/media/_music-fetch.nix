@@ -74,11 +74,6 @@ in {
     enable = lib.mkEnableOption "limited album and single-track downloads via Browsec";
     albumUid = lib.mkOption {type = lib.types.ints.positive;};
     soulUid = lib.mkOption {type = lib.types.ints.positive;};
-    indexers = lib.mkOption {
-      type = lib.types.listOf lib.types.nonEmptyStr;
-      default = [];
-      description = "Enabled Prowlarr indexer names to search for albums, in priority order.";
-    };
     allowedNetworks = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [];
@@ -135,8 +130,8 @@ in {
         message = "sanctum.media.musicFetch needs an enabled Yandex Music export.";
       }
       {
-        assertion = !albums || (cfg.indexers != [] && cfg.indexers == lib.unique cfg.indexers);
-        message = "sanctum.media.musicFetch.indexers must list the album indexers once each when maxAlbums is positive.";
+        assertion = !albums || (settings.worker.indexers != [] && lib.allUnique settings.worker.indexers);
+        message = "sanctum.media.musicFetch.albumIndexers must select distinct, nonempty indexer names when maxAlbums is positive.";
       }
       {
         assertion = !albums || !songs || cfg.albumUid != cfg.soulUid;

@@ -99,27 +99,35 @@
         enable = mkForce true;
         browsec.enable = mkForce true;
         backup.enable = mkForce true;
+        prowlarr.indexers.fixture = ["Test Indexer"];
         yandexMusic.enable = mkForce true;
         musicFetch = {
           enable = mkForce true;
           maxAlbums = mkForce maxAlbums;
           maxTracks = mkForce maxTracks;
-          indexers = mkForce (lib.optional (maxAlbums > 0) "Test Indexer");
+          albumIndexers = mkForce (lib.optional (maxAlbums > 0) "fixture");
         };
       };
     };
   both = music 1 2;
+  albumNames = config: (builtins.fromJSON config.systemd.services.tai-music-fetch.environment.MUSIC_FETCH_CONFIG.text).indexers;
+  proxyProfile = pkgs.writeText "prowlarr-preferences.json" (builtins.toJSON {
+    implementation = "FlareSolverr";
+    indexers = ["video" "alpha"];
+  });
   selectIndexers = albums: proxy:
-    import ../hosts/tai-lung/_indexers.nix {
-      inherit lib;
-      prowlarr.indexers = {
-        alpha = ["First" "Alias"];
-        beta = ["Second"];
-        video = ["Video only"];
+    extend {
+      sanctum.media = {
+        prowlarr.indexers = mkForce {
+          alpha = ["First" "Alias"];
+          beta = ["Second"];
+          video = ["Video only"];
+        };
+        prowlarr.flareSolverrIndexers = mkForce proxy;
+        musicFetch.albumIndexers = mkForce albums;
       };
-      prowlarr.flareSolverrIndexers = proxy;
-      musicFetch.albumIndexers = albums;
     };
+  rejected = cfg: message: lib.any (a: !a.assertion && a.message == message) cfg.assertions;
   selected = selectIndexers ["beta" "alpha"] ["video" "alpha"];
   downloaders = maxAlbums: maxTracks: let
     cfg = music maxAlbums maxTracks;
@@ -179,15 +187,15 @@
 in
   assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
   assert import ./_tai-lung-server.nix {inherit self node lib deployment extend custom reduced;};
-  assert selected.albums == ["Second" "First" "Alias"];
+  assert albumNames selected == ["Second" "First" "Alias"];
   assert moved.services.btrfs.autoScrub.fileSystems == ["/data/music"];
   assert moved.sanctum.media.mediaDir == "/data/music" && moved.sanctum.media.backup.mountPoint == "/data/copies";
-  assert selected.flareSolverr == ["video" "alpha"];
-  assert !(builtins.tryEval (selectIndexers ["unknown"] []).albums).success;
-  assert !(builtins.tryEval (selectIndexers [] ["alpha" "alpha"]).flareSolverr).success;
-  assert node.config.sanctum.media.musicFetch.indexers == ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club" "RuTracker" "RuTracker.org"];
-  assert node.config.sanctum.media.preferences.flareSolverrIndexers == ["noname" "rutracker"];
-  assert reduced.sanctum.media.preferences.flareSolverrIndexers == [];
+  assert lib.any (lib.hasSuffix " ${proxyProfile}") selected.systemd.services.prowlarr.serviceConfig.ExecStartPre;
+  assert rejected (selectIndexers ["unknown"] []) "musicFetch.albumIndexers: unknown Prowlarr indexers: unknown";
+  assert rejected (selectIndexers [] ["alpha" "alpha"]) "prowlarr.flareSolverrIndexers: duplicate Prowlarr indexer";
+  assert albumNames node.config == ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club" "RuTracker" "RuTracker.org"];
+  assert node.config.sanctum.media.prowlarr.flareSolverrIndexers == ["noname" "rutracker"];
+  assert !lib.hasInfix "prowlarr-preferences.json" (extend {services.flaresolverr.enable = mkForce false;}).systemd.units."prowlarr.service".text;
   assert custom.sanctum.skinem.secrets.PROVERKACHEKA_TOKEN == provider;
   assert custom.sanctum.skinem.secrets.TELEGRAM_BOT_TOKEN != bindings.pecunia.bot.TELEGRAM_BOT_TOKEN;
   assert lib.elem "PROVERKACHEKA_TOKEN:${custom.sops.secrets.${provider}.path}" custom.systemd.services.skinem-server.serviceConfig.LoadCredential;

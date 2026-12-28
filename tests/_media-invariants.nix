@@ -150,7 +150,7 @@ in
   assert rejected "no packaged Intro Skipper";
   assert managed.sanctum.media.subvolume == "collection/a";
   assert !lib.hasInfix "jellyfin-index.html" managed.systemd.units."jellyfin.service".text;
-  assert managed.sanctum.media.preferences.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
+  assert managed.sanctum.media.prowlarr.flareSolverrIndexers == [] && managed.sanctum.media.preferences.applications == [];
   assert managed.sanctum.media.configureApplications && !local.sanctum.media.configureApplications;
   assert managed.sanctum.media.resumeStorage == "Legacy";
   assert managed.system.switch.inhibitors."sanctum.media.resumeStorage" == "Legacy";

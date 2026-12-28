@@ -98,8 +98,11 @@
         specialisation = let
           existing = {
             imports = [../hosts/tai-lung/_media.nix];
-            sanctum.media.preferences = {
-              applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
+            services.flaresolverr.enable = true;
+            systemd.services.flaresolverr.wantedBy = lib.mkForce [];
+            sanctum.media.preferences.applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
+            sanctum.media.prowlarr = {
+              indexers.fixture = ["Fixture"];
               flareSolverrIndexers = ["fixture"];
             };
           };
