@@ -660,8 +660,9 @@ exports "$src" | sha256sum
 | 23* | принято как B8, `wrszkxxw` | B7 | Аудит опций и снятие трёх оставшихся после шага 22 активаторов `nix`, `net`, `nh-clean`. Проверить кандидатов на удаление по словарю. Если после переносов нет неиспользуемых внутренних опций, пропустить шаг. Для удалений показать список, отрицательные тесты и затронутые standalone/enabled/aggregate checks. Внешние входы сохраняются |
 | 24a* | принято как B9, `skzmrrtm` | B8 | Общие индексеры Prowlarr и независимые выборки FlareSolverr и Music Fetch в модуле media |
 | 24b* | принято как B10, `mstvnnuw` | B9 | Отделить требования медиа к обходу и готовности от Browsec |
-| 24 | в работе | B10 | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
-| 25 | ждёт | ожидает | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
+| 24 | готово, `ommmwzko` (`cc48587e`) | B10 | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
+| 25a | в работе | B10 | Автоматическая регистрация Sanctum, standalone и enabled без центрального списка |
+| 25 | ждёт | 25a | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
 | 26 | ждёт | ожидает | Завершить данные Tai Lung, убрать переходный discovery. Все 5 хостов, все контракты Sanctum и повторная сверка DNS Slade |
 | 26a | ждёт | последняя принятая база | [Сократить проверки](#какие-проверки-останутся). Сверить публичные выходы и пользовательские сценарии. Изменения контрактов согласовать до удаления. |
 | 27 | ждёт | ожидает | Проверить итоговые руководства, примеры и каталог; перед удалением документа показать результаты, затем удалить `docs/refactoring.md` и снова проверить |
@@ -842,6 +843,14 @@ Quickshell читает готовые значения через FileView. У�
 - `checks.x86_64-linux.tai-lung-media-extras`: `/nix/store/x8ykpp7x3xlrpdbabr2jvkbjcq9z48vi-tai-lung-media-extras.drv`, вход `/nix/store/fcfda88cpila9qmrcv4v8p6856fixq7r-media-extras.py`.
 - `checks.x86_64-linux.tai-lung-toplevel`: `/nix/store/qixh6l7xkaqm8ijaqqnbq4k255mj0189-nixos-system-tai-lung-27.05.20261129.e713fda.drv`, вход `/nix/store/q9y14h9i5idbvxmsv3xgwa0gxqaw4gl0-activate.drv`.
 - `tai-lung`: `/nix/store/qixh6l7xkaqm8ijaqqnbq4k255mj0189-nixos-system-tai-lung-27.05.20261129.e713fda.drv`, вход `/nix/store/q9y14h9i5idbvxmsv3xgwa0gxqaw4gl0-activate.drv`.
+
+### Шаг 24. Данные и привязки media на Tai Lung
+
+Срез `cc48587e` от B10. Режим приложений, UID/GID, настройки загрузок, профили и расписания переехали в `default.nix`. В `_media-services.nix` остались зависимости от активных служб, пользователя и LAN. Публичный доступ по-прежнему задан для конкретных адресов. После первого ревью убрали из тестовой установки второй источник UID/GID.
+
+Две пары ревью №152–155. Разовой заменой декларации проверили исходную систему, десять публичных ACL, ограничение одного адреса, смену администратора и отключение media, Navidrome, FlareSolverr, Yandex Music, Updaterr и Jellystat. Проверили отсутствие шаблонов настройки приложений. Отдельный запуск VM с тестовым диском за 197,54 с прошёл начальную настройку, переход на существующие данные, отказ без базы и учётных данных, прерывание `ExecStartPost` службы подготовки после проверки тома (SIGKILL), повторный запуск и проверку очереди.
+
+Прошли `devenv test` (71 тест, eval 260 с), 16 сборок и сверка ссылок. Сравнили B0–B10 и родителя. От B10 отличий нет: 19 эталонов, экспорты, 61 пакет и 162 проверки совпали.
 
 ### Какие проверки останутся
 

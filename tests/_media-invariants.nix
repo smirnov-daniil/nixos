@@ -24,7 +24,7 @@
       ];
     }).config;
   local = evaluate {
-    imports = [../hosts/tai-lung/_media.nix];
+    imports = [./_media-existing.nix];
     sanctum.media.backup = {
       enable = true;
       mountPoint = "/backup";

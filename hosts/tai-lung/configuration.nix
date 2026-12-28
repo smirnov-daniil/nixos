@@ -14,7 +14,6 @@
   inherit (config.sanctum) media;
   secrets = (import ../_secrets.nix).tai-lung;
   admin = config.preferences.user.name;
-  mediaEnabled = lib.mkDefault media.enable;
   public = {
     enable = true;
     allowedNetworks = lib.mkDefault [];
@@ -47,6 +46,7 @@ in {
     self.nixosModules.sanctum-media-browsec
     (import ./_media-storage.nix {inherit volumes;})
     ./_media.nix
+    (import ./_media-services.nix {inherit homeLan;})
     self.nixosModules.rex-session
   ];
 
@@ -88,17 +88,7 @@ in {
         KbdInteractiveAuthentication = false;
       };
     };
-    browsec-headless = {
-      country = "de";
-      auth.sourceCountry = "ru";
-    };
-    recyclarr.schedule = "Sun *-*-* 05:15:00";
     scrutiny.collector.schedule = "*-*-* 06,18:10:00";
-    btrfs.autoScrub = {
-      enable = true;
-      interval = "Sun *-*-01..07 04:00:00";
-    };
-    flaresolverr.enable = mediaEnabled;
     minecraft-servers = {
       enable = true;
       eula = true;
@@ -124,57 +114,8 @@ in {
 
   sanctum = {
     displayName = "Tai Lung";
-    media.jellyfinAdmin = admin;
-    jellystat.enable = mediaEnabled;
     scrutiny.enable = true;
     uptime-kuma.enable = true;
-    media.backup.enable = true;
-    media.beets.enable = true;
-    media.report.enable = true;
-    media.recyclarr = {
-      enable = true;
-      instancePrefix = "tai";
-      profileName = "Tai Lung 1080p";
-      profiles = {
-        radarr = "0896c29d74de619df168d23b98104b22";
-        sonarr = "9d142234e45d6143785ac55f5a9e8dc9";
-      };
-    };
-    media.unpackerr.enable = true;
-    media.yandexMusic = {
-      enable = true;
-      user = admin;
-    };
-    media.musicFetch = {
-      enable = lib.mkDefault (media.enable && media.bypass.provider != null && media.yandexMusic.enable);
-      albumUid = 951;
-      soulUid = 952;
-      allowedNetworks = ["${homeLan.gateway}/32"];
-      maxAlbums = 5;
-      maxTracks = 20;
-      reserveGiB = 100;
-    };
-    media.preferences = {
-      applications = ["bazarr" "jellyfin" "lidarr" "radarr" "seerr" "sonarr"];
-      extraVideoLibraries = ["Сериалы" "Series"];
-    };
-    navidrome = public // {enable = mediaEnabled;};
-    feishin = public // {enable = lib.mkDefault config.sanctum.navidrome.enable;};
-    media.browsec = {
-      enable = mediaEnabled;
-      operators = [admin];
-    };
-    media.bypass.noProxy = [homeLan.hosts.tai-lung.ip];
-    media.trackfs.enable = true;
-    updaterr = {
-      enable = mediaEnabled;
-      autoDownload = true;
-      addGoblinTrack = true;
-      minSeeders = 3;
-      maxMovieGiB = 20;
-      maxEpisodeGiB = 5;
-      encryptedLogin = "${config.sanctum.media.stateDir}/.updaterr-qbit.cred";
-    };
     domain = "ssmirnovd.online";
     nginx = {
       enable = true;
