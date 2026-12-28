@@ -4,30 +4,7 @@
   external ? false,
 }: let
   inherit (pkgs) lib;
-  noHistory = pkgs.applyPatches {
-    name = "quickshell-external-notifications";
-    src = ./quickshell;
-    patches = [./external-notifications.patch];
-    patchFlags = ["-p1" "--fuzz=0"];
-    postPatch = ''
-      rm Services/Notifs.qml Modules/Notifications/{History,Popups}.qml
-    '';
-  };
-  package =
-    if !external
-    then shell
-    else
-      shell.overrideAttrs (previous: {
-        buildCommand =
-          previous.buildCommand
-          + ''
-            launcher=$(readlink -f "$out/bin/quickshell")
-            unlink "$out/bin/quickshell"
-            substitute "$launcher" "$out/bin/quickshell" --replace-fail "${./quickshell}" "${noHistory}"
-            chmod +x "$out/bin/quickshell"
-          '';
-        passthru = previous.passthru // {configDir = noHistory;};
-      });
+  package = shell.override {notifications = !external;};
   qs = lib.getExe package;
   toggle = target: [qs "ipc" "call" target "toggle"];
 in {

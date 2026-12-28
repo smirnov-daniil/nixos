@@ -428,7 +428,7 @@ wrapPackage {
 | Пользовательский bundle | `EDITOR`, `MANPAGER`, `MANROFFOPT`, PATH инструментов; уважать явный выбор пользователя и проект. Проверить `SHELL` при login, `nix run` и вложенном запуске: не подменять настоящий login shell значением `BASH_SOURCE` вспомогательной обёртки. |
 | Interactive shell | `FZF_DEFAULT_OPTS`, `FZF_CTRL_T_*`, история, fpath, devenv hook, aliases, completion и ZLE. Оставить минимальный неинтерактивный запуск, без виджетов и записи истории. Проверять порядок поиска ниже, без накопления путей. |
 | Сеанс графики | `TERMINAL`, `FLAKE_TERMINAL_COMMAND`, `BROWSER` при наличии, `GTK_THEME` и `XCURSOR_*`. Проверить, что не попадают в WSL, системные службы и другие сессии через общий user manager. Согласованное исключение: штатный Umbriel публикует XCURSOR_THEME и XCURSOR_SIZE в systemd пользователя и D-Bus. После выхода проверять очистку systemd пользователя. Штатный XCURSOR_PATH из NixOS не задаёт тему или размер. |
-| Одна программа и её потомки | `NH_FLAKE`, `JJUI_CONFIG_DIR`, локальные конфиги редакторов, `QS_*`, `QML_XHR_ALLOW_FILE_READ`, настройки GL. `PROXY_URL`, `HTTPS_PROXY` и `NO_PROXY` только нужным юнитам. Не задавать их глобально из shell. |
+| Одна программа и её потомки | `NH_FLAKE`, `JJUI_CONFIG_DIR`, локальные конфиги редакторов, `QS_*`, настройки GL. После перехода на FileView переменная `QML_XHR_ALLOW_FILE_READ` не нужна. `PROXY_URL`, `HTTPS_PROXY` и `NO_PROXY` только нужным юнитам. Не задавать их глобально из shell. |
 | VCS | Убрать системное принуждение `GIT_AUTHOR_NAME`, `GIT_COMMITTER_NAME`, `JJ_USER`. Прежнее полное имя остаётся слабым default в Git и jj. Не вводить email, не менять явные значения автора/коммитера. |
 
 Для обычных команд порядок поиска от старшего к младшему: активный проект, `$HOME/.local/bin`, инструменты bundle, унаследованный PATH. Вне проекта его слой отсутствует. Явно вызываемые внутренние зависимости плагинов не должны перехватывать одноимённые команды пользователя. Проверить прежде всего `devenv` и `sqlite`, которые сейчас добавляются ещё раз в extraRC. Дополнения выбираются по фактической команде.
@@ -657,8 +657,8 @@ exports "$src" | sha256sum
 | 19* | принято как B3, `lqnywsrq` | B2 | [Дополнения Zsh](#шаг-19-дополнения-zsh), `fff9c979`. Семь пар независимых ревью, в последней блокеров нет. 4 PTY-теста, `devenv test` (71 тест, eval 246 с), 11 целевых сборок. Сверены B0, B1, B2 и родитель, 19 эталонов, экспорты, 61 пакет и 161 проверка. |
 | 20a* | принято как B4, `zovzovqq` | B3 | Оболочка и дочерние процессы: красный тест → исправление → shell-scope, zsh-history, environment и VCS |
 | 20* | принято как B5, `nsmyrzzp` | B4 | Графическая сессия и службы: красный тест → исправление → gru-desktop, login VM и изоляция окружения |
-| 21* | ждёт | B5 | Только согласованные отличия темы. bat-theme, kakoune-workflow, quickshell-config, gru-desktop и тесты всех затронутых форматов |
-| 22* | ждёт | ожидает | Только Europe/Moscow на Aku и Lich. aku, lich, wsl-network и проверка итоговой зоны |
+| 21* | принято как B6, `wnnvpmnw` | B5 | Только согласованные отличия темы. bat-theme, kakoune-workflow, quickshell-config, gru-desktop и тесты всех затронутых форматов |
+| 22* | ждёт | B6 | Только Europe/Moscow на Aku и Lich. aku, lich, wsl-network и проверка итоговой зоны |
 | 23* | ждёт | ожидает | Проверить кандидатов на удаление по словарю. Если после переносов нет неиспользуемых внутренних опций, пропустить шаг. Для удалений показать список, отрицательные тесты и затронутые standalone/enabled/aggregate checks. Внешние входы сохраняются |
 | 24 | ждёт | ожидает | Последний блок, Sanctum: вынести media, ACL, обход и зависимости. sanctum-media-invariants, tai-lung-media-preferences, tai-lung-music-fetch |
 | 25 | ждёт | ожидает | Sanctum: реестр, HTTP, адреса, Git и частный HTTPS Pecunia, замена сети и выключение. sanctum-invariants, nixos-enabled-sanctum-git, pecunia, tai-lung-settings, openwrt-slade |
@@ -763,6 +763,31 @@ Daniil согласовал отключение `programs.nano.defaultEditor` �
 | `checks.quickshell-network` | `/nix/store/gbc42828qmxlzs4h0h7l2lnc047x61k1-quickshell-network.drv` | `/nix/store/a4vw2v0r0w7i29imddpwymgdsjrhz7a8-source` | В общем каталоге изменились только _login.nix, desktop_login.py и probe_session.py |
 | `checks.umbriel-session-vm` | `/nix/store/1zjr23imqxn5rcvrggyapsgaigdfaxqm-vm-test-run-umbriel-session.drv` | `/nix/store/jbfxrfsm57anhfy215cwh0w58kbcvrvz-nixos-test-driver-umbriel-session.drv` | Изменился TOML композитора в VM |
 | `gru` | `/nix/store/izilssj6dvg1risfvlpfklmrcxhpmlhi-nixos-system-gru-27.05.20261129.e713fda.drv` | `/nix/store/sam800vq8fk5ziiv094kwiwxsq1xiqw9-activate.drv` | Через etc изменились PAM, profile, set-environment и только niri.service среди пользовательских юнитов |
+
+### Шаг 21. Тема Quickshell и выбор сервера уведомлений
+
+Срез `63330094`, родитель B5 `4a24144d`. Палитра и назначения цветов не менялись. В JSON работающей обёртки совпали все десять прежних ролей QML, base04 и шрифт. Цвет предупреждения по-прежнему base0A. Отдельные цвета синтаксиса и контента не заменяли на роли интерфейса. В prompt остались имена цветов ANSI. Экспорты theme и themeNoHash не расширяли.
+
+Quickshell читает готовые значения через FileView. Удалены запасная палитра QML и разрешение локального XHR. Для запуска нужен файл темы из обёртки. В самостоятельной команде терминала используются общие аргументы. Удалены external-notifications.patch и переписывание launcher. При внешнем сервере QML не создаёт встроенный сервер, всплывающие уведомления, историю, её IPC и кнопку. Исходники остаются общими. Проверки физического удаления QML сняты.
+
+Старый QML без разрешения XHR не загрузил тестовую тему. Новый прошёл проверку. Временная смена primary с base0D на base0E прошла в QML, hex, ANSI и настройках редакторов, а фиксация прежнего цвета в QML дала ожидаемый отказ. Два независимых ревью без блокеров. По замечаниям рецензентов проверены standalone argv и создание компонентов в двух запусках под Sway. BatteryAlerts загружен в обоих, кнопка истории только со встроенным сервером. Разряд батареи не моделировали.
+
+Пять VM, десять входов за 105,52 с. Отдельный вход с Ghostty и mako в Umbriel и Niri за 21,67 с. Прошли 22 целевые сборки и проверка ссылок, включая редактирование, bat и графические сессии. Полный `devenv test`: 71 тест, eval 255 с. Сверены 19 эталонов с B0–B5 и родителем. Дополнительное отличие самостоятельного Niri объяснено через desktop-menu и повторно проверено на тех же снимках. Состав экспортов не изменился. От B5 изменились Gru, три из 61 пакета и восемь из 162 проверок.
+
+| Выход | Новый `drvPath` | Первый новый вход по `nix-diff` | Причина |
+| --- | --- | --- | --- |
+| `checks.desktop-actions` | `/nix/store/8p7zg3cqcikq00faaq5amd8dg7gnww8x-desktop-actions.drv` | `/nix/store/bqk6mwkxgw0b5wjiwy21mlnczpzd83ww-niri-26.04.drv` | В командах сессии новый путь панели, сняты проверки удаления файлов временным патчем |
+| `checks.desktop-login-vm` | `/nix/store/qq95lz7ff2ricjgxvwwy9qj7rx2nfi93-vm-test-run-desktop-login.drv` | `/nix/store/h1knzrb51iy7w5l90m60ysgh4idh1dq0-nixos-test-driver-desktop-login.drv` | Обе сессии запускают панель с новым выбором сервера |
+| `checks.gru-desktop` | `/nix/store/amrkr00996l75r1648ip7vrqqjrgs9pq-gru-desktop.drv` | `/nix/store/9plrvkw98bqq74xbkn8sbmalk0n4c3lw-desktops.drv` | В наборе сессий изменился Niri |
+| `checks.module-compatibility` | `/nix/store/cz4zpf1hrph11i5vlx5zqjqz7xw1g9qj-module-compatibility.drv` | `/nix/store/lyzf5bvfn7d06yighzxcn7r111dajz73-niri-26.04.drv` | Путь панели в тестовой сессии |
+| `checks.quickshell-config` | `/nix/store/ajichsww0190z6qdgz0mz4jzpl4kvzmx-quickshell-config.drv` | `/nix/store/bqc30qgd55rak9vp73m2gsykb48cp22j-closure-info.drv` | Изменилось замыкание обёртки |
+| `checks.quickshell-session` | `/nix/store/63fqjz0rh1algp5cq92bxyjp3mzgm561-quickshell-session.drv` | `/nix/store/fd7jzyq63169bpnhpikp38zdadbvw7df-quickshell-session-test.drv` | Скрипт запускает новую обёртку и её IPC |
+| `checks.theme` | `/nix/store/fpa347kvdf3lk7hlsi351kl3mqljg43s-theme.drv` | `/nix/store/zhpy7mn4v2cmqqf236g3pmwkl0fryicj-test-theme.json.drv` | Новый формат входа QML и синхронное чтение при запуске теста |
+| `checks.umbriel-session-vm` | `/nix/store/mmgagy1sdaa2myn534fdhv99hz42gvdv-vm-test-run-umbriel-session.drv` | `/nix/store/y881c40v46npc28zy0z3807qzx5mznny-nixos-test-driver-umbriel-session.drv` | Обёртка панели в сессии Umbriel |
+| `gru` | `/nix/store/qsripiyqypdq0fbf33kw62cgvnrp9s62-nixos-system-gru-27.05.20261129.e713fda.drv` | `/nix/store/6ivbps298q2bfi30bwhy811wbbhdncvn-activate.drv` | Обёртка панели и сессия Niri входят в систему Gru |
+| `packages.desktop` | `/nix/store/532c3m8c8r1078r2kqkcfyvsgllqnk84-niri-26.04.drv` | `/nix/store/8yqcf7ias0z6175y86azr7ba19d90bc2-desktop-menu.drv` | Меню вызывает IPC новой обёртки панели |
+| `packages.niri` | `/nix/store/yvarj938gy713gmiphjraz51rykmpifd-niri-26.04.drv` | `/nix/store/8yqcf7ias0z6175y86azr7ba19d90bc2-desktop-menu.drv` | Та же зависимость меню в самостоятельной сессии |
+| `packages.quickshellWrapped` | `/nix/store/idsriw3jbm6v4239wvmw7i2nvx20rw17-quickshell-wrapped.drv` | `/nix/store/bc97qs5dbf6dlzaxci26dx4japsacsp1-quickshell.drv` | Изменились каталог QML, файл темы и окружение обёртки |
 
 ### Какие проверки останутся
 

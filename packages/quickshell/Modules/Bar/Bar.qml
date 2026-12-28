@@ -99,18 +99,22 @@ Variants {
                     color: Compositor.kbLayoutIdx === 0 ? Theme.foreground : Theme.warning
                 }
 
-                BarIcon {
+                Loader {
                     Layout.fillWidth: true
-                    glyph: Notifs.effectiveDnd ? "󰂛" : (Notifs.history.length > 0 ? "󰂚" : "󰂜")
-                    color: Notifs.effectiveDnd
-                        ? Theme.warning
-                        : (Notifs.history.length > 0 ? Theme.foreground : Theme.muted)
-                    // Right click toggles do-not-disturb.
-                    onClicked: mouse => {
-                        if (mouse.button === Qt.RightButton)
-                            Notifs.toggleDnd();
-                        else
-                            root.notificationHistory.toggle();
+                    active: !!root.notificationHistory
+                    visible: active
+                    sourceComponent: BarIcon {
+                        glyph: Notifs.effectiveDnd ? "󰂛" : (Notifs.history.length > 0 ? "󰂚" : "󰂜")
+                        color: Notifs.effectiveDnd
+                            ? Theme.warning
+                            : (Notifs.history.length > 0 ? Theme.foreground : Theme.muted)
+                        // Right click toggles do-not-disturb.
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                Notifs.toggleDnd();
+                            else
+                                root.notificationHistory.toggle();
+                        }
                     }
                 }
 

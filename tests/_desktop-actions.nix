@@ -198,12 +198,6 @@ in
       ${external.programs.niri.package}/bin/niri validate
       ${external.programs.umbriel.package}/bin/umbriel config validate -c ${toml external}
       test ${panel}/bin/qs -ef ${panel}/bin/quickshell
-      grep -Fq '${panel.configDir}' ${panel}/bin/quickshell
-      test ! -e ${panel.configDir}/Services/Notifs.qml
-      test ! -e ${panel.configDir}/Modules/Notifications/History.qml
-      test ! -e ${panel.configDir}/Modules/Notifications/Popups.qml
-      grep -Fq 'BatteryAlerts {}' ${panel.configDir}/shell.qml
-      if grep -Eq 'Notifs|notificationHistory|History |"history"|Popups ' ${panel.configDir}/{shell.qml,Modules/Bar/Bar.qml}; then exit 1; fi
       python3 ${./packages/desktop_actions.py} ${niri both} ${toml both} ${niri selected} ${toml selected} \
         ${niri external} ${toml external} ${lib.getExe external.desktop.notifications.external}
       touch "$out"

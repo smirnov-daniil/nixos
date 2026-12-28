@@ -10,7 +10,8 @@
     ...
   }: {
     packages.quickshellWrapped = lib.makeOverridable ({
-      terminalCommand ? [(lib.getExe self'.packages.terminal) "-e"],
+      terminalCommand ? [(lib.getExe self'.packages.terminal)] ++ (import ../_desktop-roles.nix {inherit lib;}).terminalExecArgs,
+      notifications ? true,
       package ? pkgs.quickshell,
       iconTheme ? self'.packages.gru-icons.iconThemeName,
     }: let
@@ -32,10 +33,9 @@
         env = {
           "QS_ICON_THEME" = iconTheme;
           "QS_FLAKE_ACTIONS_FILE" = actionsFile;
+          "QS_NOTIFICATIONS" = lib.boolToString notifications;
           # theme.nix is the single source of truth; Common/Theme.qml loads this.
-          "QS_FLAKE_THEME_FILE" = pkgs.writeText "quickshell-theme.json" (builtins.toJSON self.theme);
-          # Qt 6 blocks XHR on file:// by default; Theme.qml needs it.
-          "QML_XHR_ALLOW_FILE_READ" = "1";
+          "QS_FLAKE_THEME_FILE" = pkgs.writeText "quickshell-theme.json" (builtins.toJSON (import ./_theme.nix self.theme));
         };
         flags."-p" = configDir;
       };

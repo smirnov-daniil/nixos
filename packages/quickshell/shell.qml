@@ -18,13 +18,12 @@ ShellRoot {
     Bar {
         calendar: calendar
         controlCenter: controlCenter
-        notificationHistory: history
+        notificationHistory: notifications.item
         sessionMenu: session
     }
 
     Sound {}
     Brightness {}
-    Popups {}
     BatteryAlerts {}
 
     Shortcuts {
@@ -56,8 +55,28 @@ ShellRoot {
         id: controlCenter
     }
 
-    History {
-        id: history
+    LazyLoader {
+        id: notifications
+        active: Quickshell.env("QS_NOTIFICATIONS") !== "false"
+
+        Scope {
+            function toggle(): void {
+                history.toggle();
+            }
+
+            Popups {}
+            History {
+                id: history
+            }
+
+            IpcHandler {
+                target: "history"
+
+                function toggle(): void {
+                    history.toggle();
+                }
+            }
+        }
     }
 
     Calendar {
@@ -106,14 +125,6 @@ ShellRoot {
 
         function openTab(name: string): void {
             controlCenter.openTab(name);
-        }
-    }
-
-    IpcHandler {
-        target: "history"
-
-        function toggle(): void {
-            history.toggle();
         }
     }
 

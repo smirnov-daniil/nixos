@@ -51,7 +51,7 @@
       base08
       base0B
       base0A
-      base0D
+      changed.colors.primary
       base0E
       base0C
       base05
@@ -59,7 +59,7 @@
       base08
       base0B
       base0A
-      base0D
+      changed.colors.primary
       base0E
       base0C
       base07
@@ -76,11 +76,12 @@
       pkgs.runCommand "theme" {
         inherit resourceChecks;
         nativeBuildInputs = [pkgs.fontconfig pkgs.python3];
+        EXPECTED_PRIMARY = changed.colors.primary;
         EXPECTED_MONO = appearance.fonts.mono;
-        QS_FLAKE_THEME_FILE = pkgs.writeText "test-theme.json" (builtins.toJSON changed.theme);
+        QS_FLAKE_THEME_FILE = pkgs.writeText "test-theme.json" (builtins.toJSON (import ../packages/quickshell/_theme.nix changed.theme));
       } ''
         export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR/runtime"
-        export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QML_XHR_ALLOW_FILE_READ=1
+        export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
         mkdir -m700 "$XDG_RUNTIME_DIR" Common
         fc-scan --format '%{family[0]}\n' ${pkgs.ubuntu-sans}/share/fonts > sans
         fc-scan --format '%{family[0]}\n' ${pkgs.nerd-fonts.jetbrains-mono}/share/fonts > mono

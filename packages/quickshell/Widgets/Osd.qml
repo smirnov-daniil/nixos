@@ -45,7 +45,7 @@ Scope {
 			Rectangle {
 				anchors.fill: parent
 				radius: height / 2
-				color: Theme.base01
+				color: Theme.surface
 
 				RowLayout {
 					anchors {
@@ -59,7 +59,7 @@ Scope {
 					    height: 30
 				        source: _icon
 				        brightness: osd.brightness
-				        color: Theme.base0C
+				        color: Theme.accent
 					}
 
 					Rectangle {
@@ -67,7 +67,7 @@ Scope {
 
 						implicitHeight: 10
 						radius: 20
-						color: Theme.base02
+						color: Theme.highlight
 
 						Rectangle {
 							anchors {
@@ -76,7 +76,7 @@ Scope {
 								bottom: parent.bottom
 							}
 
-							color: Theme.base0C
+							color: Theme.accent
 							implicitWidth: parent.width * osd.value
 							radius: parent.radius
 						}
