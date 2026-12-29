@@ -38,7 +38,7 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 | --- | --- | --- |
 | `gru` | Рабочая станция с Niri, greetd, Quickshell, гибридной графикой и клиентом deploy-rs | [Настройки](../hosts/gru/default.nix), [оборудование](../hosts/gru/hardware.nix), [рабочий стол](../README.md#desktop-sessions), [Browsec](../nixos/README.md#browsec-on-gru) |
 | `slade` | Роутер OpenWrt RD05, DHCP, DNS, Wi-Fi и firewall | [Настройки](../hosts/slade/default.nix), [оборудование](../hosts/slade/hardware.nix), [модули](../openwrt/default.nix) |
-| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/configuration.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
+| `tai-lung` | Сервер Sanctum, медиатека и цель deploy-rs | [Настройки](../hosts/tai-lung/default.nix), [оборудование](../hosts/tai-lung/hardware.nix), [доступ](../nixos/README.md#tai-lung-deployment-access), [медиасервисы](../nixos/README.md#tai-lung-normal-operation) |
 | `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/default.nix), [виртуализация](../nixos/features/vm.nix) |
 | `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
 
@@ -54,8 +54,8 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 
 ### Сервисы Tai Lung
 
-- [Sanctum](../nixos/features/sanctum/default.nix) объединяет сервисы. Параметры конкретной машины задаются в [конфигурации хоста](../hosts/tai-lung/configuration.nix). Реестр связывает домены, порты, правила nginx и карточки [Homepage](../nixos/features/sanctum/homepage/default.nix).
-- Для `home.ssmirnovd.online` нужен маршрут через Tailscale. Если домен разрешается в публичный адрес, одного включённого клиента Tailscale недостаточно. Карточки сервисов доступны отдельно от медиавиджетов и календаря. Для последних нужны `sanctum.homepage.overview.mediaWidgets` и отдельные ключи SOPS.
+- [Sanctum](../nixos/features/sanctum/default.nix) объединяет сервисы. Включай сервисы и задавай их параметры в [декларации хоста](../hosts/tai-lung/default.nix). Привязки к пакетам, секретам и другим службам находятся в [локальном модуле](../hosts/tai-lung/configuration.nix) и его импортах. Реестр связывает домены, порты, правила nginx и карточки [Homepage](../nixos/features/sanctum/homepage/default.nix).
+- К `home.ssmirnovd.online` есть доступ из домашней сети и через Tailscale. Если домен разрешается в публичный адрес, одного включённого клиента Tailscale недостаточно. Карточки сервисов доступны отдельно от медиавиджетов и календаря. Для последних нужны `sanctum.homepage.overview.mediaWidgets` и отдельные ключи SOPS.
 - [Browsec](../nixos/README.md#browsec-on-tai-lung), [медиатека](../nixos/README.md#optional-nixflix-stack), [музыка](../nixos/README.md#music-streaming), [мониторинг](../nixos/README.md#local-monitoring), [Skinem](../nixos/features/sanctum/skinem/README.md) и [Rex](../packages/rex/README.md#connecting-to-tai-lung) имеют отдельные инструкции по настройке и эксплуатации.
 - Секреты хоста хранятся зашифрованными в `hosts/<имя>/secrets/`. Публичные SSH-ключи входят в конфигурацию. Приватные ключи и пароли не должны попадать в репозиторий, Nix store или журналы сборки.
 
@@ -77,7 +77,8 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 | Новый хост или общая функция NixOS | [Добавление хоста](../README.md#add-a-host), [добавление модуля](../README.md#add-a-feature), [справочник NixOS](../nixos/README.md) |
 | Новый сервис Sanctum | [Регистрация, параметры и проверки](../nixos/README.md#add-a-sanctum-service) |
 | Новый пакет, обёртка или программа в окружении | [Добавление пакета](../README.md#add-a-package), [карта пакетов](../README.md#package-map), [состав окружения](../packages/environment/_bundle.nix) |
-| Терминал, редактор, инструменты разработки | [Рабочее окружение](../README.md#terminal-workspace), [Rex](../packages/rex/README.md), [Pi](../packages/pi/README.md), [Claude Code](../README.md#claude-code), [ревью](../README.md#review-with-agents) |
+| Терминал, браузер, сессия и уведомления | [Выбор программ](../README.md#desktop-sessions), [панель и запуск](../nixos/README.md#desktop-session-startup) |
+| Оболочка, редактор, инструменты разработки | [Настройки пользователя](../nixos/README.md#login-shell), [Рабочее окружение](../README.md#terminal-workspace), [Rex](../packages/rex/README.md), [Pi](../packages/pi/README.md), [Claude Code](../README.md#claude-code), [ревью](../README.md#review-with-agents) |
 | Команды разработки и CI | [devenv.nix](../devenv.nix), [обёртки](../tools/flake-dev.sh), [GitHub Actions](../.github/workflows/check.yml) |
 
 При обновлении корневого `nixpkgs` в `flake.lock` запусти `python3 tools/sync_nixpkgs.py` и сохрани изменения `devenv.yaml` и `devenv.lock` вместе с ним. После изменения поведения исправь соответствующую инструкцию в том же коммите. `NOTES.md` и `user/NOTES.md` содержат исторические записи.

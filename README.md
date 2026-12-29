@@ -263,10 +263,10 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and must be imported explicitly.
 - `perSystem` defines outputs such as packages and checks for each system in `parts.nix`.
-- `flake.modules.nixos.<name>` exports opt-in features for both automatic and standalone imports. `flake.nixosModules` still provides hosts and modules awaiting migration.
+- `flake.modules.nixos.<name>` exports opt-in features for both automatic and standalone imports. `flake.nixosModules` exports host modules and explicitly imported components, including the Sanctum services.
 - `flake.nixosConfigurations.<name>` exports NixOS hosts.
 - `flake.openwrtConfigurations.<name>` exports the evaluated OpenWrt `config`, LAN `plan` and rendered UCI `profile`. The [OpenWrt evaluator](openwrt/default.nix) imports its option modules explicitly outside recursive flake-parts discovery. Host modules are exported under `flake.openwrtModules`.
-- Aggregate modules such as `base`, `desktop`, `deploy-rs`, and `sanctum` preserve convenient defaults. Feature leaves should remain independently usable.
+- The `base`, `deploy-rs` and `sanctum` aggregates group related modules. `desktop` is a package, not a NixOS aggregate. Feature leaves should remain independently usable.
 
 Repository layout:
 
@@ -326,20 +326,11 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 [Gru](hosts/gru/default.nix) starts Niri through greetd. Add `programs.umbriel.enable = true;` and `services.displayManager.defaultSession = "umbriel";` to keep both sessions and start Umbriel by default. To use only Umbriel, remove `programs.niri.enable` and the default selection. This also removes the Niri render device setting, kanshi and the mirror shortcut. Set `desktop.notifications.mako.enable = true;` for an external notification server.
 
-To replace Gru's Ghostty and Zen selections with Foot and Chromium, use these literal host options:
+In [Gru's declaration](hosts/gru/default.nix), replace the two primary selections to switch to Foot and Chromium. Keep the existing desktop, panel and session settings:
 
 ```nix
 desktop.foot.primary = true;
 desktop.chromium.primary = true;
-desktop.enable = true;
-programs.niri.enable = true;
-programs.umbriel.enable = true;
-services.displayManager.defaultSession = "niri";
-desktop-session = {
-  loginManager = "greetd";
-  keyboard.modifier = "Super";
-  shortcuts.menu = "Mod+I";
-};
 ```
 
 Press F2 in tuigreet to pick another installed session. Set `desktop-session.loginManager = "ly";` on Gru to switch greeters. See [autostart and Niri options](nixos/README.md#desktop-session-startup).
@@ -350,7 +341,7 @@ The Niri and Umbriel user services set `TERMINAL`, `FLAKE_TERMINAL_COMMAND`, the
 
 The terminal shortcut starts the executable alone. Quickshell inserts the selected terminal's `execArgs` before the child command, for example `desktop.foot.execArgs = ["--title=Menu item" "-e"];`. See [desktop program modules](nixos/README.md#desktop-programs).
 
-Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. Set a shortcut to one key, a list of alternatives or `[]` to remove the binding without hiding the menu entry. The [menu and fallback](packages/_desktop-actions.nix) use the same commands as the shortcuts. Duplicate combinations, repeated modifiers and shortcuts for unavailable applications fail evaluation. The check resolves modifier and wheel aliases. Use one lowercase Russian or Latin letter or digit for each `webApps` entry's `ru` key. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent.
+Keep the same [action names](packages/_desktop-keys.nix) when changing compositors. Set a shortcut to one key, a list of alternatives or `[]` to remove the binding without hiding the menu entry. The [menu and fallback](packages/_desktop-actions.nix) use the same commands as the shortcuts. Duplicate combinations, repeated modifiers and shortcuts for unavailable applications fail evaluation. The check resolves modifier and wheel aliases. Use one lowercase Russian or Latin letter or digit for each `webApps` entry's `ru` key. `features.display-mirror.shortcut` controls Niri's monitor shortcut. Gru disables the mirror when Niri is absent. The mirror script uses `pkgs.niri` for `niri msg` even if you override `programs.niri.package`. Check IPC compatibility when changing Niri versions.
 
 Edit the [16 colors](profiles/theme.nix) as `#RRGGBB` and the [desktop resources](profiles/appearance.nix) separately. [Quickshell](packages/quickshell/_theme.nix) uses the same monospace family as the desktop. The [theme helper](lib/theme.nix) maps palette keys to roles, ANSI slots, hex and Kakoune RGB. The public `theme` and `themeNoHash` outputs contain only the original color keys. `devenv shell flake-test theme` checks an alternate color in the renderers and Quickshell, and checks Gru’s GTK, cursor and icon resources.
 
@@ -468,7 +459,7 @@ Add `hosts/example/hardware.nix`. For an evaluation-only container:
 }
 ```
 
-The directory supplies the host name. Choose a name free in `nixosModules` and `checks` (see [the catalog](docs/catalog.md)). The devenv profiles `ci`, `full` and `claude` are reserved. A collision fails evaluation rather than replacing an existing module or check. The loader exports `nixosConfigurations.example`, `nixosModules.example`, `example-configuration` and `example-hardware`. Host evaluation checks are automatic. An optional `_node.nix` returns a single deploy target or `null`. Only the directory name determines its key in `deploy.nodes`. Add another platform to `systems` in `parts.nix` if it needs per-system outputs.
+The directory supplies the host name. Choose a name free in `nixosModules` and `checks` (see [the catalog](docs/catalog.md)). The devenv profiles `ci`, `full` and `claude` are reserved. Whole-flake evaluation rejects collisions. A direct module import can bypass that check, so run `devenv test` before using a new host name. The loader exports `nixosConfigurations.example`, `nixosModules.example`, `example-configuration` and `example-hardware`. Host evaluation checks are automatic for platforms listed in `systems` in [parts.nix](parts.nix). An optional `_node.nix` returns a single deploy target or `null`. Only the directory name determines its key in `deploy.nodes`. Add another platform to `systems` in `parts.nix` if it needs per-system outputs.
 
 A file under `modules/` can contribute to `flake.modules.nixos.<feature>`. Every NixOS host imports these modules. Gate additional behavior with the appropriate option. Remove old activating wrappers, aliases and their compatibility-only tests once all consumers use the native options. Preserve actual host behavior and access policy.
 
@@ -505,6 +496,7 @@ When adding an output, verify its public name directly:
 
 ```bash
 source_path=$(nix eval --impure --raw --expr '(import ./tools/_sources.nix).snapshot (toString ./.)')
+nix eval --json "path:$source_path#modules.nixos" --apply builtins.attrNames
 nix eval --json "path:$source_path#nixosModules" --apply builtins.attrNames
 nix eval --json "path:$source_path#nixosConfigurations" --apply builtins.attrNames
 nix eval --json "path:$source_path#packages.x86_64-linux" --apply builtins.attrNames
