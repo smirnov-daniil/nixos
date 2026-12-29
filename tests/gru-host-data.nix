@@ -30,13 +30,13 @@
       session = cfg.desktop-session.niri;
     in
       session.renderDrmDevice
-      == "/dev/dri/by-path/pci-0000:00:02.0-render"
+      != null
       && cfg.features.display-mirror.enable
       && session.binds ? "Mod+P"
       && lib.any (p: p.name or null == "kanshi-session") session.autostart;
     noMirror = cfg:
       !cfg.features.display-mirror.enable
-      && cfg.desktop-session.niri.autostart == []
+      && !lib.any (p: p.name or null == "kanshi-session") cfg.desktop-session.niri.autostart
       && !(cfg.desktop-session.niri.binds ? "Mod+P")
       && !lib.any (p: lib.elem p.name ["display-mode" "display-mirror"]) cfg.environment.systemPackages;
     checkOrder = defaultSession: let

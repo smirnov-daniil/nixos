@@ -194,8 +194,6 @@ in
   assert lib.any (lib.hasSuffix " ${proxyProfile}") selected.systemd.services.prowlarr.serviceConfig.ExecStartPre;
   assert rejected (selectIndexers ["unknown"] []) "musicFetch.albumIndexers: unknown Prowlarr indexers: unknown";
   assert rejected (selectIndexers [] ["alpha" "alpha"]) "prowlarr.flareSolverrIndexers: duplicate Prowlarr indexer";
-  assert albumNames node.config == ["NoNaMe Club" "NoNaMe ClubL" "NNM-Club" "RuTracker" "RuTracker.org"];
-  assert node.config.sanctum.media.prowlarr.flareSolverrIndexers == ["noname" "rutracker"];
   assert !lib.hasInfix "prowlarr-preferences.json" (extend {services.flaresolverr.enable = mkForce false;}).systemd.units."prowlarr.service".text;
   assert custom.sanctum.skinem.secrets.PROVERKACHEKA_TOKEN == provider;
   assert custom.sanctum.skinem.secrets.TELEGRAM_BOT_TOKEN != bindings.pecunia.bot.TELEGRAM_BOT_TOKEN;

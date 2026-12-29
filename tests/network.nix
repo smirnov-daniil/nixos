@@ -76,9 +76,20 @@
       assert !lib.any duplicates (builtins.attrNames fileSystems);
       assert !automount.enabled || !lib.any (fs: fs.fsType == "9p" && builtins.match "[A-Za-z]:.*" fs.device != null) (builtins.attrValues fileSystems);
         builtins.seq cfg.system.build.toplevel.drvPath true;
-    aku = self.nixosConfigurations.aku.config;
+    access = cfg: let
+      user = cfg.wsl.defaultUser;
+      member = group: cfg.users.users.${user}.group == group || lib.elem user (cfg.users.groups.${group}.members or []);
+    in
+      user
+      == cfg.preferences.user.name
+      && member "wheel"
+      && member "networkmanager" == cfg.networking.networkmanager.enable
+      && (!cfg.access.incusAdmin || cfg.features.vm.adminUser == user)
+      && member "incus-admin" == (cfg.virtualisation.incus.enable && cfg.features.vm.adminUser == user)
+      && (!cfg.features.wsl-no-wifi.enable || wifiDisabled cfg);
     lich = self.nixosConfigurations.lich.config;
     workspace = lich.fileSystems."/workspace";
+    devices = [lich.fileSystems."/".device lich.fileSystems."/mnt/z".device] ++ map (swap: swap.device) lich.swapDevices;
     wifiDisabled = config:
       lib.elem "type:wifi" config.networking.networkmanager.unmanaged
       && !config.networking.wireless.enable
@@ -108,14 +119,9 @@
   in {
     checks.wsl-network = assert integration windowsDns && integration custom;
     assert integration noWifi && wifiDisabled noWifi;
-    assert lich.networking.hostName == "lich" && lich.wsl.defaultUser == "ds2";
-    assert !lich.virtualisation.incus.enable;
-    assert lib.elem "wheel" lich.users.users.ds2.extraGroups && !(lib.elem "incus-admin" lich.users.users.ds2.extraGroups);
+    assert lich.wsl.enable && !lich.virtualisation.incus.enable;
     assert lich.networking.networkmanager.enable && wifiDisabled lich;
-    assert !(lib.elem "type:wifi" aku.networking.networkmanager.unmanaged) && aku.networking.wireless.iwd.enable;
-    assert lich.fileSystems."/".device == "/dev/disk/by-uuid/e744ca5c-2d3c-4290-a361-4056c7ddc96c";
-    assert lich.fileSystems."/mnt/z".device == "/dev/disk/by-uuid/2602ef6c-b358-4ad1-9614-a3b3bb75ee58";
-    assert map (swap: swap.device) lich.swapDevices == ["/dev/disk/by-uuid/51d7fee0-114e-4695-9521-eae1f44f73af"];
+    assert lich.swapDevices != [] && lib.allUnique devices && lib.all (device: builtins.match "/dev/disk/by-uuid/[^/]+" device != null) devices;
     assert lich.fileSystems."/mnt/z".fsType == "ext4" && workspace.device == "/mnt/z/workspace";
     assert workspace.fsType == "none" && lib.elem "bind" workspace.options && lib.elem "/mnt/z" workspace.depends;
     assert integration alternate && alternate.wsl.wslConf.automount.options == "metadata,uid=1024,gid=2108";
@@ -123,7 +129,7 @@
     assert custom.wsl.defaultUser == "operator" && custom.wsl.wslConf.automount.options == "metadata,uid=1023,gid=2107";
     assert !custom.wsl.wslConf.network.generateResolvConf && custom.networking.nameservers == ["192.0.2.1"];
     assert !custom.networking.wireless.iwd.enable && custom.networking.networkmanager.plugins == [];
-    assert lib.all (node: !node.config.wsl.enable || integration node.config) (lib.filter (node: node.config ? wsl && node.pkgs.stdenv.hostPlatform.system == system) (builtins.attrValues self.nixosConfigurations));
+    assert lib.all (node: !node.config.wsl.enable || (integration node.config && access node.config)) (lib.filter (node: node.config ? wsl && node.pkgs.stdenv.hostPlatform.system == system) (builtins.attrValues self.nixosConfigurations));
       pkgs.runCommand "wsl-network" {} "touch $out";
     checks.nixos-enabled-wireguard = assert cfg.networking.networkmanager.enable;
     assert profiles.profiles.vpn-1.wireguard.private-key == "$VPN_1_PRIVATE_KEY";

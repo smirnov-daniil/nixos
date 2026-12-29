@@ -119,7 +119,7 @@ in
   assert !cfg.services.openvpn.servers.somevpn.autoStart;
   assert cfg.networking.interfaces.${cfg.server.lan}.useDHCP && cfg.sanctum.homepage.networkInterface == cfg.server.lan;
   assert custom.sanctum.tcpPorts.minecraft == [25575] && reduced.sanctum.tcpPorts.minecraft == [];
-  assert cfg.services.minecraft-servers.servers.minecraft-server.package == node.pkgs.vanillaServers.vanilla-1_21;
+  assert cfg.services.minecraft-servers.servers.minecraft-server.package == node.pkgs.vanillaServers."vanilla-${cfg.server.minecraftVersion}";
   assert custom.services.glances.extraArgs == ["--webserver" "--bind" "127.0.0.1"];
   assert !withoutHomepage.services.glances.enable && !lib.elem "--bind" withoutHomepage.services.glances.extraArgs;
   assert !(withoutHomepage.systemd.services ? homepage-dashboard) && !lib.any (lib.hasPrefix "homepage/") (builtins.attrNames withoutHomepage.sops.secrets); true
