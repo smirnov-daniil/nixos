@@ -55,7 +55,11 @@
       (variant {
         desktop.ghostty.primary = false;
         desktop.foot.primary = true;
-        desktop.notifications.mako.enable = true;
+        desktop.panel.provider = lib.mkForce {
+          package = pkgs.waybar;
+          lock = pkgs.swaylock;
+        };
+        desktop.notifications.external = lib.mkForce pkgs.mako;
         zramSwap.enable = false;
         features.deploy-rs.initiator.enable = false;
         access.wheel = false;
@@ -97,7 +101,8 @@
     assert !(lib.elem "wheel" changed.users.users.${changed.preferences.user.name}.extraGroups);
     assert changed.desktop.terminal.package == pkgs.foot && changed.desktop-session.environment.TERMINAL == lib.getExe pkgs.foot;
     assert changed.desktop.browser == null && !(changed.desktop-session.environment ? BROWSER);
-    assert changed.desktop.notifications.external != null && !changed.desktop.panel.provider.notifications;
+    assert changed.desktop.notifications.external == pkgs.mako && !changed.desktop.panel.provider.notifications;
+    assert changed.desktop.panel.provider.menu == null && changed.desktop.panel.provider.commands == {};
     assert !changed.services.tailscale.enable && changed.features.mesh.link == null;
     assert changed.networking.networkmanager.ensureProfiles.profiles ? wg0 && !lib.elem "wg0" changed.networking.firewall.trustedInterfaces;
     assert !changed.services.browsec-headless.enable && !(changed.sops.secrets ? "browsec/credentials");

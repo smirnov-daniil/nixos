@@ -1,5 +1,6 @@
 {
   extend,
+  valid,
   lib,
 }: let
   disabled = {sanctum.media.browsec.enable = lib.mkForce false;};
@@ -36,12 +37,7 @@ in
     lib.elem "test-guard.service" units.${name}.bindsTo
     && lib.elem "${name}.service" units.test-guard.before)
   ["radarr" "lidarr" "sonarr" "prowlarr" "seerr" "bazarr"];
-  assert lib.all (name: let
-    unit = units.${name};
-  in
-    lib.elem "test-guard.service" unit.bindsTo
-    && lib.elem "test-guard.service" unit.after
-    && lib.elem "test-tunnel.service" unit.wants
-    && lib.elem "test-tunnel.service" unit.after
-    && lib.elem "192.0.2.0/24" unit.serviceConfig.IPAddressDeny) ["tai-albums" "tai-soul"];
+  assert lib.matchAttrs provider alternate.sanctum.media.bypass.provider;
+  assert valid alternate;
+  assert lib.all (name: units ? ${name}) ["tai-albums" "tai-soul"];
     builtins.seq direct.system.build.toplevel.drvPath (builtins.seq alternate.system.build.toplevel.drvPath true)

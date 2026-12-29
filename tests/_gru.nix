@@ -10,6 +10,13 @@
           disabledModules = [../hosts/gru/default.nix];
           config = host;
         }
+        ({pkgs, ...}: {
+          desktop.panel.provider = lib.mkOverride 60 (import ../packages/_quickshell-panel.nix {
+            inherit pkgs;
+            shell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshellWrapped;
+          });
+          desktop.notifications.external = lib.mkOverride 60 null;
+        })
       ];
     };
   minimal = {
@@ -17,7 +24,6 @@
     profiles.personal.enable = true;
     desktop.ghostty.primary = true;
     desktop.enable = true;
-    desktop.panel.quickshell.enable = true;
     programs.umbriel.enable = true;
   };
   fixture = lib.recursiveUpdate minimal {

@@ -21,6 +21,7 @@
     services.displayManager.defaultSession = "niri";
     desktop-session = {
       shortcuts = {
+        terminal = "Mod+Return";
         history = [];
         menu = "Mod+P";
         browser = "Mod+B";
@@ -35,6 +36,7 @@
     programs.umbriel.enable = true;
     services.displayManager.defaultSession = "niri";
     desktop.notifications.mako.enable = true;
+    desktop-session.shortcuts.terminal = "Mod+Return";
     desktop-session = {
       idle = {
         lockAfter = 41;
@@ -158,6 +160,8 @@ in
   assert primary.desktop.terminal.package == packages.ghostty;
   assert primary.desktop.browser == packages.zen-browser-plain;
   assert lib.all (pkg: lib.elem pkg primary.environment.systemPackages) [packages.ghostty packages.zen-browser-plain];
+  assert defaults.shortcuts.terminal != [] && primary.desktop-session.shortcuts.terminal == defaults.shortcuts.terminal;
+  assert primary.desktop-session.icons.name == (import ../profiles/appearance.nix).icons.name;
   assert primary.desktop-session.keyboard
   == {
     layout = "us,ru";

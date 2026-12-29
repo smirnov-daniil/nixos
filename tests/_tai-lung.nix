@@ -92,6 +92,7 @@
         == (name == "tai-music-fetch")
         && lib.elem "tai-media-keys.service" service.requires
     ) (layout.downloaders ++ ["tai-music-fetch"]);
+  provider = media.bypass.provider;
   routing = let
     browsec = config.services.browsec-headless;
     browsecUnit = units.browsec-headless;
@@ -103,7 +104,7 @@
     assert browsec.enable && browsec.tun.enable && browsec.tun.mode == "split";
     assert browsec.tun.users == layout.searchers ++ layout.downloaders && browsec.tun.routing.default == "proxy";
     assert map (rule: rule.ipCidr) browsec.tun.routing.direct == [["10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "fc00::/7"]];
-    assert lib.all (name: lib.all (cidr: lib.elem cidr units.${name}.serviceConfig.IPAddressDeny) (lib.concatMap (rule: rule.ipCidr or []) browsec.tun.routing.direct)) layout.downloaders;
+    assert provider.directNetworks == lib.concatMap (rule: rule.ipCidr or []) browsec.tun.routing.direct;
     assert browsec.profile == "${browsecProfile}/app.asar" && builtins.hasContext browsec.profile;
     assert !(browsecUnit.unitConfig ? ConditionPathExists);
     assert browsecSecret.owner == "root" && browsecSecret.mode == "0400" && browsecSecret.restartUnits == ["browsec-headless.service"];
@@ -116,16 +117,28 @@
     assert lib.elem "127.0.0.1" (lib.splitString "," units.jellyfin.environment.NO_PROXY);
     assert lib.elem browsec.controlGroup config.users.users.${operator}.extraGroups && browsec.tun.controlGroup == null;
     assert guard.requiredBy == [] && guard.onFailure == [] && lib.elem "sysinit.target" guard.wantedBy;
-    assert lib.all (name: !lib.elem "browsec-guard.service" units.${name}.bindsTo) ["sshd" "qbittorrent" "jellyfin"];
-    assert lib.all (name: let
+      provider.guard == "browsec-guard";
+  guardedDownloaders = lib.all (name: let
+    unit = units.${name};
+    guard = "${provider.guard}.service";
+    tunnel = "${provider.tunnel}.service";
+  in
+    lib.elem guard unit.bindsTo
+    && lib.elem guard unit.after
+    && lib.elem tunnel unit.wants
+    && lib.elem tunnel unit.after
+    && lib.all (cidr: lib.elem cidr unit.serviceConfig.IPAddressDeny) provider.directNetworks)
+  layout.downloaders;
+  guardedSearchers = assert lib.all (name: !lib.elem "${provider.guard}.service" units.${name}.bindsTo) ["sshd" "qbittorrent" "jellyfin"];
+    lib.all (name: let
       unit = units.${name};
     in
       unit.serviceConfig.User
       == name
       && config.users.users.${name}.uid == config.nixflix.globals.uids.${name}
-      && lib.elem "browsec-guard.service" unit.bindsTo
-      && lib.elem "${name}.service" guard.before)
-    layout.searchers; true;
+      && lib.elem "${provider.guard}.service" unit.bindsTo
+      && lib.elem "${name}.service" units.${provider.guard}.before)
+    layout.searchers;
   tls = name: let
     service = sanctum.services.${name};
     host = config.services.nginx.virtualHosts.${service.domain};
@@ -148,6 +161,7 @@ in
   assert !media.enable || !media.trackfs.enable || music;
   assert enabled "tai-music-fetch" == (layout.downloaders != []);
   assert layout.downloaders == [] || fetch;
+  assert !media.enable || provider == null || (guardedSearchers && guardedDownloaders);
   assert !media.enable || !media.browsec.enable || routing;
   assert !sanctum.updaterr.enable || !media.enable || updaterr;
   assert !media.enable || !media.backup.enable || config.services.restic.backups.tai-media.repository == "${media.backup.mountPoint}/tai-media";

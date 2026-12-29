@@ -83,8 +83,15 @@
 in
   assert lib.all (names: rejects (connect other lanNetworks names).access.deployFrom) [[] ["lan" "lan"] ["mesh" "public"]];
   assert route alternate other.endpoint (lanNetworks ++ other.prefixes) (lanNetworks ++ other.prefixes);
-  assert (settings cfg).auto && (settings cfg).mesh.endpoint == cfg.features.mesh.link.endpoint;
-  assert !(settings restricted).auto && (settings restricted).lan;
+  assert cfg.access.deployFrom == (import ../hosts/tai-lung).access.deployFrom;
+  assert (settings cfg).auto == (!cfg.features.deploy-rs.server.enable || lib.elem "mesh" cfg.access.deployFrom);
+  assert (settings cfg).mesh
+  == (
+    if cfg.features.mesh.link == null
+    then null
+    else {inherit (cfg.features.mesh.link) endpoint directIPv4Probe;}
+  );
+  assert (settings alternate).auto && !(settings restricted).auto && (settings restricted).lan;
   assert route restricted other.endpoint lanNetworks (lanNetworks ++ other.prefixes);
   assert alternate.features.mesh.link.directIPv4Probe == null;
   assert lib.hasInfix "Match User git\n  AllowUsers git@10.17.0.0/16 git@fd43:1::/48\n" alternate.services.openssh.extraConfig;

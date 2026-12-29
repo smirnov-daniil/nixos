@@ -9,7 +9,7 @@
     ...
   }: let
     inherit (self.nixosModules) mesh;
-    inherit (self.nixosConfigurations) tai-lung;
+    tai-lung = import ./_tai-lung-fixture.nix {inherit self lib;};
     inherit (import ./_gru.nix {inherit lib self inputs;}) data variant;
     actual = self.nixosConfigurations.gru;
     gru = variant {
@@ -43,7 +43,7 @@
       }).config;
     portOnly = (gru.extendModules {modules = [{services.tailscale.openFirewall = true;}];}).config;
     other = replace tai-lung [
-      (provider (alternate
+      (provider (lib.mkDefault (alternate
         // {
           privateHttps = {
             port,
@@ -55,7 +55,7 @@
             after = [unit];
             serviceConfig.ExecStart = "${pkgs.coreutils}/bin/true ${toString port} ${url}";
           };
-        }))
+        })))
     ];
     untrusted = replace gru [(provider alternate)];
     off = replace gru [mesh {features.mesh.trustInterface = true;}];
@@ -85,6 +85,20 @@
       && !lib.elem tailscale.port cfg.networking.firewall.allowedUDPPorts;
     host = gru.config;
     server = tai-lung.config;
+    declared = import ../hosts/tai-lung;
+    node = self.nixosConfigurations.tai-lung;
+    live = node.config;
+    inherit (live.features.mesh) link trustInterface;
+    inherit (live.services) tailscale;
+    declaredLink = declared.features.mesh.link or null;
+    selected =
+      if declaredLink != null
+      then link != null && lib.matchAttrs declaredLink link
+      else if declared ? features.mesh.link
+      then link == null
+      else if tailscale.enable && node.options.features.mesh.link.highestPrio >= (lib.mkDefault null).priority
+      then link != null && isTailnet link live.networking.hostName
+      else !tailscale.enable || link != null;
   in {
     checks.nixos-enabled-mesh = assert actual.config.services.tailscale.enable == (data.services.tailscale.enable or false);
     assert isTailnet host.features.mesh.link "gru" && wg host;
@@ -92,9 +106,15 @@
     assert clientFirewall host && clientFirewall actual.config;
     assert isTailnet portOnly.features.mesh.link "gru" && trusted portOnly == ["lo"];
     assert lib.elem portOnly.services.tailscale.port portOnly.networking.firewall.allowedUDPPorts;
+    assert tailscale.enable == (declared.services.tailscale.enable or false);
+    assert selected;
+    assert trustInterface == (declared.features.mesh.trustInterface or false);
+    assert !tailscale.enable || tailscale.openFirewall == (declared.services.tailscale.openFirewall or false);
+    assert trusted live == lib.optional (link != null && trustInterface) link.interface ++ ["lo"];
+    assert lib.elem tailscale.port live.networking.firewall.allowedUDPPorts == (tailscale.enable && tailscale.openFirewall);
+    assert !tailscale.enable || (tailscale.useRoutingFeatures == "none" && tailscale.extraSetFlags == ["--ssh=false" "--accept-dns=false"]);
     assert isTailnet server.features.mesh.link "tai-lung";
     assert server.services.tailscale.useRoutingFeatures == "none" && server.services.tailscale.openFirewall;
-    assert server.services.tailscale.extraSetFlags == ["--ssh=false" "--accept-dns=false"];
     assert trusted server == ["tailscale0" "lo"] && lib.elem server.services.tailscale.port server.networking.firewall.allowedUDPPorts;
     assert noTailnet off && off.features.mesh.link == null && wg off && trusted off == ["lo"];
     assert noTailnet untrusted && untrusted.features.mesh.link == alternate && wg untrusted && trusted untrusted == ["lo"];

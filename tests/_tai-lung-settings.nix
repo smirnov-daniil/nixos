@@ -19,13 +19,22 @@
   in
     service.User == unit && service.LoadCredential == credentials;
   deploy = self.deploy.nodes.tai-lung or null;
+  inherit (node.config.sanctum.pecunia) api;
+  publication = node.config.systemd.services.pecunia-https or null;
+  expected = node.config.features.mesh.link.privateHttps {
+    name = "Pecunia";
+    port = api.tailnetPort;
+    url = "http://127.0.0.1:${toString api.port}";
+    unit = "pecunia-api.service";
+  };
   target = node.config.features.deploy-rs.server;
   deployment = config:
     import ../hosts/tai-lung/_node.nix {
       inherit inputs;
       node = node // {inherit config;};
     };
-  extend = module: (node.extendModules {modules = [module];}).config;
+  server = import ./_tai-lung-fixture.nix {inherit self lib;};
+  extend = module: (server.extendModules {modules = [module];}).config;
   inherit (lib) mkForce;
   fixture = overrides:
     extend (lib.recursiveUpdate {
@@ -185,7 +194,7 @@
     assert lib.all (unit: !(enabled unit)) ["tai-music-fetch" "tai-albums" "tai-soul" "trackfs" "navidrome"];
       builtins.seq cfg.system.build.toplevel.drvPath true;
 in
-  assert import ./_media-bypass.nix {inherit lib extend;};
+  assert import ./_media-bypass.nix {inherit lib extend valid;};
   assert import ./_tai-lung-accounts.nix {inherit lib node custom reduced extend;};
   assert import ./_tai-lung-server.nix {inherit node lib deployment extend custom reduced;};
   assert albumNames selected == ["Second" "First" "Alias"];
@@ -201,10 +210,19 @@ in
   assert !(node.config.systemd.services.pecunia.serviceConfig ? LoadCredential);
   assert intake "api" && intake "bot";
   assert node.config.systemd.services.pecunia-api.serviceConfig.IPAddressDeny == "any";
-  assert lib.hasSuffix " serve --https=9444 http://127.0.0.1:5018" node.config.systemd.services.pecunia-https.serviceConfig.ExecStart;
+  assert lib.hasSuffix " serve --https=9444 http://127.0.0.1:5018" server.config.systemd.services.pecunia-https.serviceConfig.ExecStart;
+  assert (publication != null) == (api.enable && api.tailnetPort != null);
+  assert publication
+  == null
+  || (publication.enable
+    && (
+      if expected ? script
+      then publication.script == expected.script
+      else publication.serviceConfig.ExecStart == expected.serviceConfig.ExecStart
+    ));
   assert !(reduced.systemd.services ? pecunia-https);
-  assert !lib.elem 5018 node.config.networking.firewall.allowedTCPPorts;
-  assert deploy.hostname == "tai-lung" && deploy.profiles.system.user == "root";
+  assert !lib.elem api.port node.config.networking.firewall.allowedTCPPorts;
+  assert deploy.hostname == (node.config.features.mesh.link.endpoint or node.config.networking.hostName) && deploy.profiles.system.user == "root";
   assert deploy.interactiveSudo == !target.enable;
   assert (deployment reduced).sshUser == reduced.preferences.user.name;
   assert lib.elem "~/.ssh/server" (deployment reduced).sshOpts;

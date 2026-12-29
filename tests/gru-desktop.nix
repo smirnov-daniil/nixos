@@ -228,7 +228,7 @@
         ${other}/bin/niri validate
         ${alternative.programs.umbriel.package}/bin/umbriel config validate -c ${alt}
         ${both.programs.umbriel.package}/bin/umbriel config validate -c ${toml}
-        for key in Mod+D Mod+S Mod+Return Mod+Space XF86AudioMute; do
+        for key in Mod+D Mod+S ${lib.escapeShellArgs primary.desktop-session.shortcuts.terminal} Mod+Space XF86AudioMute; do
           grep -Fq "\"$key\"" ${niri}/niri-config.kdl
           grep -Fq "$key" ${alt}
         done

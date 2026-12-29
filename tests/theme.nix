@@ -68,7 +68,7 @@
     assert defaultFonts.monospace == [appearance.fonts.mono];
     assert lib.all (font: lib.elem font gru.fonts.packages) [pkgs.ubuntu-sans pkgs.nerd-fonts.jetbrains-mono];
     assert cursor.name == appearance.cursor.name && cursor.size == appearance.cursor.size;
-    assert icons.name == appearance.icons.name && gtkTheme.name == appearance.gtk;
+    assert gtkTheme.name == appearance.gtk;
     assert lib.all gtk ["3" "4"] && lib.any dconf gru.programs.dconf.profiles.user.databases;
     assert sessionVariables.XCURSOR_THEME == cursor.name && sessionVariables.XCURSOR_SIZE == toString cursor.size;
     assert !gru.desktop.panel.quickshell.enable || gru.desktop.panel.provider.package.iconTheme == icons.name;
