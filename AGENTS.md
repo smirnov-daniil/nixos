@@ -23,7 +23,7 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 - Host profiles follow `hosts/<name>/default.nix`. Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
 - Keep host choices in literal `hosts/<name>/default.nix`, hardware and local bindings beside it and encrypted files under `secrets/`. Do not register hosts manually. [Host discovery](hosts/_hosts.nix) exports both module pairs and NixOS aggregates. Static hardware with `_class = "openwrt"` uses the separate evaluator.
 - Define opt-in features in `flake.modules.nixos`. Every NixOS host imports them, so gate effects. Use the same leaf for standalone imports. Retire activating wrappers, aliases and their compatibility-only tests once consumers migrate.
-- Shared NixOS modules live in `nixos/base/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
+- Shared NixOS modules live in `modules/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.
 - [Pi runtime](packages/pi/README.md) is installed through `packages.environment`. Personal resources live in `~/pi-config`, mutable state in `~/.pi/agent`. Do not restore startup-time settings or role rewriting in the Nix wrapper.
 - For wrapper, desktop and Quickshell entry points see [the package map](README.md#package-map). `NOTES.md` and `user/NOTES.md` are historical records, not instructions.

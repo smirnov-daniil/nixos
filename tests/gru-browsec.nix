@@ -49,7 +49,7 @@
           desktop.enable = true;
           auth.sourceCountry = "de";
         };
-        preferences.user.name = "alice";
+        features.user-account.name = "alice";
         users.users.alice.isNormalUser = true;
       }
     ];
@@ -68,7 +68,7 @@
       && !lib.elem self.packages.${system}.browsec cfg.environment.systemPackages;
     checkDesktop = cfg: secretName: country: let
       client = cfg.services.browsec-headless;
-      user = cfg.preferences.user.name;
+      user = cfg.features.user-account.name;
       secret = cfg.sops.secrets.${secretName};
       units = cfg.systemd.services;
       daemon = units.browsec-headless.serviceConfig;
@@ -94,7 +94,7 @@
       then checkDesktop cfg "browsec/credentials" data.services.browsec-headless.auth.sourceCountry
       else noBrowsec cfg;
     check = let
-      user = gru.preferences.user.name;
+      user = gru.features.user-account.name;
       target =
         if gru.services.browsec-headless.desktop.enable or false
         then gru

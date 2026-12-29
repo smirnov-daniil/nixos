@@ -34,7 +34,7 @@
             features.net.enable = true;
             system.stateVersion = "25.11";
             networking.hostName = "work";
-            preferences.user.name = lib.mkDefault "operator";
+            features.user-account.name = lib.mkDefault "operator";
             wsl.enable = true;
             access.wheel = true;
           }
@@ -43,7 +43,7 @@
       }).config;
     windowsDns = wslNode {networking.nameservers = [];};
     alternate = wslNode {
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       users.users.alice = {
         uid = 1024;
         group = "staff";
@@ -72,7 +72,7 @@
       duplicates = mount: lib.any (prefix: mount == prefix || lib.hasPrefix "${prefix}/" mount) managed;
     in
       assert wsl.wslConf.user.default == cfg.users.users.${wsl.defaultUser}.name;
-      assert wsl.wslConf.network.hostname == cfg.networking.hostName && cfg.networking.hostName == cfg.preferences.hostname;
+      assert wsl.wslConf.network.hostname == cfg.networking.hostName;
       assert !lib.any duplicates (builtins.attrNames fileSystems);
       assert !automount.enabled || !lib.any (fs: fs.fsType == "9p" && builtins.match "[A-Za-z]:.*" fs.device != null) (builtins.attrValues fileSystems);
         builtins.seq cfg.system.build.toplevel.drvPath true;
@@ -81,7 +81,7 @@
       member = group: cfg.users.users.${user}.group == group || lib.elem user (cfg.users.groups.${group}.members or []);
     in
       user
-      == cfg.preferences.user.name
+      == cfg.features.user-account.name
       && member "wheel"
       && member "networkmanager" == cfg.networking.networkmanager.enable
       && (!cfg.access.incusAdmin || cfg.features.vm.adminUser == user)

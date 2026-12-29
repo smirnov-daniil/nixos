@@ -21,7 +21,7 @@
             boot.isContainer = true;
             system.stateVersion = "25.11";
             features.environment.enable = true;
-            preferences.user.fullname = customName;
+            environment.vcsAuthor = customName;
           }
         ];
       }).config;

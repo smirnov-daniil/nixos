@@ -9,12 +9,12 @@
     rulesFile = pkgs.writeText "solaar-rules.yaml" cfg.rules;
     rulesPath = "%E/solaar/rules.yaml";
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [self.modules.nixos.user-account];
 
     options.features.solaar = {
       user = lib.mkOption {
         type = lib.types.nonEmptyStr;
-        default = config.preferences.user.name;
+        default = config.features.user-account.name;
         description = "Desktop account running Solaar when rules are managed.";
       };
       switch = lib.mkOption {

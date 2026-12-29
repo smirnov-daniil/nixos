@@ -13,7 +13,7 @@
         mesh.trustInterface = true;
       };
       services = {
-        inherit (data.services) logind blueman openssh scrutiny minecraft-servers browsec-headless recyclarr btrfs;
+        inherit (data.services) blueman openssh scrutiny minecraft-servers browsec-headless recyclarr btrfs;
         tailscale = {
           enable = true;
           openFirewall = true;

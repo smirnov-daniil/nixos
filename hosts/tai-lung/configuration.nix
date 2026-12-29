@@ -11,13 +11,13 @@
   volumes = import ./_volumes.nix {inherit lib;};
   inherit (config.sanctum) media;
   secrets = (import ../_secrets.nix).tai-lung;
-  admin = config.preferences.user.name;
+  admin = config.features.user-account.name;
   public.allowedNetworks = lib.mkDefault [];
 in {
   imports = [
     (import ./_minecraft.nix {inherit inputs;})
     inputs.sops-nix.nixosModules.default
-    self.nixosModules.base
+    self.modules.nixos.user-account
     ./_accounts.nix
     self.nixosModules.deploy-rs-server
     ./_ssh.nix

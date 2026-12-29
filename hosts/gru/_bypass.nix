@@ -12,14 +12,14 @@
 in {
   imports = [
     inputs.browsec-headless.nixosModules.desktop
-    self.nixosModules.preferences
+    self.modules.nixos.user-account
     inputs.sops-nix.nixosModules.default
   ];
 
   services.browsec-headless = {
     enable = lib.mkDefault client.desktop.enable;
     desktop = {
-      user = config.preferences.user.name;
+      user = config.features.user-account.name;
     };
     auth = lib.mkIf active {
       credentialsFile = config.sops.secrets.${secret}.path;

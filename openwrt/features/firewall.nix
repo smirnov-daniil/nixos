@@ -12,7 +12,10 @@
     && lib.allUnique (lib.concatMap (rule: rule.tcp) (builtins.attrValues forwards));
 in {
   options.features.firewall = {
-    wanPolicy = mkOption {type = types.enum ["DROP"];};
+    wanPolicy = mkOption {
+      type = types.enum ["DROP"];
+      default = "DROP";
+    };
     forwards = mkOption {
       type = types.attrsOf destination;
       apply = forwards: assert lib.assertMsg (valid forwards) "OpenWrt forwards require known LAN hosts and unique external ports"; forwards;

@@ -5,9 +5,9 @@
     ...
   }: let
     inherit (config.access) wheel;
-    inherit (config.preferences.user) name;
+    inherit (config.features.user-account) name;
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [self.modules.nixos.user-account];
     options.access = {
       wheel = lib.mkEnableOption "wheel membership for the primary user";
     };

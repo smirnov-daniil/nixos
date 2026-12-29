@@ -22,7 +22,7 @@
       && cfg.programs.niri.enable == (host.programs.niri.enable or false)
       && cfg.programs.umbriel.enable == (host.programs.umbriel.enable or false)
       && cfg.security.polkit.enablePkexecWrapper == (host.security.polkit.enablePkexecWrapper or false)
-      && cfg.features.solaar.user == cfg.preferences.user.name;
+      && cfg.features.solaar.user == cfg.features.user-account.name;
     stripped = (evaluate minimal).config;
     invalidSwitch = change:
       !(builtins.tryEval (variant {features.solaar.switch = change;}).config.features.solaar.rules).success;
@@ -98,7 +98,7 @@
     assert !changed.programs.niri.enable && changed.programs.umbriel.enable && changed.services.displayManager.defaultSession == "umbriel";
     assert !changed.security.polkit.enablePkexecWrapper && !changed.security.wrappers.pkexec.enable;
     assert changed.security.polkit.enable && changed.security.soteria.enable;
-    assert !(lib.elem "wheel" changed.users.users.${changed.preferences.user.name}.extraGroups);
+    assert !(lib.elem "wheel" changed.users.users.${changed.features.user-account.name}.extraGroups);
     assert changed.desktop.terminal.package == pkgs.foot && changed.desktop-session.environment.TERMINAL == lib.getExe pkgs.foot;
     assert changed.desktop.browser == null && !(changed.desktop-session.environment ? BROWSER);
     assert changed.desktop.notifications.external == pkgs.mako && !changed.desktop.panel.provider.notifications;

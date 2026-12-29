@@ -30,6 +30,6 @@ in {
   sops = {
     defaultSopsFile = secrets.file;
     defaultSopsFormat = "yaml";
-    age.keyFile = "${config.users.users.${config.preferences.user.name}.home}/.config/sops/age/keys.txt";
+    age.keyFile = "${config.users.users.${config.features.user-account.name}.home}/.config/sops/age/keys.txt";
   };
 }

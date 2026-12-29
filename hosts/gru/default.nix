@@ -10,7 +10,6 @@
   desktop.enable = true;
   desktop.panel.quickshell.enable = true;
   programs.niri.enable = true;
-  desktop-session.loginManager = "greetd";
   programs.solaar.enable = true;
   features.solaar.switch = {
     keyboard = "C2A1F3DE";

@@ -33,7 +33,6 @@
     sanctumLeaves = lib.genAttrs (map (name: "sanctum-${name}") sanctumServiceNames) (name: self.nixosModules.${name});
     leaves = removeAttrs self.nixosModules (builtins.attrNames aggregates ++ hostModules);
     aggregates = {
-      base = self.nixosModules.base;
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
     };
@@ -135,7 +134,7 @@
         unit = config.systemd.user.services.solaar;
       in {
         imports = [self.modules.nixos.solaar];
-        preferences.user.name = "operator";
+        features.user-account.name = "operator";
         users.users.operator.isNormalUser = true;
         programs.solaar.enable = true;
         features.solaar.rules = "sample";

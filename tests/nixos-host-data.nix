@@ -54,7 +54,7 @@
     personal = {
       profiles.system.enable = true;
       profiles.personal.enable = true;
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       nix.optimise.automatic = false;
       nix.settings.max-jobs = 2;
       programs.nix-ld.enable = false;
@@ -75,14 +75,14 @@
     other = evaluate (lib.recursiveUpdate host {
       virtualisation.incus.enable = true;
       time.timeZone = "Asia/Tokyo";
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       programs.nh.package = pkgs.nh;
       environment.bundleShell = pkgs.bashInteractive;
       environment.editorPackage = packages.helix;
       features.deploy-rs.initiator.enable = false;
     });
     disabled = evaluate (lib.recursiveUpdate host {
-      preferences.user.name = "bob";
+      features.user-account.name = "bob";
       virtualisation.incus.enable = false;
     });
     incusMember = cfg: let

@@ -4,7 +4,7 @@
   ...
 }: let
   inherit (config.sanctum) media;
-  admin = config.preferences.user.name;
+  admin = config.features.user-account.name;
   mediaEnabled = lib.mkDefault media.enable;
 in {
   services.flaresolverr.enable = mediaEnabled;

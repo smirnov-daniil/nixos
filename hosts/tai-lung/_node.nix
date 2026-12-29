@@ -20,7 +20,7 @@ in
     sshUser =
       if target.enable
       then target.user
-      else config.preferences.user.name;
+      else config.features.user-account.name;
     sshOpts = [
       "-p"
       (toString config.sanctum.nginx.sshOverTls.sshPort)

@@ -8,7 +8,7 @@
     inherit (config.virtualisation.incus) enable;
     bridgePorts = [53 67];
   in {
-    imports = [self.nixosModules.preferences];
+    imports = [self.modules.nixos.user-account];
     options.access.incusAdmin = lib.mkEnableOption "Incus administration for the primary user";
     options.features.vm = {
       adminUser = lib.mkOption {
@@ -26,7 +26,7 @@
     };
 
     config = {
-      features.vm.adminUser = lib.mkIf config.access.incusAdmin config.preferences.user.name;
+      features.vm.adminUser = lib.mkIf config.access.incusAdmin config.features.user-account.name;
       assertions = [
         {
           assertion = !config.access.incusAdmin || enable;

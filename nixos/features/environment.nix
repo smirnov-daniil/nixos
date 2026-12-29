@@ -12,6 +12,11 @@
     ];
 
     options.features.environment.enable = lib.mkEnableOption "the primary user's CLI bundle";
+    options.environment.vcsAuthor = lib.mkOption {
+      type = lib.types.str;
+      default = (import ../../profiles/author.nix).fullname;
+      description = "Default Git and jj author name for the CLI bundle.";
+    };
     options.environment.bundleShell = lib.mkOption {
       type = lib.types.package;
       default = environment.shell;
@@ -27,14 +32,14 @@
       default = environment.override {
         shell = config.environment.bundleShell;
         editor = config.environment.editorPackage;
-        inherit (config.preferences.user) fullname;
+        fullname = config.environment.vcsAuthor;
       };
       description = "Complete login shell package. An explicit value bypasses the CLI bundle.";
     };
 
     config = lib.mkIf config.features.environment.enable {
       features.user-account.enable = true;
-      users.users.${config.preferences.user.name}.shell = config.environment.shellPackage;
+      users.users.${config.features.user-account.name}.shell = config.environment.shellPackage;
     };
   };
 }

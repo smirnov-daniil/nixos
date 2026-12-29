@@ -266,14 +266,13 @@ References: [fine-grained tokens](https://docs.github.com/en/authentication/keep
 - `flake.modules.nixos.<name>` exports opt-in features for both automatic and standalone imports. `flake.nixosModules` exports host modules and explicitly imported components, including the Sanctum services.
 - `flake.nixosConfigurations.<name>` exports NixOS hosts.
 - `flake.openwrtConfigurations.<name>` exports the evaluated OpenWrt `config`, LAN `plan` and rendered UCI `profile`. The [OpenWrt evaluator](openwrt/default.nix) imports its option modules explicitly outside recursive flake-parts discovery. Host modules are exported under `flake.openwrtModules`.
-- The `base`, `deploy-rs` and `sanctum` aggregates group related modules. `desktop` is a package, not a NixOS aggregate. Feature leaves should remain independently usable.
+- The `deploy-rs` and `sanctum` aggregates group related modules. `desktop` is a package, not a NixOS aggregate. Feature leaves should remain independently usable.
 
 Repository layout:
 
 - `hosts/<name>/default.nix`: host choices and facts. Keep encrypted files (`secrets.yaml` or `*.enc.yaml`) and SOPS/SecretSpec policy in `hosts/<name>/secrets/`. The layout check inspects names only. Discovery and formatting skip this directory.
 - `profiles/*.nix`: shared data, imported explicitly by the component using it.
 - `hosts/<name>/hardware.nix`: machine hardware. Keep Disko and local bindings beside it. Only a static hardware module with `_class = "openwrt"` selects the OpenWrt evaluator. Its LAN hostname must match the directory.
-- `nixos/base/`: shared options and minimal foundations.
 - `nixos/features/`: independently reusable NixOS features and compatibility aggregates.
 - `packages/`: packages, wrappers, and package bundles. `packages/pi/` supplies the Pi runtime; personal Pi resources live in a separate local package.
 - `tests/`: flake checks, package tests, workflow tests, fixtures and host invariants. The public output remains `checks.<system>`.
@@ -435,6 +434,8 @@ The `f` picker, Zsh's Ctrl-T and Kakoune's file/grep pickers use themed bat prev
 ## Add a host
 
 ### OpenWrt
+
+OpenWrt defaults to DHCP on WAN and a DROP policy for incoming WAN traffic. Port forwards remain explicit.
 
 The [Slade export](hosts/_hosts.nix) composes [hardware](hosts/slade/hardware.nix) and [configuration](hosts/slade/configuration.nix) with `lib.evalModules`. Only the Realtek RD05 backend is supported. The shared [LAN data](profiles/home-lan.nix) sets addresses and DHCP policy. Set `networking.lan` to these input values, not independently chosen IP addresses. Existing complete plans are accepted only if they match the derived plan. The [plan](lib/lan-plan.nix) validates them and derives the same gateway and CIDR for Slade and Tai Lung. Change Wi-Fi, DNS, SSH password authentication and TCP forwards in [Slade data](hosts/slade/default.nix), and DHCP lease duration in the LAN data. The [Sanctum DNS integration](openwrt/features/_sanctum-dns.nix) looks up enabled services with an nginx virtual host and checks their access lists against the final LAN subnet. Set `features.sanctum-dns.enable` and `features.sanctum-dns.dnsHost` to use it. Omit the block to render the router without evaluating the server. Run `devenv shell flake-test openwrt-slade` and `devenv tasks run rd05:net-test`. Applying settings requires the current administrator key and a second SSH connection for confirmation. Before applying any changes, Slade compares the staged `wireless` file, including the passphrase from SOPS, with the current file. If they differ and Gru is not connected through `eno2`, Slade rejects the entire deployment. SSH password authentication is disabled by the settings deployment, not by the signed image.
 

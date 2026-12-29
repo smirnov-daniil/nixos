@@ -1,12 +1,10 @@
-{self, ...}: {
+{...}: {
   flake.modules.nixos.net = {
     config,
     pkgs,
     lib,
     ...
   }: {
-    imports = [self.nixosModules.preferences];
-
     options.features.net.enable = lib.mkEnableOption "local network defaults";
     config.networking = lib.mkIf config.features.net.enable {
       networkmanager = {

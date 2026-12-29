@@ -34,11 +34,11 @@
     personal = systemConfig [self.modules.nixos.personal {profiles.personal.enable = true;}];
     standard = evaluate {};
     alice = evaluate {
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       users.users.alice.extraGroups = lib.mkDefault ["video"];
     };
     bash = evaluate {
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       environment.bundleShell = pkgs.bashInteractive;
     };
     custom = evaluate {environment.shellPackage = pkgs.bashInteractive;};

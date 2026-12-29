@@ -21,7 +21,7 @@
     lib.any (check: !check.assertion && lib.hasPrefix "Tai Lung requires a recovery key" check.message)
     (extend module).assertions;
   demo = "${pkgs.path}/nixos/tests/initrd-network-ssh/id_ed25519.pub";
-  admin = ctx: ctx.users.users.${ctx.preferences.user.name};
+  admin = ctx: ctx.users.users.${ctx.features.user-account.name};
   accounts = ctx: let
     inherit (ctx.users) users;
     deploy = ctx.features.deploy-rs.server;
@@ -31,10 +31,10 @@
     groups =
       lib.optional ctx.access.wheel "wheel"
       ++ lib.optional (ctx.access.wheel && ctx.networking.networkmanager.enable) "networkmanager"
-      ++ lib.optional (browsec.enable && lib.elem ctx.preferences.user.name browsec.operators) "browsec-operators";
+      ++ lib.optional (browsec.enable && lib.elem ctx.features.user-account.name browsec.operators) "browsec-operators";
     tools = with pkgs; [ghostty.terminfo git jujutsu jjui kakoune];
   in
-    assert owner.isNormalUser && owner.description == "${ctx.preferences.user.name}'s account";
+    assert owner.isNormalUser && owner.description == "${ctx.features.user-account.name}'s account";
     assert owner.openssh.authorizedKeys.keys == selected.admin;
     assert owner.extraGroups == groups;
     assert owner.shell == pkgs.bashInteractive && owner.packages == [];

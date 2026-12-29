@@ -18,7 +18,7 @@
     (evaluate {
       imports = with modules; [self.modules.nixos.environment withCleanup self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.quickshell self.modules.nixos.foot self.modules.nixos.chromium self.modules.nixos.display-mirror self.modules.nixos.solaar deploy-rs-initiator rex-session self.modules.nixos.intel];
       features.environment.enable = true;
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       desktop.enable = true;
       desktop.panel.quickshell.enable = true;
       programs.niri.enable = true;
@@ -80,9 +80,22 @@
     (evaluate {
       imports = [self.modules.nixos.user-account];
       features.user-account.enable = true;
-      preferences.user.name = "alice";
+      features.user-account.name = "alice";
       networking.networkmanager.enable = true;
     }).config;
+  recovery = overrides:
+    (evaluate {
+      imports = [self.modules.nixos.always-on overrides];
+    }).config;
+  active = recovery {profiles.alwaysOn.enable = true;};
+  inactive = recovery {};
+  custom = recovery {
+    profiles.alwaysOn.enable = true;
+    systemd.settings.Manager.RuntimeWatchdogSec = "60s";
+  };
+  power = active.systemd.settings.Manager;
+  sleep = active.systemd.sleep.settings.Sleep;
+  login = active.services.logind.settings.Login;
   clean = (evaluate withCleanup).config;
   rejects = message: module:
     lib.any (check: !check.assertion && lib.hasInfix message check.message) (evaluate module).config.assertions;
@@ -92,6 +105,14 @@
   kanshi = lib.findSingle (p: lib.isDerivation p && p.name == "kanshi-session") null null configured.desktop-session.niri.autostart;
   mirror = lib.findSingle (p: p.name == "display-mirror") null null configured.environment.systemPackages;
 in
+  assert active.boot.kernel.sysctl."kernel.panic" == 10 && power.RuntimeWatchdogSec == "30s" && power.RebootWatchdogSec == "5min";
+  assert lib.all (key: sleep.${key} == "no") ["AllowSuspend" "AllowHibernation" "AllowHybridSleep" "AllowSuspendThenHibernate"];
+  assert lib.all (key: login.${key} == "ignore") ["HandleLidSwitch" "HandleLidSwitchDocked" "HandleLidSwitchExternalPower" "HandlePowerKey" "HandleSuspendKey" "IdleAction"];
+  assert custom.systemd.settings.Manager.RuntimeWatchdogSec == "60s";
+  assert !(inactive.systemd.settings.Manager ? RuntimeWatchdogSec)
+  && !(inactive.systemd.sleep.settings.Sleep ? AllowSuspend)
+  && !(inactive.services.logind.settings.Login ? HandlePowerKey)
+  && (inactive.boot.kernel.sysctl."kernel.panic" or null) != 10;
   assert account.users.users.alice.isNormalUser && account.users.users.alice.extraGroups == [];
   assert !account.programs.nh.enable && !account.programs.nh.clean.enable;
   assert clean.programs.nh.package == self.packages.${pkgs.stdenv.hostPlatform.system}.nh && !(clean.users.users ? ds2);

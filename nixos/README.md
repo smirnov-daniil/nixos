@@ -2,12 +2,12 @@
 
 [Host and task guide](../docs/README.md) · [Exported modules and services](../docs/catalog.md) · [Deployment](../hosts/tai-lung/README.md) · [Add a Sanctum service](#add-a-sanctum-service)
 
-`base` is the compatibility aggregate for `preferences`; import `preferences` directly when a feature only needs shared host and user settings.
+The host directory supplies `networking.hostName`. Import `modules.nixos.user-account` for the primary account name without enabling account creation.
 
-The catalog separates [automatically imported features](../docs/catalog.md#modulesnixos) from [explicit imports and hosts](../docs/catalog.md#nixosmodules). `environment`, `net`, and `wsl` import `preferences` automatically. `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
+The catalog separates [automatically imported features](../docs/catalog.md#modulesnixos) from [explicit imports and hosts](../docs/catalog.md#nixosmodules). `wsl` imports `nixos-wsl`, and `nix` imports `nix-index-database`. Set `features.vm.adminUser` when an existing account should join `incus-admin`; importing `vm` alone does not create an account or enable unrelated network policy.
 `rex` re-exports the pinned upstream module and stays disabled until `services.rex.enable = true`. No host imports it. It manages a system server under a separate account, not the personal server used by `rex-tui` in Ghostty. See [Rex setup](../packages/rex/README.md); importing the module alone does not start a service or change SSH configuration.
 
-[user-account](features/user-account.nix) creates the account when `features.user-account.enable = true`. The account is named by `preferences.user.name`. This does not select a shell or grant administrative groups. [access.wheel](features/access.nix) grants that account `wheel`, plus `networkmanager` only when NetworkManager is enabled. Set additional groups directly in `users.users.<name>.extraGroups`. Importing `user-account` or `environment` alone leaves existing group assignments untouched.
+[user-account](features/user-account.nix) creates the account when `features.user-account.enable = true`. The account is named by `features.user-account.name`. This does not select a shell or grant administrative groups. [access.wheel](features/access.nix) grants that account `wheel`, plus `networkmanager` only when NetworkManager is enabled. Set additional groups directly in `users.users.<name>.extraGroups`. Importing `user-account` or `environment` alone leaves existing group assignments untouched.
 
 Import `modules.nixos.nix`, `modules.nixos.net` or `modules.nixos.nh-clean` individually outside the host loader. Enable Nix tooling with `features.nix.enable` and network defaults with `features.net.enable`.
 
@@ -21,7 +21,7 @@ All four NixOS hosts use [profiles.system](../modules/system.nix) for Nix toolin
 
 [Aku](../hosts/aku/default.nix) and [Lich](../hosts/lich/default.nix) enable [profiles.personal](../modules/personal.nix) for the account, shell, nh and state version. Set NixOS options directly in `default.nix`. Host settings override profile defaults. Neither profile grants the account administrative groups.
 
-On WSL, set `access.wheel = true` explicitly. The upstream module already grants the default user wheel membership and defaults to passwordless sudo. Omitting that choice or setting it to false is an error, not a way to revoke access. The default user comes from `preferences.user.name`. `access.incusAdmin = true` grants this account access to Incus and requires `virtualisation.incus.enable = true`. Omitting it leaves the Incus service available without that grant.
+On WSL, set `access.wheel = true` explicitly. The upstream module already grants the default user wheel membership and defaults to passwordless sudo. Omitting that choice or setting it to false is an error, not a way to revoke access. The default user comes from `features.user-account.name`. `access.incusAdmin = true` grants this account access to Incus and requires `virtualisation.incus.enable = true`. Omitting it leaves the Incus service available without that grant.
 
 [Lich](../hosts/lich/default.nix) enables `features.wsl-no-wifi.enable`. Its [wsl-no-wifi](features/wsl-no-wifi.nix) module keeps Wi-Fi unmanaged in NetworkManager and forces both wireless and iwd off. This is not a WSL default: Aku keeps iwd. Lich has no Incus administrator or deploy client. Its [hardware module](../hosts/lich/hardware.nix) mounts `/mnt/z` before binding `/mnt/z/workspace` at `/workspace`.
 
@@ -33,11 +33,11 @@ The [Gru adapter](../hosts/gru/configuration.nix) selects the render device and 
 
 ### Login shell
 
-Import `modules.nixos.environment` outside this flake. Set `features.environment.enable = true` to create the account named by `preferences.user.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. To supply an already configured login shell, set `environment.shellPackage`. This replaces the whole package, so the module does not install a second copy of the tools.
+Import `modules.nixos.environment` outside this flake. Set `features.environment.enable = true` to create the account named by `features.user-account.name` with the same wrapped Zsh as `packages.<system>.environment`. This module does not grant wheel membership or enable nh cleanup. Set `environment.bundleShell = pkgs.bashInteractive;` to wrap Bash with the same tools instead. Set `environment.editorPackage` to change `EDITOR` in the bundle. To supply an already configured login shell, set `environment.shellPackage`. This replaces the whole package, so the module does not install a second copy of the tools.
 
 Package values belong in the host's local NixOS module, not its literal `default.nix`. On [Gru](../hosts/gru/configuration.nix), add `pkgs` to the inner module arguments and set `environment.bundleShell = pkgs.bashInteractive;`. To choose the wrapped Helix independently, set `environment.editorPackage = self.packages.x86_64-linux.helix;`. For a different platform use its package set. These are login defaults, not changes to the standalone [environment package](../packages/environment.nix).
 
-The bundle passes `preferences.user.fullname` to Git and jj as a default for `user.name`. It does not set an email or export author variables. A standalone shell supplied through `environment.shellPackage` owns its own tools and settings. See [Git and jj defaults](../docs/README.md#git-и-jj).
+The bundle passes `environment.vcsAuthor` to Git and jj as a default for `user.name`. It does not set an email or export author variables. A standalone shell supplied through `environment.shellPackage` owns its own tools and settings. See [Git and jj defaults](../docs/README.md#git-и-jj).
 
 ### Desktop programs
 
@@ -65,7 +65,7 @@ On Gru the [idle timer](../packages/_desktop-idle.nix) requests the [Quickshell 
 
 ## Tai Lung server integrations
 
-[Always-on settings](../hosts/tai-lung/default.nix) disable sleep, ignore lid and power events, reboot ten seconds after a panic and set the runtime and reboot watchdogs to 30 seconds and five minutes. [OpenVPN](../hosts/tai-lung/_openvpn-manual.nix) stays manual. The LAN interface uses DHCP and supplies Homepage’s network metric. [Homepage](../hosts/tai-lung/_homepage.nix) binds its dashboard and Glances to loopback. Widget credentials require both the media services and the corresponding widgets. [Minecraft](../hosts/tai-lung/_minecraft.nix) selects the configured version from the upstream overlay and registers only enabled servers’ ports in Sanctum.
+Tai Lung enables [profiles.alwaysOn](../modules/always-on.nix). Its overridable defaults disable sleep, ignore lid and power events, reboot ten seconds after a panic and set the runtime and reboot watchdogs to 30 seconds and five minutes. [OpenVPN](../hosts/tai-lung/_openvpn-manual.nix) stays manual. The LAN interface uses DHCP and supplies Homepage’s network metric. [Homepage](../hosts/tai-lung/_homepage.nix) binds its dashboard and Glances to loopback. Widget credentials require both the media services and the corresponding widgets. [Minecraft](../hosts/tai-lung/_minecraft.nix) selects the configured version from the upstream overlay and registers only enabled servers’ ports in Sanctum.
 
 ## Mesh connectivity
 
@@ -137,7 +137,7 @@ Tai Lung imports [`rex-session`](features/rex-session.nix) and sets `features.re
 
 ## Browsec on Gru
 
-[Gru](../hosts/gru/default.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `preferences.user.name`. Other accounts keep their normal routes.
+[Gru](../hosts/gru/default.nix) uses the desktop module from [Browsec Headless](https://github.com/smirnov-daniil/browsec-headless). It applies routing to the Linux account selected by `features.user-account.name`. Other accounts keep their normal routes.
 
 The [Gru adapter](../hosts/gru/_bypass.nix) binds credentials only to the active client. Set `services.browsec-headless.desktop.enable = false;` to omit the client, routing services and credential binding. WireGuard and the mesh remain independent. Quickshell shows the controls only when both `/etc/browsec-desktop.json` and the `browsec` command are present. Switching off interception in the panel leaves the client installed.
 

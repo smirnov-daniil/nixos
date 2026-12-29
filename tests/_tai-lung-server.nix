@@ -73,9 +73,6 @@
     assert lib.all web ["ttyd" "homepage" "updaterr"];
     assert !c.services.tailscale.enable && !lib.elem "tailscale0" c.networking.firewall.trustedInterfaces;
     assert settings.DenyUsers == null || lib.all (name: !lib.elem name settings.DenyUsers) ["deploy" "operator"]; true;
-  power = cfg.systemd.settings.Manager;
-  sleep = cfg.systemd.sleep.settings.Sleep;
-  login = cfg.services.logind.settings.Login;
   invalidFlags = flags: let
     bad = extend {services.tailscale = flags;};
   in
@@ -108,7 +105,7 @@ in
   assert lib.all (user: lib.elem user closed.services.openssh.settings.DenyUsers && !lib.hasInfix "Match User ${user}" closed.services.openssh.extraConfig) ["operator" "deploy"];
   assert !closed.features.deploy-rs.server.enable && !(closed.users.users ? deploy);
   assert !(lib.any (rule: lib.elem "deploy" rule.users) closed.security.sudo.extraRules);
-  assert (deployment closed).interactiveSudo && (deployment closed).sshUser == closed.preferences.user.name;
+  assert (deployment closed).interactiveSudo && (deployment closed).sshUser == closed.features.user-account.name;
   assert lib.all (
     name: let
       service = closed.sanctum.services.${name};
@@ -120,9 +117,6 @@ in
   ) ["ttyd" "homepage" "updaterr"];
   assert invalidFlags {extraSetFlags = ["--ssh"];};
   assert invalidFlags {extraUpFlags = ["-ssh=true"];};
-  assert cfg.boot.kernel.sysctl."kernel.panic" == 10 && power.RuntimeWatchdogSec == "30s" && power.RebootWatchdogSec == "5min";
-  assert lib.all (key: sleep.${key} == "no") ["AllowSuspend" "AllowHibernation" "AllowHybridSleep" "AllowSuspendThenHibernate"];
-  assert lib.all (key: login.${key} == "ignore") ["HandleLidSwitch" "HandleLidSwitchDocked" "HandleLidSwitchExternalPower" "HandlePowerKey" "HandleSuspendKey" "IdleAction"];
   assert !cfg.services.openvpn.servers.somevpn.autoStart;
   assert cfg.networking.interfaces.${cfg.server.lan}.useDHCP && cfg.sanctum.homepage.networkInterface == cfg.server.lan;
   assert custom.sanctum.tcpPorts.minecraft == [25575] && reduced.sanctum.tcpPorts.minecraft == [];

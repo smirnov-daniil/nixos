@@ -21,7 +21,7 @@
 
 ## Git и jj
 
-В `environment` обёртки Git и jj задают [имя по умолчанию](../profiles/author.nix). В NixOS его можно поменять через [`preferences.user.fullname`](../nixos/README.md#login-shell). Электронную почту задай в личном конфиге. Личные настройки важнее настроек обёртки, настройки репозитория важнее личных. Последними применяются настройки Git worktree или jj workspace. Для Git включи в репозитории `extensions.worktreeConfig`.
+В `environment` обёртки Git и jj задают [имя по умолчанию](../profiles/author.nix). В NixOS его можно поменять через [`environment.vcsAuthor`](../nixos/README.md#login-shell). Электронную почту задай в личном конфиге. Личные настройки важнее настроек обёртки, настройки репозитория важнее личных. Последними применяются настройки Git worktree или jj workspace. Для Git включи в репозитории `extensions.worktreeConfig`.
 
 Команды `git config --global` и `jj config set --user` пишут в обычные пользовательские файлы. В собранном Git команда `git config --system` указывает на неизменяемый файл в Nix store, который подключает `/etc/gitconfig`. Чтобы узнать, откуда взялось имя, выполни:
 

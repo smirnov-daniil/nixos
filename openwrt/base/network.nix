@@ -25,6 +25,9 @@ in {
       type = lib.types.attrs;
       apply = normalize;
     };
-    wan = lib.mkOption {type = lib.types.enum ["dhcp"];};
+    wan = lib.mkOption {
+      type = lib.types.enum ["dhcp"];
+      default = "dhcp";
+    };
   };
 }

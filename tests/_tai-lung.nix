@@ -11,7 +11,7 @@
   inherit (media) preferences;
   layout = import ../nixos/features/sanctum/media/_layout.nix {inherit config lib;};
   volumes = import ../hosts/tai-lung/_volumes.nix {inherit lib;};
-  operator = config.preferences.user.name;
+  operator = config.features.user-account.name;
   deploy = config.features.deploy-rs.server;
   account = config.users.users.${deploy.user};
   passwordless = lib.filter (rule: lib.any (command: lib.elem "NOPASSWD" (command.options or [])) rule.commands) config.security.sudo.extraRules;

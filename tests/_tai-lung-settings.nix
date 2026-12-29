@@ -60,7 +60,7 @@
     sanctum.nginx.sshOverTls.plainSsh = mkForce false;
   };
   custom = fixture {
-    preferences.user.name = mkForce "fixture";
+    features.user-account.name = mkForce "fixture";
     networking.hostName = mkForce "fixture-tail";
     features.deploy-rs.server = {
       authorizedKeys = mkForce [(lib.removeSuffix "\n" (builtins.readFile "${pkgs.path}/nixos/tests/initrd-network-ssh/id_ed25519.pub"))];
@@ -171,7 +171,7 @@
     inherit (networking.firewall) allowedTCPPorts trustedInterfaces;
     enabled = name: cfg.systemd.services.${name}.enable or false;
     exists = name: sanctum.services.${name}.enable or false;
-    inherit (cfg.preferences.user) name;
+    inherit (cfg.features.user-account) name;
   in
     assert cfg.services.btrfs.autoScrub.fileSystems == [cfg.sanctum.media.mediaDir];
     assert cfg.hardware.bluetooth.enable && !cfg.hardware.bluetooth.powerOnBoot;
@@ -224,7 +224,7 @@ in
   assert !lib.elem api.port node.config.networking.firewall.allowedTCPPorts;
   assert deploy.hostname == (node.config.features.mesh.link.endpoint or node.config.networking.hostName) && deploy.profiles.system.user == "root";
   assert deploy.interactiveSudo == !target.enable;
-  assert (deployment reduced).sshUser == reduced.preferences.user.name;
+  assert (deployment reduced).sshUser == reduced.features.user-account.name;
   assert lib.elem "~/.ssh/server" (deployment reduced).sshOpts;
   assert (deployment custom).hostname == "fixture-tail" && (deployment custom).sshUser == target.user;
   assert !(deployment custom).interactiveSudo && lib.elem "~/.ssh/tai-lung-deploy" (deployment custom).sshOpts;

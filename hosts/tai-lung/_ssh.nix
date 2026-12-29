@@ -4,7 +4,7 @@
   ...
 }: let
   cfg = config.features.deploy-rs.server;
-  admin = config.preferences.user.name;
+  admin = config.features.user-account.name;
   account = config.users.users.operator;
   keys = account.openssh.authorizedKeys.keys;
   login = keys != [] && sources != [];

@@ -18,7 +18,7 @@
     config.wsl = lib.mkIf config.wsl.enable {
       interop.register = lib.mkDefault true;
       docker-desktop.enable = lib.mkDefault true;
-      defaultUser = lib.mkDefault config.preferences.user.name;
+      defaultUser = lib.mkDefault config.features.user-account.name;
       startMenuLaunchers = lib.mkDefault true;
       wslConf = {
         automount.options = lib.mkDefault (
@@ -41,7 +41,7 @@
     };
     config.assertions = [
       {
-        assertion = !config.wsl.enable || (config.access.wheel && config.wsl.defaultUser == config.preferences.user.name);
+        assertion = !config.wsl.enable || (config.access.wheel && config.wsl.defaultUser == config.features.user-account.name);
         message = "WSL grants wheel to its default user; set access.wheel for that primary user.";
       }
     ];
