@@ -9,7 +9,7 @@
   library = "/srv/music";
   downloads = "/srv/downloads";
   catalogs = "/srv/catalogs";
-  folder = "CUE Albums";
+  folder = "Test Images";
   machine = strict: {
     lib,
     pkgs,
@@ -30,6 +30,7 @@
             sanctum.media.configureApplications = configureApplications;
             sanctum.media.trackfs = {
               enable = true;
+              inherit folder;
               strictLidarr = lib.mkIf (!strict) false;
             };
             nixflix.lidarr.package = package;
@@ -41,7 +42,7 @@
     in
       assert lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe wrapped)) (exec.text or exec); {
         inherit wrapped exec;
-        inherit (node.config.sanctum.media.trackfs) strictLidarr;
+        inherit (node.config.sanctum.media.trackfs) strictLidarr folder;
         inherit (node.config.nixflix.lidarr) dataDir;
       };
     app = wrap false probe;
@@ -58,17 +59,17 @@
       else
         touch Artist/Second/write
       fi
-      if ! test -d 'CUE Albums/wavpack'; then
+      if ! test -d '${folder}/wavpack'; then
         touch Artist/Album/write
         echo originals > /srv/result
       elif test -f 'Artist/Album/01 Original.flac'; then
         ! touch Artist/Album/write || exit 1
-        test -z "$(ls 'CUE Albums/wavpack')"
+        test -z "$(ls '${folder}/wavpack')"
         ${pkgs.diffutils}/bin/cmp 'Artist/Album/01 Original.flac' '/run/trackfs/view/Artist/Album/01 Original.flac'
         echo protected > /srv/result
       else
         touch Artist/Album/write
-        test "$(ls 'CUE Albums/wavpack' | wc -l)" = 2
+        test "$(ls '${folder}/wavpack' | wc -l)" = 2
         echo writable > /srv/result
       fi
       exec ${lib.getExe pkgs.lidarr} "$@"
@@ -76,12 +77,12 @@
   in {
     imports = [
       (import (media + "/_trackfs-runtime.nix") {
-        inherit lib pkgs utils library downloads catalogs folder trackfs;
+        inherit lib pkgs utils library downloads catalogs trackfs;
         setup = "fixture.service";
         requiredPaths = [library downloads];
         mount = "/run/trackfs/view";
         ready = "/run/trackfs/ready";
-        inherit (app) strictLidarr;
+        inherit (app) strictLidarr folder;
       })
     ];
     users.groups.media = {};
@@ -151,12 +152,12 @@ in
       check("protected", relaxed)
       relaxed.fail(f"{fallback} /run/current-system/sw/bin/Lidarr")
       relaxed.succeed(f"{fallback} -p RestrictNamespaces=yes /run/current-system/sw/bin/Lidarr")
-      relaxed.succeed("rm /srv/music/Artist/Album/fallback; systemctl stop lidarr trackfs; mkdir -p '/srv/music/CUE Albums'; touch '/srv/music/CUE Albums/conflict'; truncate -s0 /srv/result; timeout 15 systemctl start lidarr")
+      relaxed.succeed("rm /srv/music/Artist/Album/fallback; systemctl stop lidarr trackfs; mkdir -p '/srv/music/${folder}'; touch '/srv/music/${folder}/conflict'; truncate -s0 /srv/result; timeout 15 systemctl start lidarr")
       check("originals", relaxed)
       invocation = relaxed.succeed("systemctl show -p InvocationID --value lidarr").strip()
       relaxed.wait_until_succeeds("test $(systemctl show -p NRestarts --value trackfs) -ge 3", timeout=30)
       assert invocation == relaxed.succeed("systemctl show -p InvocationID --value lidarr").strip()
       relaxed.succeed("curl -fsS http://localhost:8686/ping")
-      relaxed.succeed("test -f '/srv/music/CUE Albums/conflict'; journalctl -u trackfs | grep -F 'CUE folder name already in use'")
+      relaxed.succeed("test -f '/srv/music/${folder}/conflict'; journalctl -u trackfs | grep -F 'CUE folder name already in use'")
     '';
   }

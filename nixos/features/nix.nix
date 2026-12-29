@@ -32,15 +32,8 @@
         };
         nix.optimise.automatic = lib.mkIf (!config.boot.isContainer) (lib.mkDefault true);
         nixpkgs.config.allowUnfree = true;
-        environment.systemPackages = with pkgs; [
-          # Nix tooling
-          nil
-          nixd
-          statix
-          alejandra
-          manix
-          nix-inspect
-        ];
+        # Nix tooling
+        environment.systemPackages = import ../../packages/_nix-tools.nix pkgs;
       })
     ];
   };

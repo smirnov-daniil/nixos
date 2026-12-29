@@ -67,6 +67,7 @@
         users.users.alice.extraGroups = ["video"];
       });
     enabled = evaluate (lib.recursiveUpdate host {
+      features.user-account.name = "admin";
       virtualisation.incus.enable = true;
       access.incusAdmin = true;
       features.deploy-rs.initiator.enable = true;
@@ -119,7 +120,7 @@
     assert other.virtualisation.incus.enable && !client other;
       builtins.seq other.system.build.toplevel.drvPath (pkgs.runCommand "nixos-host-data" {} ''
         export HOME="$TMPDIR"
-        ${lib.getExe other.users.users.alice.shell} -c 'test "$EDITOR" = ${lib.getExe packages.helix}'
+        ${lib.getExe other.users.users.alice.shell} -c 'test "$EDITOR" = ${lib.getExe packages.helix} && test "$(command -v nh)" = ${lib.getExe pkgs.nh}'
         touch "$out"
       '');
   };

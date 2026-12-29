@@ -15,7 +15,6 @@
     keyboard = "C2A1F3DE";
     mouse = "64E42C7A";
     from = 1;
-    to = 0;
   };
   features.apps.enable = true;
   features.deploy-rs.initiator.enable = true;

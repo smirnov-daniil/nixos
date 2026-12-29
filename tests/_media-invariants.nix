@@ -142,6 +142,7 @@ in
   assert bad.systemd.units."lidarr-metadataprofiles.service".enable;
   assert rejected "stay inside the music library";
   assert lib.hasInfix "-trackfs-lidarr/bin/Lidarr" local.systemd.services.lidarr.serviceConfig.ExecStart;
+  assert lib.hasInfix "--folder=Images" local.systemd.services.trackfs.serviceConfig.ExecStart;
   assert lib.elem "trackfs.service" local.systemd.services.lidarr.wants;
   assert !(lib.elem "trackfs.service" local.systemd.services.lidarr.bindsTo);
   assert rejected "nixflix.sonarr.config.hostConfig.port";

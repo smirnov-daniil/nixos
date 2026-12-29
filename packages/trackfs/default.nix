@@ -17,6 +17,7 @@
         mkdir -p "$out/share/trackfs"
         cp LICENSE.md trackfs/cuesheet.py "$out/share/trackfs/"
         cp ${./view.py} "$out/share/trackfs/view.py"
+        cp ${./default-folder} "$out/share/trackfs/default-folder"
         cp ${./catalog.py} "$out/share/trackfs/catalog.py"
         makeWrapper ${python}/bin/python3 "$out/bin/trackfs-catalog" \
           --prefix PATH : ${pkgs.lib.makeBinPath [pkgs.flac pkgs.ffmpeg-headless]} \

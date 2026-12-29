@@ -29,7 +29,7 @@ FILE "disc.wav" WAVE
     INDEX 01 00:01:01
 """
 view = Music(library, downloads)
-root = "/CUE Albums"
+root = "/" + view.folder
 assert not view.entries(root)
 cue.write_bytes(text.encode("cp1251"))
 (downloads / "plain.flac").write_bytes(original)
@@ -70,7 +70,7 @@ embedded.write_bytes(original)
 audio = FLAC(embedded)
 audio["cuesheet"] = text
 audio.save()
-assert set(view.entries("/")) == {*names, "normal.flac", "CUE Albums"}
+assert set(view.entries("/")) == {*names, "normal.flac", view.folder}
 (library / "linked-image.flac").hardlink_to(album)
 assert "linked-image.flac" not in view.entries("/")
 assert sorted(view.entries(root)) == names
@@ -124,12 +124,12 @@ for i, name in enumerate(names):
 record = catalog.prepare(library.resolve(), downloads.resolve(), Path("Artist/Album"), Path("wavpack/disc.wv"))
 assert len(record["artwork"]) == 1
 (catalogs / "album.json").write_text(json.dumps(record))
-(library / "CUE Albums").mkdir()
-(library / "CUE Albums/conflict").touch()
+(library / view.folder).mkdir()
+(library / view.folder / "conflict").touch()
 assert catalog.prepare(library.resolve(), downloads.resolve(), Path("Artist/Album"),
-                       Path("wavpack/disc.wv"), "-Images") == record
-(library / "CUE Albums/conflict").unlink()
-(library / "CUE Albums").rmdir()
+                       Path("wavpack/disc.wv"), "-" + view.folder) == record
+(library / view.folder / "conflict").unlink()
+(library / view.folder).rmdir()
 manual.rename(library / "previous")
 manual.mkdir()
 mapped = Music(library, downloads, catalogs.resolve())
@@ -141,7 +141,7 @@ for name, metadata in expected.items():
     mapped.release(path, fd)
     assert catalog.snapshot(audio) == metadata
 
-assert mapped.manifest() == dict(folder="CUE Albums", albums=["Artist/Album"], complete=True)
+assert mapped.manifest() == dict(folder=view.folder, albums=["Artist/Album"], complete=True)
 (library / "Images").mkdir()
 (catalogs / "a.json").write_text("{")
 (catalogs / "broken.json").write_text(json.dumps(dict(record, album="Artist/Missing")))
@@ -198,8 +198,9 @@ try:
     raise AssertionError
 except ValueError:
     pass
+(library / "Images/private.txt").unlink()
 (catalogs / "z.json").rename(catalogs / "album.json")
-for invalid in ["previous\0", "", ".", "../previous", "/outside", "CUE Albums/wavpack"]:
+for invalid in ["previous\0", "", ".", "../previous", "/outside", view.folder + "/wavpack"]:
     (catalogs / "manual.json").write_text(json.dumps({"wavpack": invalid}))
     bad = Music(library, downloads, catalogs)
     assert not bad.complete and not bad.manual

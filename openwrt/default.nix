@@ -19,7 +19,7 @@
   config =
     evaluated.config
     // {
-      features = removeAttrs evaluated.config.features ["sanctum-dns"];
+      features = removeAttrs evaluated.config.features ["sanctum"];
     };
   plan = config.networking.lan // {leaseHours = config.features.dhcp.leaseHours;};
   profile = import ../packages/rd05/_home-profile.nix {inherit lib plan config;};

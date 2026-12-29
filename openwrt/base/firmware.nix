@@ -7,6 +7,7 @@
   name = types.strMatching "[a-zA-Z0-9_-]+";
   required = ["dnsmasq" "dropbear" "firewall4" "luci" "ucert"];
 in {
+  config.firmware.packages = lib.mkBefore required;
   options = {
     hardware = lib.genAttrs ["target" "subtarget" "device"] (_: mkOption {type = name;});
     firmware = {

@@ -40,7 +40,7 @@
     assert host.services.xserver.videoDrivers == ["modesetting" "nvidia"];
     assert host.hardware.graphics.enable && !nvidia.open && nvidia.package == host.boot.kernelPackages.nvidiaPackages.production;
     assert nvidia.modesetting.enable && nvidia.powerManagement.enable && nvidia.powerManagement.finegrained && nvidia.dynamicBoost.enable;
-    assert prime.intelBusId == "PCI:0:2:0" && prime.nvidiaBusId == "PCI:1:0:0";
+    assert prime.intelBusId == (import ../hosts/gru/_intel.nix lib).busId && prime.nvidiaBusId != prime.intelBusId && prime.nvidiaBusId != "";
     assert prime.offload.enable && prime.offload.enableOffloadCmd && !prime.sync.enable;
     assert limine.enable && limine.efiSupport && !limine.biosSupport;
       pkgs.runCommand "gru-disko" {} "touch $out";

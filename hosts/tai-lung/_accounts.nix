@@ -57,13 +57,14 @@ in {
       }
     ];
     environment = {
-      sessionVariables.EDITOR = "kak";
+      editorPackage = lib.mkDefault pkgs.kakoune;
+      sessionVariables.EDITOR = baseNameOf (lib.getExe config.environment.editorPackage);
       systemPackages = with pkgs; [
         ghostty.terminfo
         git
         jujutsu
         jjui
-        kakoune
+        config.environment.editorPackage
       ];
     };
   };

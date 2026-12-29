@@ -54,11 +54,15 @@ in {
     sops.secrets.ttyd.restartUnits = ["${auth}.service"];
     assertions = [
       {
+        assertion = sanctum.nginx.enable;
+        message = "sanctum.ttyd requires sanctum.nginx.enable.";
+      }
+      {
         assertion = !service.reverseProxy && service.port == null && config.services.ttyd.passwordFile == null && config.services.ttyd.socket == socket;
         message = "sanctum.ttyd uses nginx authentication and a private Unix socket. Disable port and password overrides.";
       }
     ];
-    sanctum.nginx.enable = true;
+    sanctum.nginx.enable = lib.mkDefault true;
 
     services.nginx.virtualHosts = http.secure service.domain {
       extraConfig = http.access service.allowedNetworks;

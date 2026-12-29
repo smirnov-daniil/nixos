@@ -167,7 +167,7 @@ def size(source, index):
 class Music(Operations):
     use_ns = True
 
-    def __init__(self, library, downloads, catalogs=None, folder="CUE Albums"):
+    def __init__(self, library, downloads, catalogs=None, folder=catalog.DEFAULT_FOLDER):
         self.library = library.resolve(strict=True)
         self.downloads = downloads.resolve(strict=True)
         self.folder = folder
@@ -377,7 +377,7 @@ if __name__ == "__main__":
     parser.add_argument("downloads", type=Path)
     parser.add_argument("mount")
     parser.add_argument("--catalogs", type=Path)
-    parser.add_argument("--folder", default="CUE Albums")
+    parser.add_argument("--folder", default=catalog.DEFAULT_FOLDER)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--allow-other", action="store_true")
     args = parser.parse_args()

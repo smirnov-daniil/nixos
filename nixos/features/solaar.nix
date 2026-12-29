@@ -26,7 +26,6 @@
             keyboard = device;
             mouse = device;
             from = channel;
-            to = channel;
           };
         });
         default = null;

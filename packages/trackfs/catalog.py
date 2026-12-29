@@ -8,6 +8,9 @@ from pathlib import Path
 from mutagen.flac import FLAC, Picture
 
 
+DEFAULT_FOLDER = Path(__file__).with_name("default-folder").read_text(encoding="utf-8").removesuffix("\n")
+
+
 def snapshot(audio):
     stream = audio.info
     if not stream.md5_signature:
@@ -62,7 +65,7 @@ def validate_tracks(data, ranges):
                 decoded.add(key)
 
 
-def prepare(library, downloads, album, image, folder="CUE Albums"):
+def prepare(library, downloads, album, image, folder=DEFAULT_FOLDER):
     from view import Music, render, tracks
     view = Music(library, downloads, folder=folder)
     validate_album(album, view.folder)
@@ -105,7 +108,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for name in ("library", "downloads", "album", "image", "output"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--folder", default="CUE Albums")
+    parser.add_argument("--folder", default=DEFAULT_FOLDER)
     args = parser.parse_args()
     record = prepare(args.library.resolve(), args.downloads.resolve(), args.album, args.image, args.folder)
     with args.output.open("x", encoding="utf-8") as handle:

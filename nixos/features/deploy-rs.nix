@@ -31,7 +31,13 @@
       };
 
       config = lib.mkIf cfg.enable {
-        services.openssh.enable = true;
+        services.openssh.enable = lib.mkDefault true;
+        assertions = [
+          {
+            assertion = config.services.openssh.enable;
+            message = "The deploy-rs server requires services.openssh.enable.";
+          }
+        ];
         users.users.${cfg.user} = {
           extraGroups = ["wheel"];
           openssh.authorizedKeys.keys = cfg.authorizedKeys;

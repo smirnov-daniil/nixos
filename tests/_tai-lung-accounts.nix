@@ -32,13 +32,13 @@
       lib.optional ctx.access.wheel "wheel"
       ++ lib.optional (ctx.access.wheel && ctx.networking.networkmanager.enable) "networkmanager"
       ++ lib.optional (browsec.enable && lib.elem ctx.features.user-account.name browsec.operators) "browsec-operators";
-    tools = with pkgs; [ghostty.terminfo git jujutsu jjui kakoune];
+    tools = with pkgs; [ghostty.terminfo git jujutsu jjui ctx.environment.editorPackage];
   in
     assert owner.isNormalUser && owner.description == "${ctx.features.user-account.name}'s account";
     assert owner.openssh.authorizedKeys.keys == selected.admin;
     assert owner.extraGroups == groups;
     assert owner.shell == pkgs.bashInteractive && owner.packages == [];
-    assert ctx.environment.sessionVariables.EDITOR == "kak";
+    assert ctx.environment.sessionVariables.EDITOR == baseNameOf (lib.getExe ctx.environment.editorPackage);
     assert lib.filter (package: lib.elem package tools) ctx.environment.systemPackages == tools;
     assert operator.isNormalUser && operator.homeMode == "0700" && operator.hashedPassword == "!" && operator.extraGroups == [];
     assert (users ? ${deploy.user}) == deploy.enable;

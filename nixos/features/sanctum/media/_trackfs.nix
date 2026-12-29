@@ -33,7 +33,7 @@ in {
     enable = lib.mkEnableOption "a read-only track view of CUE albums";
     folder = lib.mkOption {
       type = lib.types.strMatching "[^/:\n]+";
-      default = "CUE Albums";
+      default = lib.removeSuffix "\n" (builtins.readFile ../../../../packages/trackfs/default-folder);
       description = "Reserved directory for CUE images from downloads.";
     };
     strictLidarr = lib.mkOption {

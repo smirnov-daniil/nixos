@@ -31,6 +31,7 @@
     evaluate = options: systemConfig [self.modules.nixos.environment {features.environment.enable = true;} options];
     installedTools = cfg: lib.filter (package: lib.elem package bundle.tools) cfg.environment.systemPackages;
     baseline = installedTools (systemConfig []);
+    systemTools = installedTools (systemConfig [self.modules.nixos.system {profiles.system.enable = true;}]);
     personal = systemConfig [self.modules.nixos.personal {profiles.personal.enable = true;}];
     standard = evaluate {};
     alice = evaluate {
@@ -42,7 +43,8 @@
       environment.bundleShell = pkgs.bashInteractive;
     };
     custom = evaluate {environment.shellPackage = pkgs.bashInteractive;};
-    login = standard.users.users.ds2.shell;
+    primary = cfg: cfg.users.users.${cfg.features.user-account.name};
+    login = (primary standard).shell;
     zsh = packages.environment.override {shell = packages.zsh;};
     alternate = bash.users.users.alice.shell;
     helixShell =
@@ -104,15 +106,16 @@
 
     checks.environment-bundle = assert login.drvPath == packages.environment.drvPath;
     assert !(personal.environment.variables ? EDITOR);
-    assert personal.users.users.ds2.shell.drvPath == login.drvPath;
+    assert (primary personal).shell.drvPath == login.drvPath;
     assert alice.users.users.alice.shell.drvPath == login.drvPath;
-    assert !(alice.users.users ? ds2);
+    assert standard.features.user-account.name == "alice" || !(alice.users.users ? ${standard.features.user-account.name});
     assert !alice.programs.nh.enable;
     assert alice.users.users.alice.extraGroups == ["video"];
     assert alternate.drvPath == (packages.environment.override {shell = pkgs.bashInteractive;}).drvPath;
     assert helixShell.drvPath == (zsh.override {editor = packages.helix;}).drvPath;
-    assert custom.users.users.ds2.shell == pkgs.bashInteractive;
+    assert (primary custom).shell == pkgs.bashInteractive;
     assert bash.users.users.alice.packages == [];
+    assert lib.all (tool: lib.elem tool systemTools) (import ../packages/_nix-tools.nix pkgs);
     assert installedTools alice == baseline;
     assert installedTools bash == baseline;
     assert zsh.shellPath == "/bin/zsh" && alternate.shellPath == "/bin/bash";

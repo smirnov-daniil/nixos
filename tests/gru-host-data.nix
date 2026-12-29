@@ -22,7 +22,7 @@
       && cfg.programs.niri.enable == (host.programs.niri.enable or false)
       && cfg.programs.umbriel.enable == (host.programs.umbriel.enable or false)
       && cfg.security.polkit.enablePkexecWrapper == (host.security.polkit.enablePkexecWrapper or false)
-      && cfg.features.solaar.user == cfg.features.user-account.name;
+      && cfg.features.solaar.user == (host.features.solaar.user or cfg.features.user-account.name);
     stripped = (evaluate minimal).config;
     invalidSwitch = change:
       !(builtins.tryEval (variant {features.solaar.switch = change;}).config.features.solaar.rules).success;
@@ -81,7 +81,7 @@
       programs.umbriel.enable = lib.mkForce true;
     };
     check = assert invalidSwitch {mouse = fixture.features.solaar.switch.keyboard;};
-    assert invalidSwitch {from = fixture.features.solaar.switch.to;};
+    assert lib.hasInfix "change-host, 0]" (variant {features.solaar.switch.from = 1;}).config.features.solaar.rules;
     assert matches data gru && matches minimal stripped;
     assert !stripped.features.display-mirror.enable && stripped.features.wireguard.interfaces == {};
     assert stripped.sops.secrets == {} && !stripped.programs.solaar.enable;
@@ -89,6 +89,7 @@
     assert !changed.zramSwap.enable && client changed false;
     assert lib.all checkOrder ["niri" "umbriel"];
     assert niriActive niri && noMirror manual && manual.desktop-session.niri.renderDrmDevice != null;
+    assert niri.desktop-session.niri.renderDrmDevice == (import ../hosts/gru/_intel.nix lib).render;
     assert noMirror switched && switched.desktop-session.niri.renderDrmDevice == null;
     assert niri.desktop.terminal.package == self.packages.${system}.ghostty;
     assert niri.desktop.browser == pkgs.chromium && niri.desktop-session.environment.BROWSER == lib.getExe pkgs.chromium;

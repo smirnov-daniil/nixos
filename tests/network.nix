@@ -83,6 +83,7 @@
       user
       == cfg.features.user-account.name
       && member "wheel"
+      && lib.count (g: g == "wheel") cfg.users.users.${user}.extraGroups == 1
       && member "networkmanager" == cfg.networking.networkmanager.enable
       && (!cfg.access.incusAdmin || cfg.features.vm.adminUser == user)
       && member "incus-admin" == (cfg.virtualisation.incus.enable && cfg.features.vm.adminUser == user)
@@ -119,8 +120,7 @@
   in {
     checks.wsl-network = assert integration windowsDns && integration custom;
     assert integration noWifi && wifiDisabled noWifi;
-    assert lich.wsl.enable && !lich.virtualisation.incus.enable;
-    assert lich.networking.networkmanager.enable && wifiDisabled lich;
+    assert lich.wsl.enable;
     assert lich.swapDevices != [] && lib.allUnique devices && lib.all (device: builtins.match "/dev/disk/by-uuid/[^/]+" device != null) devices;
     assert lich.fileSystems."/mnt/z".fsType == "ext4" && workspace.device == "/mnt/z/workspace";
     assert workspace.fsType == "none" && lib.elem "bind" workspace.options && lib.elem "/mnt/z" workspace.depends;

@@ -29,11 +29,12 @@
     };
     options.environment.shellPackage = lib.mkOption {
       type = lib.types.package;
-      default = environment.override {
-        shell = config.environment.bundleShell;
-        editor = config.environment.editorPackage;
-        fullname = config.environment.vcsAuthor;
-      };
+      default = environment.override ({
+          shell = config.environment.bundleShell;
+          editor = config.environment.editorPackage;
+          fullname = config.environment.vcsAuthor;
+        }
+        // lib.optionalAttrs config.programs.nh.enable {nh = config.programs.nh.package;});
       description = "Complete login shell package. An explicit value bypasses the CLI bundle.";
     };
 

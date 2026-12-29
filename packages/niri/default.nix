@@ -26,10 +26,8 @@
       inherit (shared) cursor keyboard terminalExecArgs audioPackage;
       webApps = shared.webApps config.browserPackage;
       telegramPackage = shared.apps.telegram;
-      extraBinds = lib.mkOption {
-        type = lib.types.attrsOf lib.types.anything;
-        default = {};
-      };
+      inherit (import ./_options.nix lib) renderDrmDevice;
+      extraBinds = (import ./_options.nix lib).binds;
       terminal = lib.mkOption {
         type = lib.types.nonEmptyStr;
         default = lib.getExe selfpkgs.terminal;
@@ -52,10 +50,7 @@
       default = [];
       description = "Extra commands/packages to spawn at niri startup.";
     };
-    options.renderDrmDevice = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
-      default = null;
-    };
+
     config = {
       # The quickshell bar/launcher/notifications are part of the desktop.
       autostart = desktop.startup;

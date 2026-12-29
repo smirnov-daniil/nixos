@@ -17,7 +17,7 @@ in {
     })
     inputs.sops-nix.nixosModules.default
   ];
-  desktop-session.niri.renderDrmDevice = lib.mkIf niri "/dev/dri/by-path/pci-0000:00:02.0-render";
+  desktop-session.niri.renderDrmDevice = lib.mkIf niri (lib.mkDefault (import ./_intel.nix lib).render);
   features.display-mirror.enable = lib.mkDefault niri;
 
   # Reaches tai-lung over the tailnet; inbound ports at its ISP are filtered.

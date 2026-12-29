@@ -189,6 +189,10 @@ in {
     assertions =
       [
         {
+          assertion = sanctum.nginx.enable;
+          message = "sanctum.skinem requires sanctum.nginx.enable.";
+        }
+        {
           assertion = !service.reverseProxy && environment.WEBHOOK_PORT == toString cfg.webhookPort && environment.SKINEM_PUBLIC_ORIGIN == service.url;
           message = "skinem: configure the public URL and webhook port via domain, nginx.httpsPort and webhookPort.";
         }
@@ -211,7 +215,7 @@ in {
       ]
       ++ lib.optional cfg.localDatabase pg.socketCheck;
     system.switch.inhibitors = lib.mkIf cfg.localDatabase pg.inhibitors;
-    sanctum.nginx.enable = true;
+    sanctum.nginx.enable = lib.mkDefault true;
     sanctum.tcpPorts = {
       "skinem.grpc" = [cfg.grpcPort];
       "skinem.gateway" = [cfg.gatewayPort];

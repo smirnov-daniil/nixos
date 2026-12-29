@@ -5,6 +5,7 @@
     ...
   }: let
     inherit (config.access) wheel;
+    wslGrantsWheel = (config.wsl.enable or false) && config.wsl.defaultUser == name;
     inherit (config.features.user-account) name;
   in {
     imports = [self.modules.nixos.user-account];
@@ -19,7 +20,7 @@
         }
       ];
       users.users = lib.mkIf wheel {
-        ${name}.extraGroups = lib.mkAfter (["wheel"] ++ lib.optional config.networking.networkmanager.enable "networkmanager");
+        ${name}.extraGroups = lib.mkAfter (lib.optional (!wslGrantsWheel) "wheel" ++ lib.optional config.networking.networkmanager.enable "networkmanager");
       };
     };
   };
