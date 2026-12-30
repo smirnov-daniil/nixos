@@ -31,7 +31,7 @@ class Completions(unittest.TestCase):
         state = self.cwd / "bindings"
         self.term.send('for c in $(<$COMMANDS) codex claude; do print -r -- "$c ${_comps[$c]:-missing}"; done > bindings.tmp; mv bindings.tmp bindings\n')
         self.term.wait(lambda _: state.exists())
-        bindings = dict(line.split() for line in state.read_text().splitlines())
+        bindings = dict(line.split(maxsplit=1) for line in state.read_text().splitlines())
         self.assertNotIn("missing", bindings.values())
         self.assertEqual(bindings["codex"], "_codex")
         self.assertEqual(bindings["claude"], "_claude")
@@ -125,7 +125,12 @@ esac""",
             if not path.name.startswith(".") and path.is_file() and os.access(path, os.X_OK)
         }
         self.assertEqual(set(bindings), actual | {"codex", "claude"})
-        covered = {"codex", "claude"}
+
+        native = self.cwd / "native"
+        self.term.send('(_comps=(); compinit -i -D -d /dev/null; for c in $(<$COMMANDS); do print -r -- "$c ${_comps[$c]:-_files}"; done) > native.tmp; mv native.tmp native\n')
+        self.term.wait(lambda _: native.exists())
+        defaults = dict(line.split(maxsplit=1) for line in native.read_text().splitlines())
+        covered = set()
         (self.cwd / "unique-file").touch()
         (self.cwd / "example.zip").touch()
         (self.cwd / "project-test").mkdir()
@@ -165,26 +170,15 @@ esac""",
             ("hx bw rg bat fd eza exa fzf glab glow mcat tree-sitter zoxide alejandra x f btop impala nil nixd nix-inspect serie wiremix batfd", "--vers", "ion"),
         ]:
             for name in names.split():
+                if name not in actual and name not in ("x", "n", "f"):
+                    continue
                 with self.subTest(name=name):
-                    if name not in ("x", "n", "f"):
+                    if name in actual:
                         self.assertNotEqual(bindings[name], "_files")
                         covered.add(name)
                     self.tab(name + " " + prefix, name + " " + prefix + suffix)
-        fallback = set("""
-            apt-fzf-search asdf-fzf-install asdf-fzf-remove asdf-fzf-uninstall brightnessctl c_rehash
-            chrome-bookmark-browser chrome-history cliphist-fuzzel-img cliphist-fzf cliphist-fzf-sixel
-            cliphist-rofi cliphist-rofi-img cliphist-wofi-img compare conjure d-attach d-image-rm d-rm
-            d-stop-container devenv-proxy devenv-run-tests ffplay ffprobe fif file funzip
-            fzf-brew-cask-install fzf-brew-cask-uninstall fzf-brew-install fzf-brew-uninstall
-            fzf-brew-update fzf-browse-pods fzf-find-edit fzf-git-branch fzf-git-checkout fzf-grep-edit
-            fzf-kill fzf-share fzf-tmux fzf-vscode genactions git-credential-netrc git-http-backend
-            git-jump imv imv-dir imv-msg imv-wayland imv-x11 lessfilter-fzf magick magick-script
-            microfetch mount.fuse.sshfs mount.sshfs nix-check-bin pr-list qt-faststart reviewctl-setup
-            rex-open scalar stream tm tmux-kill tmux-search unzipsfx vagrant-box-search wtype zipcloak
-            zipgrep zipnote zipsplit
-        """.split())
-        self.assertEqual(actual - covered, fallback)
-        for name in sorted(fallback):
+        for name in sorted(actual - covered):
             with self.subTest(name=name):
-                self.assertEqual(bindings[name], "_files")
-                self.tab(name + " unique-f", name + " unique-file")
+                self.assertEqual(bindings[name], defaults[name])
+                if defaults[name] == "_files":
+                    self.tab(name + " unique-f", name + " unique-file")

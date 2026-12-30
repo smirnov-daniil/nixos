@@ -6,7 +6,26 @@
   perSystem = {pkgs, ...}: let
     inherit (self.openwrtConfigurations) slade;
     data = import ../hosts/slade;
+    lan = {
+      hostname = "slade";
+      subnet = 41;
+      dhcpStart = 6;
+      dhcpLimit = 249;
+      leaseHours = 12;
+      spare = 5;
+      hosts = {
+        tai-lung = {
+          address = 2;
+          mac = "02:00:00:00:00:02";
+        };
+        gru = {
+          address = 3;
+          mac = "02:00:00:00:00:03";
+        };
+      };
+    };
     fixture = {
+      networking.lan = lib.mkOverride 60 lan;
       firmware.configHash = data.firmware.configHash;
       features = {
         inherit (data.features) wifi ssh;
@@ -46,7 +65,7 @@
           domain = "example.org";
           services = {
             public = service "public";
-            private = service "private" // {allowedNetworks = ["192.0.2.0/24" slade.plan.cidr];};
+            private = service "private" // {allowedNetworks = ["192.0.2.0/24" (mkPlan lan).cidr];};
             disabled = service "disabled" // {enable = false;};
             missing = service "missing";
           };
@@ -82,7 +101,7 @@
           host = lib.mkForce "unknown";
         };
       }
-      {networking.lan = lib.mkForce (slade.plan // {gateway = "192.168.42.1";});}
+      {networking.lan = lib.mkForce ((mkPlan lan) // {gateway = "192.168.42.1";});}
       {features.dns.overrides."example.org" = "unknown";}
       {features.dns.overrides."bad'.example.org" = "gru";}
       {features.dns.overrides."*.example.org" = "gru";}
@@ -101,9 +120,12 @@
       {firmware.packages = lib.mkForce ["dropbear"];}
     ];
     mkPlan = import ../lib/lan-plan.nix {inherit lib;};
+    rendersLan = router:
+      lib.hasInfix "option ipaddr '${router.plan.gateway}'" router.profile.network
+      && lib.all (host: lib.hasInfix "option mac '${host.mac}'\n  option ip '${host.ip}'" router.profile.dhcp) (lib.attrValues router.plan.hosts);
     alternate = dnsFixture nginx {
       features.sanctum.forwardWeb = true;
-      networking.lan = lib.mkForce (mkPlan ((import ../profiles/home-lan.nix) // {subnet = 42;}));
+      networking.lan = lib.mkForce (mkPlan (lan // {subnet = 42;}));
       features.dns.overrides."work.example.org" = "gru";
     };
     forward = server:
@@ -136,7 +158,7 @@
     assert (forward nginx).config.features.dns.overrides == {};
     assert (forward nginx).config.features.firewall.forwards.tai-lung.tcp == [8080 9443];
     assert !(builtins.tryEval (forward (nginx // {enable = false;}))).success;
-    assert lib.hasInfix "option name 'extra.example.org'\n  option ip '${slade.plan.hosts.gru.ip}'" changed.profile.dhcp;
+    assert lib.hasInfix "option name 'extra.example.org'\n  option ip '${changed.plan.hosts.gru.ip}'" changed.profile.dhcp;
     assert let
       cfg = data.features.sanctum or {};
       server = self.nixosConfigurations.${cfg.host}.config.sanctum;
@@ -147,9 +169,9 @@
     assert lib.hasInfix "option ssid 'fixture'" changed.profile.wireless;
     assert lib.hasInfix "option domain 'house'" changed.profile.dhcp;
     assert lib.hasInfix "option leasetime '8h'" changed.profile.dhcp;
-    assert lib.hasInfix "option dest_ip '${slade.plan.hosts.gru.ip}'" changed.profile.firewall;
+    assert lib.hasInfix "option dest_ip '${changed.plan.hosts.gru.ip}'" changed.profile.firewall;
     assert lib.hasInfix "option dest_port '10000'" changed.profile.firewall;
-    assert changed.profile.network == slade.profile.network;
+    assert changed.profile.network == withoutDNS.profile.network;
     assert alternate.plan.cidr == "192.168.42.0/24";
     assert !(alternate.config.features.dns.overrides ? "private.example.org");
     assert lib.hasInfix "option name 'public.example.org'\n  option ip '${alternate.plan.hosts.tai-lung.ip}'" alternate.profile.dhcp;
@@ -157,7 +179,7 @@
     assert alternate.plan.spare == "192.168.42.5";
     assert alternate.plan.hosts.gru.ip == "192.168.42.3";
     assert alternate.plan.hosts.tai-lung.ip == "192.168.42.2";
-    assert lib.hasInfix "option ipaddr '${alternate.plan.gateway}'" alternate.profile.network;
+    assert lib.all rendersLan [slade changed alternate];
     assert lib.hasInfix "option name 'work.example.org'\n  option ip '${alternate.plan.hosts.gru.ip}'" alternate.profile.dhcp;
     assert lib.hasInfix "option dest_ip '${alternate.plan.hosts.tai-lung.ip}'" alternate.profile.firewall;
       pkgs.runCommand "openwrt-slade-check" {} ''

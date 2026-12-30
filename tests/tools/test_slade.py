@@ -38,12 +38,28 @@ class SladeTests(unittest.TestCase):
     def upgrade(self, apply):
         slade.upgrade('192.168.31.1', self.profile, self.image, apply)
 
+    def assert_rejected(self, action, host, env, message):
+        with (
+            patch.dict(slade.os.environ, env, clear=True),
+            patch.object(slade.socket, 'gethostname', return_value=host),
+            patch('sys.argv', ['deploy.py', *action]),
+            patch.object(slade, 'receiver') as receiver,
+            patch('sys.stderr') as error,
+            self.assertRaises(SystemExit),
+        ):
+            slade.main()
+        receiver.assert_not_called()
+        self.assertIn(message, str(error.write.call_args_list))
+
     def test_gru_only(self):
         for action in (['settings'], ['settings', '--apply'], ['upgrade', 'image']):
-            with patch.object(slade.socket, 'gethostname', return_value='other'), patch('sys.argv', ['deploy.py', *action]), patch.object(slade, 'receiver') as receiver, patch('sys.stderr') as error, self.assertRaises(SystemExit):
-                slade.main()
-            receiver.assert_not_called()
-            self.assertIn('run on Gru', str(error.write.call_args_list))
+            self.assert_rejected(action, 'other', {}, 'run on Gru')
+
+    def test_ci_blocks_deployment_on_gru(self):
+        for flag in ('CI', 'GITHUB_ACTIONS'):
+            for action in (['settings'], ['settings', '--apply'], ['upgrade', 'image', '--apply']):
+                with self.subTest(flag=flag, action=action):
+                    self.assert_rejected(action, 'gru', {flag: 'true'}, 'deployment is disabled in CI')
 
     def test_direct_ssh(self):
         command = slade.router_command('192.168.31.1', False, 'true')
