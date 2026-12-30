@@ -21,6 +21,9 @@ PopupPanel {
         return ClipboardStore.entries.filter(entry => entry.preview.toLowerCase().includes(needle));
     }
 
+    property bool expanded: false
+    onFilteredEntriesChanged: selectedIndex = Math.min(selectedIndex, Math.max(0, filteredEntries.length - 1))
+
     function choose(entry) {
         if (!entry)
             return;
@@ -39,10 +42,11 @@ PopupPanel {
     onShownChanged: {
         if (!shown)
             return;
+        expanded = false;
         input.text = "";
         selectedIndex = 0;
         ClipboardStore.refresh();
-        Qt.callLater(() => input.forceActiveFocus());
+        Qt.callLater(() => input.start());
     }
 
     Column {
@@ -72,7 +76,7 @@ PopupPanel {
                     }
                 }
 
-                TextInput {
+                SearchInput {
                     id: input
                     anchors {
                         fill: parent
@@ -88,6 +92,7 @@ PopupPanel {
                         root.query = text;
                         root.selectedIndex = 0;
                     }
+                    Keys.onTabPressed: root.expanded = !root.expanded
                     Keys.onUpPressed: root.move(-1)
                     Keys.onDownPressed: root.move(1)
                     Keys.onReturnPressed: root.choose(root.filteredEntries[root.selectedIndex])
@@ -97,7 +102,8 @@ PopupPanel {
                         if (entry)
                             ClipboardStore.remove(entry);
                     }
-                    Keys.onEscapePressed: root.close()
+                    onDismissed: root.close()
+                    onNavigate: delta => root.move(delta)
                 }
             }
 
@@ -124,6 +130,14 @@ PopupPanel {
         }
 
         Text {
+            id: hints
+            text: "Tab preview   Enter copy   Delete remove"
+            color: Theme.muted
+            font.pixelSize: 12
+            font.family: Theme.fontFamily
+        }
+
+        Text {
             visible: !ClipboardStore.loading && root.filteredEntries.length === 0
             text: "Clipboard is empty"
             color: Theme.muted
@@ -131,10 +145,25 @@ PopupPanel {
             font.family: Theme.fontFamily
         }
 
+        Text {
+            visible: root.expanded
+            width: parent.width
+            height: 108
+            textFormat: Text.PlainText
+            text: root.filteredEntries[root.selectedIndex]?.preview || ""
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+            elide: Text.ElideRight
+            maximumLineCount: 6
+        }
+
         ListView {
             id: list
             width: parent.width
-            height: parent.height - 46
+            visible: count > 0
+            height: parent.height - 56 - hints.height - (root.expanded ? 118 : 0)
             clip: true
             spacing: 6
             model: root.filteredEntries
@@ -148,7 +177,7 @@ PopupPanel {
                 width: list.width
                 height: 48
                 radius: 8
-                color: index === root.selectedIndex ? Theme.highlight : Theme.surface
+                color: index === root.selectedIndex ? Theme.highlight : "transparent"
 
                 Text {
                     anchors {
@@ -157,6 +186,7 @@ PopupPanel {
                         rightMargin: 36
                     }
                     verticalAlignment: Text.AlignVCenter
+                    textFormat: Text.PlainText
                     text: row.modelData.preview
                     color: Theme.foreground
                     font.pixelSize: 11
@@ -193,7 +223,7 @@ PopupPanel {
                         bottom: parent.bottom
                     }
                     hoverEnabled: true
-                    onEntered: root.selectedIndex = row.index
+                    onPositionChanged: root.selectedIndex = row.index
                     onClicked: root.choose(row.modelData)
                 }
             }

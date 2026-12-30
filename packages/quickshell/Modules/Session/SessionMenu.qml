@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Common
 import qs.Services
+import qs.Widgets
 
 // Fullscreen session menu: lock / logout / suspend / hibernate / poweroff /
 // reboot. Click a tile or press its key.
@@ -13,14 +14,16 @@ PanelWindow {
     required property var lockScreen
 
     property bool shown: false
+    property int selected: 0
+    onShownChanged: selected = 0
 
     readonly property var actions: [
-        {key: "l", label: "Lock", glyph: "󰌾", lock: true},
-        {key: "e", label: "Logout", glyph: "󰗽", command: ["loginctl", "terminate-session", Quickshell.env("XDG_SESSION_ID") || "self"]},
-        {key: "u", label: "Suspend", glyph: "󰤄", lock: true, sleep: "suspend"},
-        {key: "h", label: "Hibernate", glyph: "󰋊", lock: true, sleep: "hibernate"},
-        {key: "s", label: "Shutdown", glyph: "󰐥", command: ["systemctl", "poweroff"]},
-        {key: "r", label: "Reboot", glyph: "󰜉", command: ["systemctl", "reboot"]}
+        {key: "a", label: "Lock", glyph: "system-lock-screen", lock: true},
+        {key: "e", label: "Logout", glyph: "system-log-out", command: ["loginctl", "terminate-session", Quickshell.env("XDG_SESSION_ID") || "self"]},
+        {key: "u", label: "Suspend", glyph: "system-suspend", lock: true, sleep: "suspend"},
+        {key: "b", label: "Hibernate", glyph: "system-hibernate", lock: true, sleep: "hibernate"},
+        {key: "s", label: "Shutdown", glyph: "system-shutdown", command: ["systemctl", "poweroff"]},
+        {key: "r", label: "Reboot", glyph: "system-reboot", command: ["systemctl", "reboot"]}
     ]
 
     function toggle() {
@@ -56,6 +59,16 @@ PanelWindow {
                 root.shown = false;
                 return;
             }
+            if ([Qt.Key_H, Qt.Key_J, Qt.Key_K, Qt.Key_L].includes(event.key)) {
+                const delta = event.key === Qt.Key_H || event.key === Qt.Key_K ? -1 : 1;
+                root.selected = (root.selected + delta + root.actions.length) % root.actions.length;
+                event.accepted = true;
+                return;
+            }
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.run(root.actions[root.selected]);
+                return;
+            }
             const action = root.actions.find(a => a.key === event.text.toLowerCase());
             if (action)
                 root.run(action);
@@ -73,7 +86,18 @@ PanelWindow {
         onClicked: root.shown = false
     }
 
+    Text {
+        anchors.top: grid.bottom
+        anchors.topMargin: 16
+        anchors.horizontalCenter: parent.horizontalCenter
+        text: "h/j/k/l select   Enter confirm   Esc close"
+        color: Theme.foreground
+        font.pixelSize: 12
+        font.family: Theme.fontFamily
+    }
+
     GridLayout {
+        id: grid
         anchors.centerIn: parent
         width: Math.min(parent.width * 0.75, 900)
         height: Math.min(parent.height * 0.5, 150)
@@ -86,24 +110,24 @@ PanelWindow {
             Rectangle {
                 id: tile
 
+                required property int index
                 required property var modelData
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 10
-                color: tileArea.containsMouse ? Theme.highlight : "transparent"
+                color: tile.index === root.selected ? Theme.highlight : "transparent"
                 border.width: 1
-                border.color: tileArea.containsMouse ? Theme.accent : Theme.highlight
+                border.color: tile.index === root.selected ? Theme.accent : Theme.highlight
 
                 Column {
                     anchors.centerIn: parent
                     spacing: 8
 
-                    Text {
-                        text: tile.modelData.glyph
+                    ActionIcon {
+                        name: tile.modelData.glyph
                         color: Theme.primary
-                        font.pixelSize: 34
-                        font.family: Theme.fontFamily
+                        size: 36
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
 
@@ -119,7 +143,7 @@ PanelWindow {
                     Text {
                         text: "[" + tile.modelData.key + "]"
                         color: Theme.muted
-                        font.pixelSize: 10
+                        font.pixelSize: 12
                         font.family: Theme.fontFamily
                         anchors.horizontalCenter: parent.horizontalCenter
                     }
@@ -129,6 +153,7 @@ PanelWindow {
                     id: tileArea
                     anchors.fill: parent
                     hoverEnabled: true
+                    onPositionChanged: root.selected = tile.index
                     onClicked: root.run(tile.modelData)
                 }
             }

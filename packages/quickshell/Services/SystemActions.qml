@@ -14,6 +14,32 @@ Singleton {
 
     readonly property var actions: JSON.parse(actionsFile.text() || "{}")
     property bool idleInhibited: false
+    onIdleInhibitedChanged: {
+        if (!idleInhibited)
+            awakeTimer.stop();
+    }
+
+    readonly property bool timedAwake: awakeTimer.running
+    property double awakeUntil: 0
+
+    function setAwake(enabled, minutes) {
+        awakeTimer.stop();
+        idleInhibited = enabled;
+        if (enabled && minutes > 0) {
+            awakeTimer.interval = minutes * 60000;
+            awakeUntil = Date.now() + awakeTimer.interval;
+            awakeTimer.start();
+        }
+    }
+
+    function toggleAwakeTimer() {
+        setAwake(!idleInhibited, 30);
+    }
+
+    Timer {
+        id: awakeTimer
+        onTriggered: root.idleInhibited = false
+    }
     property bool nightLight: false
     property int nightTemperature: 4000
     property bool recording: false

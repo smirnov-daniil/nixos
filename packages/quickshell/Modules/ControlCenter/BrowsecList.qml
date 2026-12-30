@@ -49,6 +49,16 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         keyNavigationEnabled: true
+        readonly property string hint: root.selectable ? "j/k rows   Enter select   Esc back" : "j/k rows   Esc back"
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_J && currentIndex < count - 1)
+                incrementCurrentIndex();
+            else if (event.key === Qt.Key_K && currentIndex > 0)
+                decrementCurrentIndex();
+            else
+                return;
+            event.accepted = true;
+        }
         Keys.onReturnPressed: root.choose(currentIndex)
         Keys.onEnterPressed: root.choose(currentIndex)
         model: {

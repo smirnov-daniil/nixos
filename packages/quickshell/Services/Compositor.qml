@@ -155,6 +155,12 @@ Singleton {
             if (data.window.is_focused)
                 windows = windows.map(window => Object.assign({}, window, {is_focused: window.id === data.window.id}));
             break;
+        case "WindowLayoutsChanged": {
+            const layouts = new Map(data.changes);
+            windows = windows.map(w => layouts.has(w.id)
+                ? Object.assign({}, w, {layout: layouts.get(w.id)}) : w);
+            break;
+        }
         case "WindowClosed":
             windows = windows.filter(window => window.id !== data.id);
             break;

@@ -39,6 +39,11 @@ function connectWifi(process, ssid, password) {
     return true;
 }
 
+function connectedDevice(text) {
+    const devices = text.split("\n").filter(line => line.startsWith("wifi:connected:"));
+    return devices.length === 1 ? fields(devices[0], 3)[2] : "";
+}
+
 function status(text) {
     const lines = text.split("\n").filter(line => line !== "");
     const state = {

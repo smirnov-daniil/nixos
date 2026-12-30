@@ -3,7 +3,7 @@ import qs.Common
 
 Text {
     color: Theme.muted
-    font.pixelSize: 10
+    font.pixelSize: 12
     font.family: Theme.fontFamily
     font.bold: true
 }

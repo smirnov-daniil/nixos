@@ -5,6 +5,8 @@ import qs.Common
 Item {
     id: root
 
+    property string displayValue: Math.round(value * 100) + "%"
+    property string hint: "h/l adjust"
     property string glyph: ""
     property real value: 0 // 0..1
     property color fillColor: Theme.accent
@@ -12,14 +14,35 @@ Item {
     signal moved(real value)
 
     implicitHeight: 26
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Slider
+    Accessible.name: glyph + " " + displayValue
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_H || event.key === Qt.Key_Left)
+            moved(Math.max(0, value - 0.05));
+        else if (event.key === Qt.Key_L || event.key === Qt.Key_Right)
+            moved(Math.min(1, value + 0.05));
+        else
+            return;
+        event.accepted = true;
+    }
+
+    ActionIcon {
+        id: icon
+        name: root.glyph
+        color: Theme.foreground
+        size: 15
+        anchors.verticalCenter: parent.verticalCenter
+    }
 
     Text {
-        id: icon
-        text: root.glyph
-        color: Theme.foreground
-        font.pixelSize: 15
-        font.family: Theme.fontFamily
+        id: readout
+        anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
+        text: root.displayValue
+        font.family: Theme.fontFamily
+        font.pixelSize: 12
+        color: root.activeFocus ? Theme.success : Theme.foreground
     }
 
     Rectangle {
@@ -27,12 +50,13 @@ Item {
         anchors {
             left: icon.right
             leftMargin: 10
-            right: parent.right
+            right: readout.left
+            rightMargin: 12
             verticalCenter: parent.verticalCenter
         }
         height: 8
         radius: 4
-        color: Theme.highlight
+        color: root.activeFocus ? Theme.foreground : Theme.highlight
 
         Rectangle {
             anchors {

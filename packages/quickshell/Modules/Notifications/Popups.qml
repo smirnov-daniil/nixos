@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Services.Notifications
 import qs.Common
 import qs.Services
+import qs.Widgets
 
 // Notification popups, top-right of the focused screen.
 PanelWindow {
@@ -77,19 +78,14 @@ PanelWindow {
                     }
                     spacing: 10
 
-                    Image {
+                    AppIcon {
                         id: icon
                         width: 32
                         height: 32
-                        visible: source.toString() !== ""
-                        asynchronous: true
-                        source: {
-                            if (popup.modelData.image !== "")
-                                return popup.modelData.image;
-                            if (popup.modelData.appIcon !== "")
-                                return Quickshell.iconPath(popup.modelData.appIcon, "dialog-information");
-                            return "";
-                        }
+                        imageUrl: popup.modelData.image || ""
+                        iconName: popup.modelData.appIcon || ""
+                        appId: popup.modelData.appName || ""
+                        fallback: "dialog-information"
                     }
 
                     Column {

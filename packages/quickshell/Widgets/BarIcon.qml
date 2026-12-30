@@ -31,12 +31,11 @@ Item {
         anchors.centerIn: parent
         spacing: 0
 
-        Text {
-            text: root.glyph
+        ActionIcon {
+            name: root.glyph
             color: root.color
-            font.pixelSize: root.size
-            font.family: Theme.fontFamily
-            font.bold: root.bold
+            size: root.size
+            bold: root.bold
             anchors.horizontalCenter: parent.horizontalCenter
         }
 

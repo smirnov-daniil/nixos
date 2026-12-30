@@ -14,9 +14,9 @@ Rectangle {
 
     height: detail ? 44 : 32
     radius: 8
-    color: active ? Theme.accent : highlighted || mouse.containsMouse ? Theme.highlight : Theme.surface
+    color: active ? Theme.success : highlighted || mouse.containsMouse ? Theme.highlight : Theme.surface
     opacity: enabled ? 1 : 0.55
-    border.color: activeFocus ? Theme.primary : "transparent"
+    border.color: activeFocus ? Theme.foreground : "transparent"
     activeFocusOnTab: true
     Keys.onSpacePressed: clicked()
     Keys.onReturnPressed: clicked()
@@ -34,7 +34,7 @@ Rectangle {
             textFormat: Text.PlainText
             color: button.active ? Theme.background : button.danger ? Theme.danger : Theme.foreground
             font.family: Theme.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.bold: button.active
             horizontalAlignment: button.detail ? Text.AlignLeft : Text.AlignHCenter
             elide: Text.ElideMiddle
@@ -48,7 +48,7 @@ Rectangle {
             textFormat: Text.PlainText
             color: button.active ? Theme.background : Theme.base04
             font.family: Theme.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: 11
             elide: Text.ElideMiddle
         }
     }

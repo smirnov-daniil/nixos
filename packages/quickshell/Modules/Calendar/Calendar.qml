@@ -8,7 +8,7 @@ PopupPanel {
     id: root
 
     panelWidth: 280
-    panelHeight: 300
+    panelHeight: 318
 
     property date today: new Date()
     property date viewDate: new Date()
@@ -41,6 +41,18 @@ PopupPanel {
         if (shown) {
             today = new Date();
             viewDate = new Date();
+        }
+    }
+
+    contentItem {
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_H || event.key === Qt.Key_Left)
+                root.shiftMonth(-1);
+            else if (event.key === Qt.Key_L || event.key === Qt.Key_Right)
+                root.shiftMonth(1);
+            else
+                return;
+            event.accepted = true;
         }
     }
 
@@ -138,7 +150,7 @@ PopupPanel {
                         width: 26
                         height: 26
                         radius: 13
-                        color: Theme.accent
+                        color: Theme.success
                         anchors.centerIn: parent
                     }
 
@@ -154,6 +166,13 @@ PopupPanel {
                     }
                 }
             }
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "h/l month   Esc close"
+            color: Theme.muted
+            font.pixelSize: 12
+            font.family: Theme.fontFamily
         }
     }
 }

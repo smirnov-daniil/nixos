@@ -5,7 +5,6 @@ import qs.Services
 Column {
     id: root
 
-    required property int halfWidth
     required property var adapter
     property string pendingSsid: ""
     signal openRouting()
@@ -24,90 +23,93 @@ Column {
     width: parent.width
     spacing: 8
 
-    Grid {
-        width: parent.width
-        columns: 2
-        spacing: 8
-
-        ToggleChip {
-            width: root.halfWidth
-            glyph: Network.statusIcon
-            text: Network.wifiEnabled ? (Network.ssid || "Wifi") : "Wifi off"
-            active: Network.wifiEnabled
-            onToggled: Network.toggleWifi()
+    SwitchRow {
+        glyph: "network-flightmode-on"
+        label: "Airplane mode"
+        selected: !Network.networkingEnabled
+        onActivated: {
+            root.clearPrompt();
+            Network.toggleNetworking();
+            if (root.adapter && !Network.networkingEnabled)
+                root.adapter.enabled = false;
         }
+    }
 
-        ToggleChip {
-            width: root.halfWidth
-            glyph: "󰀝"
-            text: "Airplane"
-            active: !Network.networkingEnabled
-            onToggled: {
-                Network.toggleNetworking();
-                if (root.adapter && !Network.networkingEnabled)
-                    root.adapter.enabled = false;
+    SwitchRow {
+        glyph: "network-wireless"
+        label: "Wi-Fi"
+        enabled: Network.networkingEnabled
+        selected: Network.wifiEnabled
+        onActivated: {
+            root.clearPrompt();
+            Network.toggleWifi();
+            if (Network.wifiEnabled)
+                Network.scan();
+        }
+    }
+
+    SectionLabel {
+        visible: Network.ethernetConnected
+        text: "✓ Ethernet connected"
+    }
+
+    SettingsRow {
+        visible: Network.wifiEnabled
+        enabled: !Network.scanning && !Network.connecting
+        label: Network.scanning ? "Scanning…" : Network.connecting ? "Connecting…" : "Scan for networks"
+        detail: "r"
+        hint: "Enter rescan"
+        onActivated: Network.scan()
+    }
+
+    Repeater {
+        model: ["Connected", "Saved", "Available"]
+        Column {
+            id: group
+            required property string modelData
+            required property int index
+            width: parent.width
+            spacing: 4
+            visible: Network.wifiEnabled && networks.count > 0
+
+            SectionLabel { text: group.modelData }
+
+            Repeater {
+                id: networks
+                model: Network.networks.filter(n => (n.ssid === Network.ssid ? 0 : n.known ? 1 : 2) === group.index)
+                DeviceRow {
+                    required property var modelData
+                    enabled: !Network.connecting && !Network.changing
+                    selected: group.index === 0
+                    label: modelData.ssid
+                    detail: (selected ? "✓ " : "") + modelData.signal + "%"
+                    description: label + " · " + (modelData.secured ? "Secured" : "Open") + (modelData.known ? " · Saved" : "")
+                    action: selected ? "disconnect" : "connect"
+                    onActivated: {
+                        root.clearPrompt();
+                        if (selected)
+                            Network.disconnectWifi();
+                        else if (modelData.secured && !modelData.known)
+                            root.requestPassword(label);
+                        else
+                            Network.connect(label, "");
+                    }
+                }
             }
         }
     }
 
     SectionLabel {
-        text: Network.scanning ? "WIFI · scanning…" : "WIFI"
+        visible: Network.wifiEnabled && !Network.scanning && !Network.networks.length
+        text: "No networks found"
     }
 
-    ListView {
+    SectionLabel {
         width: parent.width
-        height: 120
-        clip: true
-        visible: Network.wifiEnabled
-        model: Network.networks
-
-        delegate: Item {
-            required property var modelData
-
-            width: parent ? parent.width : 0
-            height: 26
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                Text {
-                    text: modelData.signal >= 75 ? "󰤨" : modelData.signal >= 50 ? "󰤥" : modelData.signal >= 25 ? "󰤢" : "󰤟"
-                    color: modelData.inUse ? Theme.success : Theme.foreground
-                    font.pixelSize: 13
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    text: modelData.ssid
-                    color: modelData.inUse ? Theme.success : Theme.foreground
-                    font.pixelSize: 12
-                    font.family: Theme.fontFamily
-                    font.bold: modelData.inUse
-                }
-
-                Text {
-                    visible: modelData.secured
-                    text: "󰌾"
-                    color: Theme.muted
-                    font.pixelSize: 10
-                    font.family: Theme.fontFamily
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    if (modelData.inUse)
-                        return;
-                    if (modelData.secured && !modelData.known) {
-                        root.requestPassword(modelData.ssid);
-                    } else {
-                        Network.connect(modelData.ssid, "");
-                    }
-                }
-            }
-        }
+        visible: !!root.pendingSsid
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        text: "Password · " + root.pendingSsid
     }
 
     Rectangle {
@@ -119,6 +121,7 @@ Column {
 
         TextInput {
             id: wifiPassword
+            readonly property string hint: "Enter connect   Esc cancel"
             anchors {
                 left: parent.left
                 right: connectWifi.left
@@ -130,9 +133,10 @@ Column {
             verticalAlignment: TextInput.AlignVCenter
             echoMode: TextInput.Password
             color: Theme.foreground
-            font.pixelSize: 11
+            font.pixelSize: 12
             font.family: Theme.fontFamily
             Keys.onReturnPressed: connectWifi.clicked()
+            Keys.onEnterPressed: connectWifi.clicked()
             Keys.onEscapePressed: root.clearPrompt()
         }
 
@@ -157,8 +161,9 @@ Column {
         visible: Network.lastError !== ""
         width: parent.width
         text: Network.lastError
+        textFormat: Text.PlainText
         color: Theme.danger
-        font.pixelSize: 9
+        font.pixelSize: 12
         font.family: Theme.fontFamily
         wrapMode: Text.Wrap
         maximumLineCount: 2
@@ -170,52 +175,36 @@ Column {
         text: "VPN"
     }
 
-    Flow {
-        visible: Network.vpnConnections.length > 0
-        width: parent.width
-        spacing: 6
-
-        Repeater {
-            model: Network.vpnConnections
-
-            MiniButton {
-                required property string modelData
-                width: Math.min(150, Math.max(90, vpnName.implicitWidth + 30))
-                glyph: "󰦝"
-                text: modelData
-                active: Network.activeVpns.includes(modelData)
-                onClicked: Network.toggleVpn(modelData)
-
-                Text {
-                    id: vpnName
-                    visible: false
-                    text: parent.modelData
-                    font.pixelSize: 10
-                    font.family: Theme.fontFamily
-                }
-            }
+    Repeater {
+        model: Network.vpnConnections
+        SwitchRow {
+            required property string modelData
+            glyph: "network-vpn"
+            label: modelData
+            enabled: !Network.changing
+            selected: Network.activeVpns.includes(modelData)
+            detail: selected ? "✓ Connected" : "Off"
+            onActivated: Network.toggleVpn(modelData)
         }
     }
 
     // Not a NetworkManager profile (see Services/Browsec.qml), so it
     // sits beside the nmcli-driven entries rather than in their model.
-    Row {
+    SwitchRow {
         visible: Browsec.available
-        spacing: 8
+        label: "Browsec"
+        glyph: "network-vpn"
+        selected: Browsec.enabled
+        enabled: Browsec.ready
+        onActivated: Browsec.toggle()
+    }
 
-        BrowsecButton {
-            width: root.halfWidth
-            text: "󰦝  Browsec" + (Browsec.routing ? (Browsec.enabled ? " · On" : " · Off") : "")
-            active: Browsec.enabled
-            enabled: Browsec.ready
-            onClicked: Browsec.toggle()
-        }
-
-        BrowsecButton {
-            width: root.halfWidth
-            text: "Routing  ›"
-            onClicked: root.openRouting()
-        }
+    SettingsRow {
+        visible: Browsec.available
+        label: "Routing rules"
+        detail: "›"
+        hint: "Enter edit rules"
+        onActivated: root.openRouting()
     }
 
     Text {
@@ -224,7 +213,7 @@ Column {
         text: Browsec.pending || Browsec.error || Browsec.status
         textFormat: Text.PlainText
         color: Browsec.error && !Browsec.pending ? Theme.danger : Theme.foreground
-        font.pixelSize: 11
+        font.pixelSize: 12
         font.family: Theme.fontFamily
         maximumLineCount: 2
         wrapMode: Text.Wrap

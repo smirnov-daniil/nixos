@@ -7,11 +7,33 @@ import qs.Widgets
 Column {
     id: root
 
-    required property int halfWidth
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
     readonly property var audioInputs: [...Pipewire.nodes.values].filter(node => !node.isSink && !node.isStream && node.audio !== null)
     readonly property var audioStreams: [...Pipewire.nodes.values].filter(node => node.isStream && node.audio !== null)
+
+    component MediaButton: ActionIcon {
+        signal pressed()
+        size: 18
+        activeFocusOnTab: true
+        opacity: enabled ? 1 : 0.45
+        Keys.onReturnPressed: pressed()
+        Keys.onEnterPressed: pressed()
+        Keys.onSpacePressed: pressed()
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -4
+            visible: parent.activeFocus
+            color: "transparent"
+            border.color: Theme.foreground
+            radius: 5
+        }
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -5
+            onClicked: parent.pressed()
+        }
+    }
 
     PwObjectTracker {
         objects: [...Pipewire.nodes.values]
@@ -20,42 +42,9 @@ Column {
     width: parent.width
     spacing: 8
 
-    SliderRow {
-        width: parent.width
-        glyph: root.sink?.audio.muted ? "󰖁" : "󰕾"
-        value: root.sink?.audio.volume ?? 0
-        onMoved: value => {
-            if (root.sink)
-                root.sink.audio.volume = value;
-        }
-    }
-
-    Grid {
-        width: parent.width
-        columns: 2
-        spacing: 8
-
-        ToggleChip {
-            width: root.halfWidth
-            glyph: root.sink?.audio.muted ? "󰖁" : "󰕾"
-            text: root.sink?.audio.muted ? "Unmute" : "Mute"
-            active: !(root.sink?.audio.muted ?? false)
-            onToggled: {
-                if (root.sink)
-                    root.sink.audio.muted = !root.sink.audio.muted;
-            }
-        }
-
-        ToggleChip {
-            width: root.halfWidth
-            glyph: root.source?.audio.muted ? "󰍭" : "󰍬"
-            text: "Mic"
-            active: !(root.source?.audio.muted ?? true)
-            onToggled: {
-                if (root.source)
-                    root.source.audio.muted = !root.source.audio.muted;
-            }
-        }
+    SectionLabel {
+        visible: Capture.description !== ""
+        text: Capture.description + " active"
     }
 
     SectionLabel {
@@ -110,7 +99,7 @@ Column {
                 width: parent.width
                 text: Media.activePlayer?.trackArtist || Media.activePlayer?.trackAlbum || ""
                 color: Theme.muted
-                font.pixelSize: 10
+                font.pixelSize: 12
                 font.family: Theme.fontFamily
                 elide: Text.ElideRight
             }
@@ -118,53 +107,25 @@ Column {
             Row {
                 spacing: 14
 
-                Text {
-                    text: "󰒮"
-                    color: Media.activePlayer?.canGoPrevious ? Theme.foreground : Theme.muted
-                    font.pixelSize: 17
-                    font.family: Theme.fontFamily
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -5
-                        onClicked: Media.activePlayer?.previous()
-                    }
+                MediaButton {
+                    name: "media-skip-backward"
+                    enabled: Media.activePlayer?.canGoPrevious ?? false
+                    onPressed: Media.activePlayer?.previous()
                 }
-
-                Text {
-                    text: Media.activePlayer?.isPlaying ? "󰏤" : "󰐊"
-                    color: Theme.accent
-                    font.pixelSize: 17
-                    font.family: Theme.fontFamily
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -5
-                        onClicked: Media.activePlayer?.togglePlaying()
-                    }
+                MediaButton {
+                    name: Media.activePlayer?.isPlaying ? "media-playback-pause" : "media-playback-start"
+                    onPressed: Media.activePlayer?.togglePlaying()
                 }
-
-                Text {
-                    text: "󰒭"
-                    color: Media.activePlayer?.canGoNext ? Theme.foreground : Theme.muted
-                    font.pixelSize: 17
-                    font.family: Theme.fontFamily
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -5
-                        onClicked: Media.activePlayer?.next()
-                    }
+                MediaButton {
+                    name: "media-skip-forward"
+                    enabled: Media.activePlayer?.canGoNext ?? false
+                    onPressed: Media.activePlayer?.next()
                 }
-
-                Text {
+                MediaButton {
                     visible: Media.activePlayer?.shuffleSupported ?? false
-                    text: "󰒟"
-                    color: Media.activePlayer?.shuffle ? Theme.accent : Theme.muted
-                    font.pixelSize: 15
-                    font.family: Theme.fontFamily
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -5
-                        onClicked: Media.activePlayer.shuffle = !Media.activePlayer.shuffle
-                    }
+                    name: "media-playlist-shuffle"
+                    color: Media.activePlayer?.shuffle ? Theme.success : Theme.muted
+                    onPressed: Media.activePlayer.shuffle = !Media.activePlayer.shuffle
                 }
             }
         }
@@ -187,99 +148,63 @@ Column {
         }
     }
 
-    SectionLabel {
-        text: "OUTPUT"
-    }
-
-    ListView {
+    component Channel: Column {
+        id: channel
+        required property string title
+        required property var node
+        required property var nodes
+        required property bool output
+        signal choose(var device)
+        spacing: 4
         width: parent.width
-        height: 70
-        clip: true
-        model: [...Pipewire.nodes.values].filter(n => n.isSink && !n.isStream)
 
-        delegate: Item {
-            required property var modelData
+        SectionLabel { text: channel.title }
 
-            readonly property bool isDefault: modelData === Pipewire.defaultAudioSink
+        SwitchRow {
+            enabled: !!channel.node?.audio
+            label: channel.output ? "Sound" : "Microphone"
+            selected: enabled && !channel.node.audio.muted
+            detail: !enabled ? (channel.output ? "No output" : "No input") : selected ? "✓ On" : "Muted"
+            glyph: channel.output ? (selected ? "audio-volume-high" : "audio-volume-muted")
+                : (selected ? "microphone-sensitivity-high" : "microphone-sensitivity-muted")
+            onActivated: channel.node.audio.muted = selected
+        }
 
-            width: parent ? parent.width : 0
-            height: 24
+        SliderRow {
+            visible: !!channel.node?.audio
+            width: parent.width
+            glyph: ""
+            value: channel.node?.audio.volume ?? 0
+            onMoved: value => channel.node.audio.volume = value
+        }
 
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                Text {
-                    text: isDefault ? "󰄬" : " "
-                    color: Theme.success
-                    font.pixelSize: 12
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    text: modelData.description || modelData.name
-                    color: isDefault ? Theme.foreground : Theme.muted
-                    font.pixelSize: 11
-                    font.family: Theme.fontFamily
-                    elide: Text.ElideRight
-                    width: 250
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: Pipewire.preferredDefaultAudioSink = modelData
+        Repeater {
+            model: channel.nodes
+            DeviceRow {
+                required property var modelData
+                selected: modelData === channel.node
+                label: modelData.description || modelData.name
+                detail: selected ? "✓ Default" : ""
+                description: modelData.name
+                onActivated: channel.choose(modelData)
             }
         }
     }
 
-    SectionLabel {
-        visible: root.audioInputs.length > 0
-        text: "INPUT"
+    Channel {
+        title: "OUTPUT"
+        output: true
+        node: root.sink
+        nodes: [...Pipewire.nodes.values].filter(n => n.isSink && !n.isStream && n.audio !== null)
+        onChoose: device => Pipewire.preferredDefaultAudioSink = device
     }
 
-    ListView {
-        width: parent.width
-        height: Math.min(root.audioInputs.length * 24, 72)
-        clip: true
-        visible: root.audioInputs.length > 0
-        model: root.audioInputs
-
-        delegate: Item {
-            id: inputRow
-
-            required property var modelData
-            readonly property bool isDefault: modelData === Pipewire.defaultAudioSource
-
-            width: parent ? parent.width : 0
-            height: 24
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                Text {
-                    text: inputRow.isDefault ? "󰄬" : " "
-                    color: Theme.success
-                    font.pixelSize: 12
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    width: 280
-                    text: inputRow.modelData.description || inputRow.modelData.name
-                    color: inputRow.isDefault ? Theme.foreground : Theme.muted
-                    font.pixelSize: 11
-                    font.family: Theme.fontFamily
-                    elide: Text.ElideRight
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: Pipewire.preferredDefaultAudioSource = inputRow.modelData
-            }
-        }
+    Channel {
+        title: "INPUT"
+        output: false
+        node: root.source
+        nodes: root.audioInputs
+        onChoose: device => Pipewire.preferredDefaultAudioSource = device
     }
 
     SectionLabel {
@@ -287,12 +212,7 @@ Column {
         text: "APPLICATIONS"
     }
 
-    ListView {
-        width: parent.width
-        height: Math.min(root.audioStreams.length * 48, 144)
-        clip: true
-        spacing: 2
-        visible: root.audioStreams.length > 0
+    Repeater {
         model: root.audioStreams
 
         delegate: Item {
@@ -302,11 +222,20 @@ Column {
             width: parent ? parent.width : 0
             height: 46
 
+            AppIcon {
+                width: 16
+                height: width
+                appId: streamRow.modelData.properties["application.id"] || streamRow.modelData.properties["application.name"] || ""
+                iconName: streamRow.modelData.properties["application.icon-name"] || ""
+                fallback: "audio-volume-high"
+            }
+
             Text {
-                width: parent.width
-                text: modelData.properties["application.name"] || modelData.properties["media.name"] || modelData.description || modelData.name
+                x: 22
+                width: parent.width - x
+                text: streamRow.modelData.properties["application.name"] || modelData.properties["media.name"] || modelData.description || modelData.name
                 color: Theme.foreground
-                font.pixelSize: 10
+                font.pixelSize: 12
                 font.family: Theme.fontFamily
                 elide: Text.ElideRight
             }
@@ -314,9 +243,11 @@ Column {
             SliderRow {
                 width: parent.width
                 anchors.bottom: parent.bottom
-                glyph: streamRow.modelData.audio.muted ? "󰖁" : (streamRow.modelData.isSink ? "󰍬" : "󰕾")
+                glyph: streamRow.modelData.audio.muted ? "audio-volume-muted" : (streamRow.modelData.isSink ? "microphone-sensitivity-high" : "audio-volume-high")
+                hint: "h/l volume   Space mute"
                 value: streamRow.modelData.audio.volume
                 onMoved: value => streamRow.modelData.audio.volume = value
+                Keys.onSpacePressed: streamRow.modelData.audio.muted = !streamRow.modelData.audio.muted
 
                 MouseArea {
                     width: 24

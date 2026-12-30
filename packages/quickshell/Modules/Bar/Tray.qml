@@ -5,7 +5,9 @@ import Quickshell.Services.SystemTray
 import qs.Common
 
 Repeater {
-    model: SystemTray.items
+    property bool expanded: false
+    readonly property var items: [...SystemTray.items.values]
+    model: expanded || items.length <= 3 ? items : items.slice(0, 3)
 
     Item {
         id: entry

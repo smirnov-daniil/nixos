@@ -6,6 +6,8 @@ import qs.Services
 FocusScope {
     id: root
 
+    readonly property int preferredHeight: !Browsec.routing ? header.implicitHeight + 112
+        : page === "home" ? header.implicitHeight + settings.implicitHeight + 130 + Math.min(5, Math.max(1, Browsec.rules.length)) * 52 : 660
     enabled: visible
     property string page: "home"
     property var target: null
@@ -191,21 +193,17 @@ FocusScope {
 
             SectionLabel { text: "ROUTE THROUGH VPN" }
 
-            Row {
-                spacing: 6
-                Repeater {
-                    model: ["all", "include", "exclude"]
-                    BrowsecButton {
-                        required property string modelData
-                        width: modelData === "all" ? 52 : 134
-                        text: ({all: "All", include: "Only selected", exclude: "Except selected"})[modelData]
-                        active: Browsec.routing?.mode === modelData
-                        enabled: Browsec.ready
-                        onClicked: {
-                            if (!active)
-                                Browsec.change(["mode", modelData], "Setting mode…");
-                        }
-                    }
+            SegmentedControl {
+                options: [
+                    {label: "All", value: "all"},
+                    {label: "Only listed", value: "include"},
+                    {label: "Except list", value: "exclude"}
+                ]
+                value: Browsec.routing?.mode ?? ""
+                enabled: Browsec.ready
+                onChosen: option => {
+                    if (value !== option)
+                        Browsec.change(["mode", option], "Setting mode…");
                 }
             }
 

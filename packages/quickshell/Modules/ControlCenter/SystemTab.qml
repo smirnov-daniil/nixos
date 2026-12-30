@@ -9,8 +9,6 @@ import qs.Widgets
 Column {
     id: root
 
-    required property int halfWidth
-    required property int thirdWidth
     readonly property var battery: UPower.displayDevice
     property int maxBrightness: 1
     property int currentBrightness: 0
@@ -41,9 +39,11 @@ Column {
     width: parent.width
     spacing: 8
 
+    SectionLabel { text: "DISPLAY" }
+
     SliderRow {
         width: parent.width
-        glyph: "󰃟"
+        glyph: "brightness-high-symbolic"
         fillColor: Theme.warning
         value: root.currentBrightness / root.maxBrightness
         onMoved: value => {
@@ -54,8 +54,24 @@ Column {
         }
     }
 
+    SwitchRow {
+        label: "Night light"
+        glyph: "system-suspend"
+        selected: SystemActions.nightLight
+        onActivated: SystemActions.nightLight = !selected
+    }
+
+    SliderRow {
+        visible: SystemActions.nightLight
+        width: parent.width
+        glyph: "brightness-high-symbolic"
+        fillColor: Theme.warning
+        value: (SystemActions.nightTemperature - 2500) / 4000
+        displayValue: SystemActions.nightTemperature + " K"
+        onMoved: value => SystemActions.setNightTemperature(2500 + value * 4000)
+    }
+
     SectionLabel {
-        visible: root.battery.ready && root.battery.isLaptopBattery
         text: "POWER"
     }
 
@@ -91,7 +107,7 @@ Column {
                         ? root.duration(root.battery.timeToFull) + " to full"
                         : root.duration(root.battery.timeToEmpty) + " remaining"
                     color: Theme.foreground
-                    font.pixelSize: 10
+                    font.pixelSize: 12
                     font.family: Theme.fontFamily
                 }
 
@@ -99,7 +115,7 @@ Column {
                     text: (root.battery.healthSupported ? Math.round(root.battery.healthPercentage * 100) + "% health · " : "")
                         + root.battery.changeRate.toFixed(1) + " W"
                     color: Theme.muted
-                    font.pixelSize: 9
+                    font.pixelSize: 12
                     font.family: Theme.fontFamily
                 }
             }
@@ -108,92 +124,60 @@ Column {
 
     // A three-way choice, so its own row of equal thirds rather
     // than sharing the toggles' two-column grid.
-    Grid {
-        width: parent.width
-        columns: 3
-        spacing: 6
-
-        Repeater {
-            model: [
-                {label: "Saver", glyph: "󰌪", value: PowerProfile.PowerSaver},
-                {label: "Balanced", glyph: "󰾅", value: PowerProfile.Balanced},
-                {label: "Performance", glyph: "󰓅", value: PowerProfile.Performance, hidden: !PowerProfiles.hasPerformanceProfile}
-            ]
-
-            MiniButton {
-                required property var modelData
-                visible: !modelData.hidden
-                width: root.thirdWidth
-                height: 34
-                glyph: modelData.glyph
-                text: modelData.label
-                active: PowerProfiles.profile === modelData.value
-                onClicked: PowerProfiles.profile = modelData.value
-            }
-        }
+    SegmentedControl {
+        options: [
+            {label: "Saver", value: PowerProfile.PowerSaver},
+            {label: "Balanced", value: PowerProfile.Balanced},
+            {label: "Performance", value: PowerProfile.Performance}
+        ].slice(0, PowerProfiles.hasPerformanceProfile ? 3 : 2)
+        value: PowerProfiles.profile
+        onChosen: option => PowerProfiles.profile = option
     }
 
-    SliderRow {
-        visible: SystemActions.nightLight
-        width: parent.width
-        glyph: "󰖨"
-        fillColor: Theme.warning
-        value: (SystemActions.nightTemperature - 2500) / 4000
-        onMoved: value => SystemActions.setNightTemperature(2500 + value * 4000)
+    SwitchRow {
+        label: "Keep awake"
+        glyph: "preferences-desktop-screensaver"
+        selected: SystemActions.idleInhibited
+        detail: SystemActions.timedAwake ? "✓ Timer" : selected ? "✓ On" : "Off"
+        onActivated: SystemActions.setAwake(!selected, 0)
     }
 
     SectionLabel {
-        text: "TOGGLES & CAPTURE"
+        text: "CAPTURE"
     }
 
     // Uniform tiles on a two-column grid. The capture actions stay
     // MiniButtons (they click, they don't toggle) but are sized and
     // lettered to match, so the block reads as one field.
+    SettingsRow {
+        glyph: SystemActions.recording ? "media-record" : "camera-video"
+        label: SystemActions.recording ? "Stop recording" : "Record screen"
+        detail: SystemActions.recording ? "● Recording" : ""
+        destructive: SystemActions.recording
+        onActivated: SystemActions.toggleRecording()
+    }
+
     Grid {
         width: parent.width
         columns: 2
         spacing: 8
 
-        ToggleChip {
-            width: root.halfWidth
-            glyph: "󰅶"
-            text: "Keep awake"
-            active: SystemActions.idleInhibited
-            onToggled: SystemActions.idleInhibited = !SystemActions.idleInhibited
-        }
-
-        ToggleChip {
-            width: root.halfWidth
-            glyph: "󰖔"
-            text: "Night light"
-            active: SystemActions.nightLight
-            onToggled: SystemActions.nightLight = !SystemActions.nightLight
-        }
-
-        ToggleChip {
-            width: root.halfWidth
-            glyph: SystemActions.recording ? "󰑊" : "󰻃"
-            text: SystemActions.recording ? "Stop record" : "Record"
-            active: SystemActions.recording
-            onToggled: SystemActions.toggleRecording()
-        }
-
         MiniButton {
-            width: root.halfWidth
+            width: (root.width - 8) / 2
             height: 40
             glyphSize: 15
             textSize: 12
-            glyph: "󰹑"
+            glyph: "camera-photo"
             text: "Full screen"
             onClicked: SystemActions.screenshotScreen()
         }
 
         MiniButton {
-            width: root.halfWidth
+            width: (root.width - 8) / 2
             height: 40
             glyphSize: 15
             textSize: 12
-            glyph: "󰩭"
+            glyph: "edit-select"
             text: "Region"
             onClicked: SystemActions.screenshotRegion()
         }

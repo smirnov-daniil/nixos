@@ -1,8 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Services.Pipewire
-import Quickshell.Widgets
+import qs.Services
 import qs.Common
 
 Scope {
@@ -11,78 +10,76 @@ Scope {
     property real value: 0
     property bool active: false
     property int timeout: 1000
-    property string _icon: ""
-    property real brightness: 0
-    property var iconUpdater: function() { return "" }
+    property string icon: ""
 
-    function show() {
-        osd.active = true
-        hideTimer.restart()
-        _icon = osd.iconUpdater()
+    function show(name, level) {
+        icon = name;
+        value = Math.max(0, Math.min(1, level));
+        active = true;
+        hideTimer.restart();
     }
-    
-	Timer {
-		id: hideTimer
-		interval: osd.timeout
-		onTriggered: osd.active = false
-	}
 
-	LazyLoader {
-		active: osd.active
+    Timer {
+        id: hideTimer
+        interval: osd.timeout
+        onTriggered: osd.active = false
+    }
 
-		PanelWindow {
-			anchors.bottom: true
-			margins.bottom: screen.height / 40
-			exclusiveZone: 0
+    LazyLoader {
+        active: osd.active
 
-			implicitWidth: 400
-			implicitHeight: 50
-			color: "transparent"
+        PanelWindow {
+            screen: Compositor.focusedScreen
+            anchors.bottom: true
+            margins.bottom: screen.height / 40
+            exclusiveZone: 0
 
-			// An empty click mask prevents the window from blocking mouse events.
-			mask: Region {}
+            implicitWidth: 400
+            implicitHeight: 50
+            color: "transparent"
 
-			Rectangle {
-				anchors.fill: parent
-				radius: height / 2
-				color: Theme.surface
+            // An empty click mask prevents the window from blocking mouse events.
+            mask: Region {}
 
-				RowLayout {
-					anchors {
-						fill: parent
-						leftMargin: 10
-						rightMargin: 15
-					}
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: Theme.surface
 
-					ColoredIcon {
-					    width: 30
-					    height: 30
-				        source: _icon
-				        brightness: osd.brightness
-				        color: Theme.accent
-					}
+                RowLayout {
+                    anchors {
+                        fill: parent
+                        leftMargin: 10
+                        rightMargin: 15
+                    }
 
-					Rectangle {
-						Layout.fillWidth: true
+                    ActionIcon {
+                        size: 24
+                        name: osd.icon
+                        color: Theme.foreground
+                    }
 
-						implicitHeight: 10
-						radius: 20
-						color: Theme.highlight
+                    Rectangle {
+                        Layout.fillWidth: true
 
-						Rectangle {
-							anchors {
-								left: parent.left
-								top: parent.top
-								bottom: parent.bottom
-							}
+                        implicitHeight: 10
+                        radius: 20
+                        color: Theme.highlight
 
-							color: Theme.accent
-							implicitWidth: parent.width * osd.value
-							radius: parent.radius
-						}
-					}
-				}
-			}
-		}
-	}
+                        Rectangle {
+                            anchors {
+                                left: parent.left
+                                top: parent.top
+                                bottom: parent.bottom
+                            }
+
+                            color: Theme.success
+                            width: parent.width * osd.value
+                            radius: parent.radius
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

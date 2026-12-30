@@ -23,7 +23,7 @@ Singleton {
     readonly property color background: palette.background
     readonly property color surface: palette.surface
     readonly property color highlight: palette.selection
-    readonly property color muted: palette.muted
+    readonly property color muted: palette.base04
     readonly property color foreground: palette.text
     readonly property color primary: palette.primary
     readonly property color accent: palette.accent

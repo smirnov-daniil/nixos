@@ -28,6 +28,14 @@ TestCase {
         verify(!proc.running);
     }
 
+    function test_connectedDevice() {
+        const devices = "enabled\nenabled\nwifi:connected:wlan0\nethernet:connected:eth0\n";
+        compare(Nmcli.connectedDevice(devices), "wlan0");
+        compare(Nmcli.connectedDevice(devices + "wifi:connected:wlan1"), "");
+        compare(Nmcli.connectedDevice("wifi:disconnected:wlan0"), "");
+        verify(Nmcli.status(devices).wifiConnected);
+    }
+
     function test_status() {
         const devices = "enabled\nenabled\nwifi:connected\nethernet:connected\n";
         compare(Nmcli.status(devices + ":92:other\n*:51:wi\\:fi\n"), {

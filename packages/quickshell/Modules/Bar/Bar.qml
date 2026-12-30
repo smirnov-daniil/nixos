@@ -41,6 +41,7 @@ Variants {
             anchors.fill: parent
 
             ColumnLayout {
+                Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
                 Layout.topMargin: 6
                 spacing: 2
@@ -55,16 +56,45 @@ Variants {
             }
 
             ColumnLayout {
+                Layout.fillWidth: true
                 Layout.alignment: Qt.AlignBottom
                 Layout.bottomMargin: 6
                 spacing: 4
 
-                Tray {}
+                BarIcon {
+                    Layout.fillWidth: true
+                    visible: tray.items.length > 3
+                    glyph: tray.expanded ? "⌄" : "⌃"
+                    Accessible.name: tray.expanded ? "Collapse tray" : "Expand tray"
+                    onClicked: tray.expanded = !tray.expanded
+                }
+
+                Tray {
+                    id: tray
+                }
+
+                BarIcon {
+                    Layout.fillWidth: true
+                    visible: Capture.audio || Capture.video
+                    glyph: Capture.audio ? "microphone-sensitivity-high" : "camera-video"
+                    color: Theme.warning
+                    Accessible.name: Capture.description
+                    onClicked: root.controlCenter.openTab("audio")
+                }
+
+                BarIcon {
+                    Layout.fillWidth: true
+                    visible: SystemActions.idleInhibited
+                    glyph: "preferences-desktop-screensaver"
+                    color: Theme.warning
+                    Accessible.name: "Resume idle lock"
+                    onClicked: SystemActions.idleInhibited = false
+                }
 
                 BarIcon {
                     Layout.fillWidth: true
                     visible: Media.available
-                    glyph: Media.activePlayer?.isPlaying ? "󰎆" : "󰏤"
+                    glyph: Media.activePlayer?.isPlaying ? "media-playback-start" : "media-playback-pause"
                     color: Media.activePlayer?.isPlaying ? Theme.accent : Theme.muted
                     onClicked: mouse => {
                         if (mouse.button === Qt.MiddleButton)
@@ -79,7 +109,7 @@ Variants {
                 BarIcon {
                     Layout.fillWidth: true
                     visible: SystemActions.recording || Compositor.screenCasting
-                    glyph: SystemActions.recording ? "󰑊" : "󰹑"
+                    glyph: SystemActions.recording ? "media-record" : "camera-photo"
                     color: Theme.danger
                     onClicked: {
                         if (SystemActions.recording)
@@ -104,7 +134,7 @@ Variants {
                     active: !!root.notificationHistory
                     visible: active
                     sourceComponent: BarIcon {
-                        glyph: Notifs.effectiveDnd ? "󰂛" : (Notifs.history.length > 0 ? "󰂚" : "󰂜")
+                        glyph: Notifs.effectiveDnd ? "notifications-disabled" : (Notifs.history.length > 0 ? "notifications-unread" : "dialog-information")
                         color: Notifs.effectiveDnd
                             ? Theme.warning
                             : (Notifs.history.length > 0 ? Theme.foreground : Theme.muted)

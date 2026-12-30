@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.Common
+import qs.Widgets
 
-// Stacked HH / mm, with the date below. Click opens the calendar.
+// Stacked HH / mm, with the date on hover. Click opens the calendar.
 Item {
     id: root
 
@@ -38,35 +39,44 @@ Item {
             font.family: Theme.fontFamily
             anchors.horizontalCenter: parent.horizontalCenter
         }
+    }
 
-        // Separates the time from the date, which otherwise read as one number.
-        Rectangle {
-            width: 12
-            height: 1
-            color: Theme.highlight
-            anchors.horizontalCenter: parent.horizontalCenter
-        }
+    BarFlyout {
+        anchorItem: root
+        anchorHovered: mouse.containsMouse
+        Row {
+            spacing: 6
+            // Separates the time from the date, which otherwise read as one number.
+            Rectangle {
+                width: 12
+                height: 1
+                color: Theme.highlight
+                anchors.verticalCenter: parent.verticalCenter
+            }
 
-        Text {
-            text: Qt.formatDateTime(clock.date, "dd")
-            color: Theme.foreground
-            font.pixelSize: 11
-            font.family: Theme.fontFamily
-            anchors.horizontalCenter: parent.horizontalCenter
-        }
+            Text {
+                text: Qt.formatDateTime(clock.date, "dd")
+                color: Theme.foreground
+                font.pixelSize: 12
+                font.family: Theme.fontFamily
+                anchors.verticalCenter: parent.verticalCenter
+            }
 
-        Text {
-            text: Qt.formatDateTime(clock.date, "MMM")
-            // base04 rather than the muted base03: the month is small enough
-            // that the dimmer shade was unreadable against the bar.
-            color: Theme.base04
-            font.pixelSize: 9
-            font.family: Theme.fontFamily
-            anchors.horizontalCenter: parent.horizontalCenter
+            Text {
+                text: Qt.formatDateTime(clock.date, "MMM")
+                // base04 rather than the muted base03: the month is small enough
+                // that the dimmer shade was unreadable against the bar.
+                color: Theme.base04
+                font.pixelSize: 12
+                font.family: Theme.fontFamily
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
     }
 
     MouseArea {
+        id: mouse
+        hoverEnabled: true
         anchors.fill: parent
         onClicked: root.clicked()
     }

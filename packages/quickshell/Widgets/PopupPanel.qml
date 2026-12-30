@@ -14,7 +14,13 @@ PanelWindow {
     property int panelHeight: 420
     // "center" or "bar" (bottom-left, next to the vertical bar)
     property string alignment: "bar"
-    property bool exclusiveKeyboard: false
+    property bool exclusiveKeyboard: true
+    onShownChanged: {
+        if (shown)
+            Panels.show(root);
+        else if (Panels.current === root)
+            Panels.current = null;
+    }
     default property alias content: container.data
 
     function toggle() {

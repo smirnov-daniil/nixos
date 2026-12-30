@@ -18,18 +18,16 @@ BarIcon {
 
     glyph: {
         if (charging)
-            return "󰂄";
+            return "battery-charging";
         if (percent >= 90)
-            return "󰁹";
-        if (percent >= 70)
-            return "󰂀";
+            return "battery-full";
         if (percent >= 50)
-            return "󰁾";
+            return "battery-good";
         if (percent >= 30)
-            return "󰁼";
+            return "battery-low";
         if (percent >= 15)
-            return "󰁻";
-        return "󰁺";
+            return "battery-caution";
+        return "battery-empty";
     }
     color: {
         if (charging)

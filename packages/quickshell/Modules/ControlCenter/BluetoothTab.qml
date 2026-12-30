@@ -5,114 +5,91 @@ import qs.Common
 Column {
     id: root
 
-    required property int halfWidth
     required property var adapter
     signal adapterToggled
+    signal discoveryChanged(bool running)
 
     width: parent.width
     spacing: 8
 
-    ToggleChip {
-        width: root.halfWidth
-        glyph: root.adapter?.enabled ? "󰂯" : "󰂲"
-        text: root.adapter?.enabled ? "Bluetooth on" : "Bluetooth off"
-        active: root.adapter?.enabled ?? false
-        onToggled: {
-            if (!root.adapter)
-                return;
+    SwitchRow {
+        label: "Bluetooth"
+        glyph: "bluetooth"
+        enabled: !!root.adapter
+        selected: root.adapter?.enabled ?? false
+        onActivated: {
             root.adapter.enabled = !root.adapter.enabled;
             root.adapterToggled();
         }
     }
 
-    SectionLabel {
+    SettingsRow {
         visible: root.adapter?.enabled ?? false
-        text: root.adapter?.discovering ? "DEVICES · scanning…" : "DEVICES · right-click to forget"
+        label: root.adapter?.discovering ? "Stop scanning" : "Scan for devices"
+        detail: root.adapter?.discovering ? "Scanning…" : ""
+        onActivated: {
+            const running = !root.adapter.discovering;
+            root.adapter.discovering = running;
+            root.discoveryChanged(running);
+        }
     }
 
-    ListView {
-        width: parent.width
-        height: 260
-        clip: true
-        visible: root.adapter?.enabled ?? false
-        // ObjectModel directly: valuesChanged fires only on insert/remove,
-        // a filtered JS snapshot would go stale on pair/connect changes.
-        model: Bluetooth.devices
+    Repeater {
+        model: ["Connected", "Paired", "Available"]
+        Column {
+            id: group
+            required property int index
+            required property string modelData
+            width: parent.width
+            spacing: 4
+            visible: !!root.adapter?.enabled && devices.matchCount > 0
 
-        delegate: Item {
-            id: deviceRow
-
-            required property BluetoothDevice modelData
-
-            readonly property bool relevant: modelData.name !== ""
-                && (modelData.connected || modelData.paired || modelData.bonded
-                    || (root.adapter?.discovering ?? false))
-            readonly property bool busy: modelData.pairing
-                || modelData.state === BluetoothDeviceState.Connecting
-                || modelData.state === BluetoothDeviceState.Disconnecting
-
-            visible: relevant
-            width: parent ? parent.width : 0
-            height: relevant ? 26 : 0
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 8
-
-                Text {
-                    text: deviceRow.modelData.connected ? "󰂱" : "󰂯"
-                    color: deviceRow.modelData.connected ? Theme.primary : Theme.muted
-                    font.pixelSize: 13
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    text: deviceRow.modelData.name
-                    color: deviceRow.modelData.connected ? Theme.foreground : Theme.muted
-                    font.pixelSize: 12
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    visible: deviceRow.busy || deviceRow.modelData.batteryAvailable
-                    text: {
-                        if (deviceRow.modelData.pairing)
-                            return "pairing…";
-                        if (deviceRow.busy)
-                            return "…";
-                        return Math.round(deviceRow.modelData.battery * 100) + "%";
-                    }
-                    color: Theme.muted
-                    font.pixelSize: 10
-                    font.family: Theme.fontFamily
-                }
-
-                Text {
-                    visible: !deviceRow.modelData.paired && !deviceRow.modelData.bonded
-                        && !deviceRow.modelData.connected && !deviceRow.busy
-                    text: "new"
-                    color: Theme.warning
-                    font.pixelSize: 9
-                    font.family: Theme.fontFamily
-                }
+            SectionLabel {
+                text: group.modelData
+                visible: devices.matchCount > 0
             }
 
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onClicked: mouse => {
-                    const device = deviceRow.modelData;
-                    if (deviceRow.busy)
-                        return;
-                    if (mouse.button === Qt.RightButton) {
-                        device.forget();
-                    } else if (device.connected) {
-                        device.disconnect();
-                    } else if (device.paired || device.bonded) {
-                        device.connect();
-                    } else {
-                        device.trusted = true;
-                        device.pair();
+            Repeater {
+                id: devices
+                readonly property int matchCount: [...Bluetooth.devices.values].filter(d =>
+                    d.name && (d.connected ? 0 : d.paired || d.bonded ? 1 : 2) === group.index).length
+                // ObjectModel directly: valuesChanged fires only on insert/remove,
+                // a filtered JS snapshot would go stale on pair/connect changes.
+                model: Bluetooth.devices
+                DeviceRow {
+                    id: deviceRow
+                    required property BluetoothDevice modelData
+                    readonly property bool paired: modelData.paired || modelData.bonded
+                    readonly property bool relevant: !!modelData.name && (modelData.connected ? 0 : paired ? 1 : 2) === group.index
+                    readonly property bool busy: modelData.pairing || modelData.state === BluetoothDeviceState.Connecting
+                        || modelData.state === BluetoothDeviceState.Disconnecting
+                    property bool confirming: false
+                    visible: relevant
+                    enabled: !busy
+                    destructive: confirming
+                    selected: modelData.connected
+                    label: modelData.name
+                    detail: confirming ? "Forget?" : busy ? (modelData.pairing ? "Pairing…" : "Working…")
+                        : selected ? "✓ Connected" : paired ? "Paired" : "Pair"
+                    description: modelData.address + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")
+                    action: selected ? "disconnect" : paired ? "connect" : "pair"
+                    hint: confirming ? "Enter forget   Esc cancel" : "Enter " + action + (expanded ? "   h hide" : "   l info") + (paired ? "   Del forget" : "")
+                    onActiveFocusChanged: if (!activeFocus) confirming = false
+                    Keys.onDeletePressed: if (paired) confirming = true
+                    Keys.onEscapePressed: event => {
+                        event.accepted = confirming;
+                        confirming = false;
+                    }
+                    onActivated: {
+                        if (confirming) {
+                            confirming = false;
+                            modelData.forget();
+                        } else if (selected)
+                            modelData.disconnect();
+                        else if (paired)
+                            modelData.connect();
+                        else
+                            modelData.pair();
                     }
                 }
             }

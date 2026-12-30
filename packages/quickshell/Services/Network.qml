@@ -63,10 +63,37 @@ Singleton {
         refreshSoon.restart();
     }
 
+    readonly property bool changing: changeProc.running
+    property string wifiDevice: ""
+
+    function disconnectWifi() {
+        if (wifiDevice)
+            change(["device", "disconnect", wifiDevice]);
+        else
+            lastError = "Cannot identify a single connected Wi-Fi adapter";
+    }
+
+    function change(args) {
+        if (changing)
+            return;
+        lastError = "";
+        changeProc.command = ["nmcli", "--wait", "30"].concat(args);
+        changeProc.running = true;
+    }
+
+    Process {
+        id: changeProc
+        onExited: code => {
+            if (code !== 0)
+                root.lastError = "Network change failed";
+            root.refresh();
+            refreshSoon.restart();
+        }
+    }
+
     function toggleVpn(name) {
         const active = activeVpns.includes(name);
-        Quickshell.execDetached(["nmcli", "connection", active ? "down" : "up", name]);
-        refreshSoon.restart();
+        change(["connection", active ? "down" : "up", "id", name]);
     }
 
     property bool connecting: false
@@ -109,7 +136,7 @@ Singleton {
 
     Process {
         id: statusProc
-        command: ["sh", "-c", "nmcli networking; nmcli radio wifi; nmcli -t -f TYPE,STATE device; nmcli -t -f IN-USE,SIGNAL,SSID device wifi list --rescan no"]
+        command: ["sh", "-c", "nmcli networking; nmcli radio wifi; nmcli -t -f TYPE,STATE,DEVICE device; nmcli -t -f IN-USE,SIGNAL,SSID device wifi list --rescan no"]
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
             onStreamFinished: {
@@ -119,6 +146,7 @@ Singleton {
                 root.wifiConnected = state.wifiConnected;
                 root.ethernetConnected = state.ethernetConnected;
                 root.ssid = state.ssid;
+                root.wifiDevice = Nmcli.connectedDevice(text);
                 root.signal = state.signal;
             }
         }
@@ -132,7 +160,8 @@ Singleton {
             onStreamFinished: {
                 const profiles = Nmcli.connections(text);
                 root._savedNames = profiles.wifi;
-                root.vpnConnections = profiles.vpn;
+                if (JSON.stringify(root.vpnConnections) !== JSON.stringify(profiles.vpn))
+                    root.vpnConnections = profiles.vpn;
             }
         }
     }
@@ -152,7 +181,9 @@ Singleton {
         environment: ({LC_ALL: "C"})
         stdout: StdioCollector {
             onStreamFinished: {
-                root.networks = Nmcli.networks(text, root._savedNames);
+                const networks = Nmcli.networks(text, root._savedNames);
+                if (JSON.stringify(root.networks) !== JSON.stringify(networks))
+                    root.networks = networks;
                 root.scanning = false;
             }
         }

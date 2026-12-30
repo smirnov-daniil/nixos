@@ -85,12 +85,11 @@ Item {
             anchors.bottom: parent.bottom
         }
 
-        Text {
+        ActionIcon {
             anchors.centerIn: parent
-            text: tab.glyph
+            name: tab.glyph
             color: tab.current ? Theme.primary : tab.glyphColor
-            font.pixelSize: 15
-            font.family: Theme.fontFamily
+            size: 15
         }
 
         MouseArea {
@@ -107,7 +106,7 @@ Item {
     BarIcon {
         id: icon
         anchors.fill: parent
-        glyph: "󰒓"
+        glyph: "preferences-system"
         color: root.anyProblem ? Theme.warning : Theme.foreground
         onClicked: root.controlCenter?.toggle()
     }
@@ -121,7 +120,7 @@ Item {
             spacing: 4
 
             TabButton {
-                glyph: Network.statusIcon
+                glyph: "network-wireless"
                 tabName: "network"
                 glyphColor: Network.wifiConnected || Network.ethernetConnected
                     ? Theme.foreground
@@ -129,25 +128,24 @@ Item {
             }
 
             TabButton {
-                glyph: {
-                    void root.btRev;
-                    if (!root.adapter || !root.adapter.enabled)
-                        return "󰂲";
-                    const connected = [...Bluetooth.devices.values].some(d => d.connected);
-                    return connected ? "󰂱" : "󰂯";
-                }
+                glyph: "bluetooth"
                 tabName: "bluetooth"
-                glyphColor: root.adapter?.enabled ? Theme.primary : Theme.muted
+                glyphColor: {
+                    void root.btRev;
+                    if (!root.adapter?.enabled)
+                        return Theme.muted;
+                    return [...Bluetooth.devices.values].some(d => d.connected) ? Theme.success : Theme.foreground;
+                }
             }
 
             TabButton {
-                glyph: Pipewire.defaultAudioSink?.audio.muted ? "󰖁" : "󰕾"
+                glyph: Pipewire.defaultAudioSink?.audio.muted ? "audio-volume-muted" : "audio-volume-high"
                 tabName: "audio"
                 glyphColor: Pipewire.defaultAudioSink?.audio.muted ? Theme.muted : Theme.foreground
             }
 
             TabButton {
-                glyph: "󱐋"
+                glyph: "system-shutdown"
                 tabName: "system"
             }
         }

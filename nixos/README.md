@@ -56,6 +56,32 @@ Add commands or packages to `desktop-session.autostart` for both sessions. Use `
 
 On Gru, `desktop.panel.quickshell.enable = true;` selects the panel for both sessions. Set `desktop.panel.quickshell.install = false;` to keep it out of the system profile without changing the selection. Setting `desktop.panel.quickshell.install = true;` without enabling the panel installs the wrapper without a notification server and does not start it. Change its base executable with `desktop.panel.quickshell.package`. To replace it, disable Quickshell and provide [desktop.panel.provider](../packages/_panel.nix) in another module. Supply a package and a lock command that waits for the compositor to confirm the lock. The menu falls back to which-key. Actions missing from the panel have no default shortcuts.
 
+With the default Gru bindings, `Mod+S` searches installed applications. Start with `@` for open windows, `>` for panel actions or `#` for tray items. Tab and Shift+Tab select rows in the application and window lists. The bar shows the first three tray icons. Expand the rest with the chevron or search all of them with `#`.
+
+All three search panels (`Mod+S`, `Mod+Tab`, `Mod+V`) accept text immediately. Use Ctrl+J/K while typing or press Escape for normal mode. There, `j/k` selects a row, `h/l` moves the cursor, `i` or `/` resumes typing and Escape closes the panel. Enter activates the selection.
+
+Gru uses pixel icons for system controls and prefers native application logos from hicolor. Hover over a workspace for its layout or the clock for the date. `Mod+Tab` shows the selected window’s workspace. The diagram fits Niri tiles into the preview, including tiles outside the viewport. If any tile lacks coordinates, the diagram uses equal columns. It never captures window contents. Use Niri’s `Mod+O` for the live overview. In the calendar, `h/l` changes the month. `j/k` scrolls notification history. In the session menu `h/j/k/l` selects an action, Enter confirms it and Escape cancels. The direct keys for Lock and Hibernate are `a` and `b`. In `Mod+V`, Tab expands the selected cliphist preview without decoding the original clipboard item.
+
+In Control Center, use `j/k` or Tab/Shift+Tab to move between controls. `h/l` switches tabs, adjusts a slider or moves within a group of options. Enter selects the focused option. On a device, `l` shows details and `h` hides them. Enter connects or disconnects. On Bluetooth, Delete asks to forget a paired device. Confirm with Enter or cancel with Escape. On Network, `r` scans for Wi-Fi. Password fields accept text directly. Escape cancels the prompt. Under Routing rules, Escape returns one level.
+
+Use `>Audio` or `>звук` to open the mixer. Enter selects a device and Space toggles mute on an application stream. Volume and brightness share one on-screen indicator. It shows the last change for one second. Muting empties the bar without changing the saved volume. The bar stops at 100% even when PipeWire allows amplification. For per-application routing use the desktop menu’s Audio action (pavucontrol by default). The bar reports active PipeWire audio and video input links, not hardware access outside PipeWire. Video can include a screen share. `>Keep awake` requests idle inhibition for 30 minutes. Use the cup icon or `>Resume` to end it early. The System tab’s manual toggle has no timeout.
+
+The wrapped Quickshell executable exposes these calls directly. Use its full path if `qs` is not on PATH. The following examples read state, open the mixer and change shell settings:
+
+```sh
+qs ipc call controlcenter status
+qs ipc call controlcenter openTab audio
+qs ipc call controlcenter close
+qs ipc call controlcenter setAwake true 30
+qs ipc call controlcenter setAwake false 0
+qs ipc call controlcenter setNightTemperature 4000
+qs ipc call controlcenter setNightLight true
+qs ipc call controlcenter setDnd true
+qs ipc call controlcenter setScheduledDnd false
+```
+
+`status` returns JSON. `tab` is `network`, `bluetooth`, `audio`, `system`, `browsec` or null when closed. `awakeUntil` is the timer deadline in Unix milliseconds or null. Use `true 0` for no deadline, or 1 to 1440 minutes for a timer. Night temperature accepts 2500 to 6500 K. The night light fields describe the requested settings, not measured display output. `effectiveDnd` includes the schedule. When shell notifications are disabled, the three DND fields are null and their setters return false. For device automation use `nmcli`, `bluetoothctl`, `wpctl`, `brightnessctl` or `powerprofilesctl`.
+
 Exactly one notification server must run. A panel that handles notifications sets `notifications = true` only when `desktop.notifications.external` is null. A panel without a server needs an external one, for example `desktop.notifications.mako.enable = true;`.
 
 With [mako selected](../README.md#desktop-sessions), the compositor starts one mako process alongside the panel. Do not start a second notification server in `autostart`. Quickshell still provides the lock screen and sends battery alerts through D-Bus.

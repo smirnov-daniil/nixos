@@ -12,6 +12,18 @@ PopupPanel {
     panelWidth: 390
     panelHeight: 560
 
+    contentItem {
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_J || event.key === Qt.Key_Down)
+                scroll.flick(0, -500);
+            else if (event.key === Qt.Key_K || event.key === Qt.Key_Up)
+                scroll.flick(0, 500);
+            else
+                return;
+            event.accepted = true;
+        }
+    }
+
     Column {
         anchors.fill: parent
         spacing: 10
@@ -103,6 +115,13 @@ PopupPanel {
         }
 
         Text {
+            text: "j/k scroll   Esc close"
+            color: Theme.muted
+            font.pixelSize: 12
+            font.family: Theme.fontFamily
+        }
+
+        Text {
             visible: Notifs.history.length === 0
             text: "Nothing here"
             color: Theme.muted
@@ -111,8 +130,10 @@ PopupPanel {
         }
 
         Flickable {
+            id: scroll
             width: parent.width
-            height: parent.height - 34
+            visible: Notifs.history.length > 0
+            height: parent.height - 60
             clip: true
             contentHeight: groups.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
@@ -175,19 +196,14 @@ PopupPanel {
                                     }
                                     spacing: 8
 
-                                    Image {
+                                    AppIcon {
                                         id: icon
                                         width: 32
                                         height: 32
-                                        visible: source.toString() !== ""
-                                        asynchronous: true
-                                        source: {
-                                            if (row.modelData.image)
-                                                return row.modelData.image;
-                                            if (row.modelData.appIcon)
-                                                return Quickshell.iconPath(row.modelData.appIcon, "dialog-information");
-                                            return "";
-                                        }
+                                        imageUrl: row.modelData.image || ""
+                                        iconName: row.modelData.appIcon || ""
+                                        appId: row.modelData.appName || ""
+                                        fallback: "dialog-information"
                                     }
 
                                     Column {
