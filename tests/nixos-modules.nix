@@ -36,7 +36,7 @@
       deploy-rs = self.nixosModules.deploy-rs;
       sanctum = self.nixosModules.sanctum;
     };
-    hostNames = (import ../tools/_sources.nix).hostNames ../.;
+    hostNames = (import ../tools/sources.nix).hostNames ../.;
     hostModules = lib.concatMap (name: [name "${name}-configuration" "${name}-hardware"]) (builtins.attrNames self.nixosConfigurations);
     missing = lib.subtractLists (builtins.attrNames self.nixosModules) (hostModules ++ builtins.attrNames aggregates ++ builtins.attrNames sanctumLeaves);
     extensions = ["sanctum-core" "sanctum-media" "sanctum-media-browsec"];

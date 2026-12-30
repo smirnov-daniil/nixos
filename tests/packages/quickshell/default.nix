@@ -47,8 +47,8 @@
         touch "$out"
       '';
 
-    checks.quickshell-wifi-vm = import ./_wifi.nix {inherit pkgs;};
-    checks.quickshell-session = import ./_session.nix {
+    checks.quickshell-wifi-vm = import ./wifi.nix {inherit pkgs;};
+    checks.quickshell-session = import ./session.nix {
       inherit pkgs;
       shell = self'.packages.quickshellWrapped;
     };

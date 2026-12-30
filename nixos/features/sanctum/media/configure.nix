@@ -8,7 +8,7 @@
   inherit (lib) genAttrs mkForce mkIf mkMerge optional optionals;
   cfg = config.sanctum.media;
   inherit (cfg) configureApplications mediaDir stateDir jellyfinAlias;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inherit (layout) libraries arr daemons roots state setup;
   writable =
     genAttrs libraries (_: [mediaDir])

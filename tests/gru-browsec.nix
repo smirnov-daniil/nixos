@@ -24,7 +24,7 @@
         };
       };
     };
-    binding = secret: import ../hosts/gru/_bypass.nix {inherit self inputs secret;};
+    binding = secret: import ../hosts/gru/bypass.nix {inherit self inputs secret;};
     unused = throw "An inactive bypass must not inspect Browsec credentials";
     fixture = modules:
       (inputs.nixpkgs.lib.nixosSystem {

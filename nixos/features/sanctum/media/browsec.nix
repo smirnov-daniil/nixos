@@ -10,7 +10,7 @@
   }: let
     media = config.sanctum.media;
     cfg = media.browsec;
-    layout = import ./_layout.nix {inherit config lib;};
+    layout = import ./layout.nix {inherit config lib;};
     inherit (layout) searchers;
     operators = "browsec-operators";
     socks = config.services.browsec-headless.socks;

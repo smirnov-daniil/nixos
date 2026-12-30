@@ -5,8 +5,8 @@
   ed25519 ? false,
   extraPackages ? [],
 }: let
-  pins = import ./_pins.nix;
-  feeds = import ./_feeds.nix {inherit pkgs;};
+  pins = import ./pins.nix;
+  feeds = import ./feeds.nix {inherit pkgs;};
   input = name: pkgs.fetchurl (pins.files.${name} // {inherit name;});
 in
   assert firmwarePublicKey == null || builtins.match "RW[Q-T][A-Za-z0-9+/]{53}" firmwarePublicKey != null;

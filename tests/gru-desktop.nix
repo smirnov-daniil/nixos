@@ -124,11 +124,11 @@
     checks.desktop-actions = import ./_desktop-actions.nix {
       inherit inputs self system pkgs lib variant primary both alternative;
     };
-    checks.desktop-login-vm = import ./packages/quickshell/_login.nix {
+    checks.desktop-login-vm = import ./packages/quickshell/login.nix {
       inherit pkgs;
       desktopSession.imports = [self.modules.nixos.gtk self.modules.nixos.niri self.modules.nixos.umbriel self.modules.nixos.foot self.modules.nixos.quickshell self.modules.nixos.mako];
     };
-    checks.umbriel-session-vm = import ./packages/quickshell/_umbriel.nix {
+    checks.umbriel-session-vm = import ./packages/quickshell/umbriel.nix {
       inherit pkgs;
       session = variant {
         features.display-mirror.enable = lib.mkForce false;

@@ -6,7 +6,7 @@
   }: let
     inherit (self'.packages) updaterr;
     testPolicy = autoDownload:
-      pkgs.writeText "updaterr-test-policy.json" (builtins.toJSON (import ../../../packages/updaterr/_settings.nix {
+      pkgs.writeText "updaterr-test-policy.json" (builtins.toJSON (import ../../../packages/updaterr/settings.nix {
         inherit autoDownload;
         addGoblinTrack = true;
         minSeeders = 4;

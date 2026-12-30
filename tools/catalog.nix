@@ -1,6 +1,6 @@
 {
   flake ? let
-    source = (import ./_sources.nix).snapshot (toString ../.);
+    source = (import ./sources.nix).snapshot (toString ../.);
   in
     builtins.getFlake ("path:" + builtins.unsafeDiscardStringContext source),
 }: let

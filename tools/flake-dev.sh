@@ -6,7 +6,7 @@ export FLAKE_DEV_ROOT="$PWD"
 
 source_snapshot() {
   nix eval --impure --raw --expr \
-    '(import ./tools/_sources.nix).snapshot (builtins.getEnv "FLAKE_DEV_ROOT")'
+    '(import ./tools/sources.nix).snapshot (builtins.getEnv "FLAKE_DEV_ROOT")'
 }
 
 skinem_input_flags=()
@@ -23,7 +23,7 @@ fi
 format_nix() {
   local files
   files=$(nix eval --impure --json --expr \
-    '(import ./tools/_sources.nix).nixFiles (builtins.toPath (builtins.getEnv "FLAKE_DEV_ROOT"))')
+    '(import ./tools/sources.nix).nixFiles (builtins.toPath (builtins.getEnv "FLAKE_DEV_ROOT"))')
   printf '%s' "$files" | jq --raw-output0 '.[]' | xargs -0 -r alejandra "$@"
 }
 
@@ -77,7 +77,7 @@ deploy_route() {
   probe="$(dirname "${BASH_SOURCE[0]}")/deploy_route.py"
   settings=$(nix eval --json "path:$source#nixosConfigurations.$node.config" \
     --no-write-lock-file --option allow-import-from-derivation false \
-    "${skinem_input_flags[@]}" --apply "$(<"$(dirname "${BASH_SOURCE[0]}")/_deploy-route.nix")")
+    "${skinem_input_flags[@]}" --apply "$(<"$(dirname "${BASH_SOURCE[0]}")/deploy-route.nix")")
   if [[ $mode != ssh ]] && ! jq -e --arg mode "$mode" '.[$mode] == true' <<<"$settings" >/dev/null; then
     echo "Deployment route $mode is not permitted by access.deployFrom." >&2
     exit 2

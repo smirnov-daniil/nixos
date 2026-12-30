@@ -234,7 +234,7 @@ in {
     };
 
     services = {
-      nginx.virtualHosts = http.secure service.domain (import ./_virtual-host.nix {
+      nginx.virtualHosts = http.secure service.domain (import ./virtual-host.nix {
         inherit cfg http lib service webhook;
         webapp = packages.skinem-webapp;
       });

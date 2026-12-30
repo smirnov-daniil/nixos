@@ -13,7 +13,7 @@
     if volume == null
     then []
     else map (option: lib.removePrefix "/" (lib.removePrefix "subvol=" option)) (lib.filter (lib.hasPrefix "subvol=") volume.options);
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inherit (layout) roots categories downloads torrent paths state;
   libraries = builtins.attrValues roots;
   shared = [downloads torrent "${torrent}/default" "${torrent}/temp"] ++ builtins.attrValues paths;

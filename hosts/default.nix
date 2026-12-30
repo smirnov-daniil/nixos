@@ -4,7 +4,7 @@
   self,
   ...
 }: let
-  sources = import ../tools/_sources.nix;
+  sources = import ../tools/sources.nix;
   directory = name: ./. + "/${name}";
   regular = name: file: (builtins.readDir (directory name)).${file} or null == "regular";
   hardware = name:
@@ -31,9 +31,9 @@
   exports = name: {
     "${name}-hardware".imports =
       [(hardware name)]
-      ++ lib.optionals (regular name "_disko.nix") [
+      ++ lib.optionals (regular name "disko.nix") [
         inputs.disko.nixosModules.disko
-        (directory name + "/_disko.nix")
+        (directory name + "/disko.nix")
       ];
     "${name}-configuration".imports =
       [
@@ -53,7 +53,7 @@
       [(data name)]
       ++ lib.optional (regular name "configuration.nix") (import (directory name + "/configuration.nix") {inherit (self) nixosConfigurations;});
   };
-  nodes = lib.filter (name: regular name "_node.nix") machines;
+  nodes = lib.filter (name: regular name "node.nix") machines;
   names = lib.concatMap (name: builtins.attrNames (exports name)) machines;
 in {
   flake = {options, ...}: let
@@ -75,7 +75,7 @@ in {
     in
       assert lib.assertMsg (result.plan.hostname == name) "OpenWrt LAN hostname differs from directory ${name}"; result);
     deploy.nodes = lib.filterAttrs (_: node: node != null) (lib.genAttrs nodes (name:
-      import (directory name + "/_node.nix") {
+      import (directory name + "/node.nix") {
         inherit inputs;
         node = self.nixosConfigurations.${name};
       }));

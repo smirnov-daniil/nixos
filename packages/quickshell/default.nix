@@ -37,7 +37,7 @@
           "QS_FLAKE_ACTIONS_FILE" = actionsFile;
           "QS_NOTIFICATIONS" = lib.boolToString notifications;
           # theme.nix is the single source of truth; Common/Theme.qml loads this.
-          "QS_FLAKE_THEME_FILE" = pkgs.writeText "quickshell-theme.json" (builtins.toJSON (import ./_theme.nix self.theme));
+          "QS_FLAKE_THEME_FILE" = pkgs.writeText "quickshell-theme.json" (builtins.toJSON (import ./theme.nix self.theme));
         };
         flags."-p" = configDir;
       };

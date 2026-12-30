@@ -10,7 +10,7 @@
   }: let
     settings = import ../_editor-settings.nix self.theme;
     inherit (settings) colors nix;
-    kakrc = import ./_kakrc.nix {
+    kakrc = import ./kakrc.nix {
       inherit (pkgs) lib;
       inherit settings;
     };

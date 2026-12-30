@@ -6,8 +6,8 @@
 }: let
   media = config.sanctum.media;
   cfg = media.musicFetch;
-  layout = import ./_layout.nix {inherit config lib;};
-  settings = import ./_music-settings.nix {inherit config lib pkgs;};
+  layout = import ./layout.nix {inherit config lib;};
+  settings = import ./music-settings.nix {inherit config lib pkgs;};
   searchLimits = perRun: total: maxMiB: {
     perRun = lib.mkOption {
       type = lib.types.ints.positive;

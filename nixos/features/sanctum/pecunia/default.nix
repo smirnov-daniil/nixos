@@ -9,7 +9,7 @@ import ../_service.nix "pecunia" ({
 }: let
   ledger = "/var/lib/pecunia/main.beancount";
 in {
-  imports = [inputs.sops-nix.nixosModules.default (import ./_intake.nix {inherit self;}) self.modules.nixos.mesh-tailscale];
+  imports = [inputs.sops-nix.nixosModules.default (import ./intake.nix {inherit self;}) self.modules.nixos.mesh-tailscale];
   description = "Read-only Fava and optional Pecunia receipt intake";
   options.port = lib.mkOption {
     type = lib.types.ints.between 1 65535;

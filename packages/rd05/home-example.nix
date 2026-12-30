@@ -1,5 +1,5 @@
 {pkgs}: let
-  home = import ./_home.nix;
+  home = import ./home.nix;
   example = {
     wan = "dhcp";
     subnet = 45;

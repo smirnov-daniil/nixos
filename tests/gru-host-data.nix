@@ -89,7 +89,7 @@
     assert !changed.zramSwap.enable && client changed false;
     assert lib.all checkOrder ["niri" "umbriel"];
     assert niriActive niri && noMirror manual && manual.desktop-session.niri.renderDrmDevice != null;
-    assert niri.desktop-session.niri.renderDrmDevice == (import ../hosts/gru/_intel.nix lib).render;
+    assert niri.desktop-session.niri.renderDrmDevice == (import ../hosts/gru/intel.nix lib).render;
     assert noMirror switched && switched.desktop-session.niri.renderDrmDevice == null;
     assert niri.desktop.terminal.package == self.packages.${system}.ghostty;
     assert niri.desktop.browser == pkgs.chromium && niri.desktop-session.environment.BROWSER == lib.getExe pkgs.chromium;

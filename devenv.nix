@@ -61,10 +61,10 @@ in {
   };
 
   profiles = let
-    names = (import ./tools/_sources.nix).hostNames ./.;
+    names = (import ./tools/sources.nix).hostNames ./.;
     hosts = lib.genAttrs names (host: {module.env.FLAKE_HOST = host;});
     other = {
-      claude.module = import ./tools/_claude.nix;
+      claude.module = import ./tools/claude.nix;
       ci.module = {lib, ...}: {
         languages.nix.lsp.enable = false;
         tasks."flake:test".after = lib.mkForce ["flake:format-check" "flake:workflow-test"];

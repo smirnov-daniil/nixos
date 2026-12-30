@@ -3,7 +3,7 @@
   lib,
   ...
 }: let
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   descriptions = {
     bazarr = "Subtitle manager";
     jellyfin = "Self-hosted media server";

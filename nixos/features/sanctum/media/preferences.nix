@@ -7,8 +7,8 @@
   media = config.sanctum.media;
   cfg = media.preferences;
   flareSolverrIndexers = lib.optionals config.services.flaresolverr.enable media.prowlarr.flareSolverrIndexers;
-  layout = import ./_layout.nix {inherit config lib;};
-  settings = import ./preferences/_profile.nix {
+  layout = import ./layout.nix {inherit config lib;};
+  settings = import ./preferences/profile.nix {
     inherit pkgs;
     inherit flareSolverrIndexers;
     inherit (cfg) videoProfiles;

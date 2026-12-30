@@ -10,7 +10,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-HELPERS = ROOT / "tools/_sources.nix"
+HELPERS = ROOT / "tools/sources.nix"
 COMMAND = ROOT / "tools/flake-dev.sh"
 
 
@@ -48,6 +48,15 @@ class SourceFixture(unittest.TestCase):
         self.assertEqual(self.relative_files("moduleFiles"), modules)
         self.assertCountEqual(self.relative_files("dataFiles"), data)
         self.assertCountEqual(self.relative_files("nixFiles"), modules + others + data)
+
+    def test_default_is_a_module_boundary_only_for_discovery(self):
+        modules = ["packages/app/default.nix", "packages/other/main.nix"]
+        helpers = ["packages/app/settings.nix", "packages/app/sub/default.nix", "packages/other/_private.nix"]
+        for name in modules + helpers:
+            self.create(name)
+        (self.root / "packages/other/default.nix").symlink_to("main.nix")
+        self.assertEqual(self.relative_files("moduleFiles"), modules)
+        self.assertCountEqual(self.relative_files("nixFiles"), modules + helpers)
 
     def test_generated_hidden_and_symlinked_modules_are_not_imported(self):
         for name in ["packages/.devenv/bootstrap/default.nix", "packages/.direnv/a.nix", "hosts/.hidden/a.nix",

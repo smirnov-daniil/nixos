@@ -18,7 +18,7 @@
         if !enabled
         then package
         else
-          import ../../packages/niri/_session.nix (session.common
+          import ../../packages/niri/session.nix (session.common
             // {
               inherit inputs package;
               inherit (config.desktop-session) niri;

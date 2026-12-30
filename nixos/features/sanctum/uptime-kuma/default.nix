@@ -5,7 +5,7 @@ import ../_service.nix "uptime-kuma" ({
   sanctum,
   ...
 }: let
-  monitors = import ./_monitors.nix config;
+  monitors = import ./monitors.nix config;
   settings = pkgs.writeText "kuma-monitors.json" (builtins.toJSON monitors);
   client = "${config.services.uptime-kuma.package}/lib/node_modules/uptime-kuma/node_modules/socket.io-client";
 in {

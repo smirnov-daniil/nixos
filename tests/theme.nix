@@ -8,7 +8,7 @@
     appearance = import ../profiles/appearance.nix;
     original = (import ../theme.nix).flake;
     changed = import ../lib/theme.nix (palette // {base0A = "#01aBcD";});
-    bat = import ../packages/bat/_theme.nix {
+    bat = import ../packages/bat/theme.nix {
       inherit lib;
       inherit (changed) theme;
     };
@@ -78,7 +78,7 @@
         nativeBuildInputs = [pkgs.fontconfig pkgs.python3];
         EXPECTED_PRIMARY = changed.colors.primary;
         EXPECTED_MONO = appearance.fonts.mono;
-        QS_FLAKE_THEME_FILE = pkgs.writeText "test-theme.json" (builtins.toJSON (import ../packages/quickshell/_theme.nix changed.theme));
+        QS_FLAKE_THEME_FILE = pkgs.writeText "test-theme.json" (builtins.toJSON (import ../packages/quickshell/theme.nix changed.theme));
       } ''
         export HOME="$TMPDIR" XDG_RUNTIME_DIR="$TMPDIR/runtime"
         export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software

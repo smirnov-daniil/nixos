@@ -17,11 +17,11 @@ This file defines the agent workflow. For human instructions start at [docs/READ
 
 ## Architecture
 
-- `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules under `tests/`, `modules/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
+- `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/sources.nix` discovers modules under `tests/`, `modules/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
 - Every discovered `.nix` file must be a valid `flake-parts` module.
-- `_*.nix` files are plain helpers and require explicit imports.
+- A regular `default.nix` ends discovery for that subtree. Import helpers explicitly and give them plain names. Reserve `_*.nix` for helpers in directories still scanned for modules.
 - Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
-- Keep host choices in literal `hosts/<name>/default.nix`, hardware and local bindings beside it and encrypted files under `secrets/`. Do not register hosts manually. [Host discovery](hosts/_hosts.nix) exports both module pairs and NixOS aggregates. Static hardware with `_class = "openwrt"` uses the separate evaluator.
+- Keep host choices in literal `hosts/<name>/default.nix`, hardware and local bindings beside it and encrypted files under `secrets/`. Do not register hosts manually. [Host discovery](hosts/default.nix) exports both module pairs and NixOS aggregates. Static hardware with `_class = "openwrt"` uses the separate evaluator.
 - Define opt-in features in `flake.modules.nixos`. Every NixOS host imports them, so gate effects. Use the same leaf for standalone imports. Retire activating wrappers, aliases and their compatibility-only tests once consumers migrate.
 - Shared NixOS modules live in `modules/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.
@@ -66,4 +66,4 @@ After changing the root `nixpkgs` pin in `flake.lock`, run `python3 tools/sync_n
 
 The `ci` profile runs credential-free workflow checks and isolated Sanctum registry fixtures; whole-flake evaluation is a separate push/manual CI step using the locked private sources and `SKINEM_READ_TOKEN`, `BROWSEC_READ_TOKEN` and `PECUNIA_READ_TOKEN`. Never expose any private token or source to pull request events.
 
-With the [Claude profile](README.md#claude-code) active, keep `--profile claude` in every nested devenv command, including `devenv --profile claude --profile ci test`. Otherwise devenv can remove the generated symlinks mid-session. Edit [tools/_claude.nix](tools/_claude.nix), not generated files. Preserve personal settings and handwritten commands. Never grant blanket Bash or devenv permissions or run expensive builds from edit hooks.
+With the [Claude profile](README.md#claude-code) active, keep `--profile claude` in every nested devenv command, including `devenv --profile claude --profile ci test`. Otherwise devenv can remove the generated symlinks mid-session. Edit [tools/claude.nix](tools/claude.nix), not generated files. Preserve personal settings and handwritten commands. Never grant blanket Bash or devenv permissions or run expensive builds from edit hooks.

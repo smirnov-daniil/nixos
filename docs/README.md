@@ -17,7 +17,7 @@
 | Применить конфигурацию на текущей машине с NixOS | `nh os switch` |
 | Развернуть Tai Lung с Gru | [Обычный деплой, первый запуск и восстановление](../hosts/tai-lung/README.md) |
 
-Обёртки `flake-build`, `flake-test` и `flake-host` оставляют ссылки на результаты в `.devenv/builds/`. Они используют [снимок рабочей копии](../tools/_sources.nix), включая новые и незакоммиченные файлы. Перед применением изменений посмотри `jj status` и `jj diff`. Сборка `flake-check` или `devenv --profile full test` запускает все проверки, включая сборки систем и тесты с виртуальными машинами.
+Обёртки `flake-build`, `flake-test` и `flake-host` оставляют ссылки на результаты в `.devenv/builds/`. Они используют [снимок рабочей копии](../tools/sources.nix), включая новые и незакоммиченные файлы. Перед применением изменений посмотри `jj status` и `jj diff`. Сборка `flake-check` или `devenv --profile full test` запускает все проверки, включая сборки систем и тесты с виртуальными машинами.
 
 ## Git и jj
 
@@ -42,19 +42,19 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 | `aku` | NixOS под WSL с Incus и клиентом deploy-rs | [Настройки](../hosts/aku/default.nix), [виртуализация](../nixos/features/vm.nix) |
 | `lich` | NixOS под WSL без Incus, управление Wi-Fi оставлено за пределами гостевой системы | [Настройки](../hosts/lich/default.nix), [оборудование](../hosts/lich/hardware.nix), [отключение Wi-Fi](../nixos/features/wsl-no-wifi.nix) |
 
-Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. Для новых хостов в `hosts/<имя>/default.nix` задавай только значения. Общие данные хранятся в `profiles/`, оборудование и локальные привязки рядом с `default.nix`. [Загрузчик](../hosts/_hosts.nix) определяет платформу по `hardware.nix`. См. [пример для NixOS](../README.md#nixos).
+Профиль хоста выбирает цель для `flake-host`. Наличие профиля не делает машину целью удалённого деплоя. Для новых хостов в `hosts/<имя>/default.nix` задавай только значения. Общие данные хранятся в `profiles/`, оборудование и локальные привязки рядом с `default.nix`. [Загрузчик](../hosts/default.nix) определяет платформу по `hardware.nix`. См. [пример для NixOS](../README.md#nixos).
 
 Адреса домашней сети и резервирования DHCP меняй в [общих данных LAN](../profiles/home-lan.nix). Slade и Tai Lung используют [один расчёт адресов](../lib/lan-plan.nix). В [настройках Slade](../hosts/slade/default.nix) `features.sanctum.host` выбирает сервер. `dns` добавляет локальные имена, а `forwardWeb` отдельно разрешает проброс с WAN. HTTP- и HTTPS-порты меняй только в `sanctum.nginx` на сервере.
 
 ### Диски и данные
 
-[Gru](../hosts/gru/_disko.nix) и [Tai Lung](../hosts/tai-lung/_disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
+[Gru](../hosts/gru/disko.nix) и [Tai Lung](../hosts/tai-lung/disko.nix) используют Disko для описания уже размеченных дисков. В обеих схемах запрещено пересоздание существующих дисков. Это не инструкция по установке на чистый диск. После изменения схемы запусти `devenv shell flake-test gru-disko` или `devenv shell flake-test tai-lung-disko`.
 
-На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../hosts/tai-lung/_volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
+На Tai Lung точки монтирования подтомов Btrfs перечислены в [схеме томов](../hosts/tai-lung/volumes.nix). Копия настроек на том же диске не защищает от потери диска. [Состав копии и восстановление медиасервисов](../nixos/README.md#media-backup).
 
 ### Сервисы Tai Lung
 
-- [Sanctum](../nixos/features/sanctum/default.nix) объединяет сервисы. Включай сервисы и задавай их параметры в [декларации хоста](../hosts/tai-lung/default.nix). Привязки к пакетам, секретам и другим службам находятся в [локальном модуле](../hosts/tai-lung/configuration.nix) и его импортах. Реестр связывает домены, порты, правила nginx и карточки [Homepage](../nixos/features/sanctum/homepage/default.nix).
+- [Sanctum](../nixos/features/sanctum/aggregate.nix) объединяет сервисы. Включай сервисы и задавай их параметры в [декларации хоста](../hosts/tai-lung/default.nix). Привязки к пакетам, секретам и другим службам находятся в [локальном модуле](../hosts/tai-lung/configuration.nix) и его импортах. Реестр связывает домены, порты, правила nginx и карточки [Homepage](../nixos/features/sanctum/homepage/default.nix).
 - К `home.ssmirnovd.online` есть доступ из домашней сети и через Tailscale. Если домен разрешается в публичный адрес, одного включённого клиента Tailscale недостаточно. Карточки сервисов доступны отдельно от медиавиджетов и календаря. Для последних нужны `sanctum.homepage.overview.mediaWidgets` и отдельные ключи SOPS.
 - [Browsec](../nixos/README.md#browsec-on-tai-lung), [медиатека](../nixos/README.md#optional-nixflix-stack), [музыка](../nixos/README.md#music-streaming), [мониторинг](../nixos/README.md#local-monitoring), [Skinem](../nixos/features/sanctum/skinem/README.md) и [Rex](../packages/rex/README.md#connecting-to-tai-lung) имеют отдельные инструкции по настройке и эксплуатации.
 - Секреты хоста хранятся зашифрованными в `hosts/<имя>/secrets/`. Публичные SSH-ключи входят в конфигурацию. Приватные ключи и пароли не должны попадать в репозиторий, Nix store или журналы сборки.
@@ -91,9 +91,9 @@ jj config list --include-overridden -T builtin_config_list_detailed user.name
 
 ```bash
 catalog=$(mktemp) &&
-  nix eval --impure --raw --expr 'import ./tools/_catalog.nix {}' > "$catalog" &&
+  nix eval --impure --raw --expr 'import ./tools/catalog.nix {}' > "$catalog" &&
   cp "$catalog" docs/catalog.md &&
   rm "$catalog"
 ```
 
-[Генератор](../tools/_catalog.nix) берёт имена из вычисленной конфигурации. `devenv test` сравнивает результат с файлом в репозитории. Описания задач, доступов и последствий команд обновляются вручную.
+[Генератор](../tools/catalog.nix) берёт имена из вычисленной конфигурации. `devenv test` сравнивает результат с файлом в репозитории. Описания задач, доступов и последствий команд обновляются вручную.

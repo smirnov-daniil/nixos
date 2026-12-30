@@ -44,7 +44,7 @@ import ../_service.nix "homepage" ({
     else builtins.attrNames byCategory;
   extras =
     if overview.enable && overview.mediaWidgets && (sanctum.media.enable or false)
-    then import ./_widgets.nix {inherit config lib sectionOf;}
+    then import ./widgets.nix {inherit config lib sectionOf;}
     else {
       widgets = {};
       calendar = [];

@@ -5,7 +5,7 @@
 }: let
   inherit (config.features) wifi firewall;
   inherit (config.features.dns) domain;
-  base = import ./_home.nix {
+  base = import ./home.nix {
     inherit (plan) subnet dhcpStart dhcpLimit leaseHours;
     inherit domain;
     inherit (config.networking) wan;

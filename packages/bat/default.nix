@@ -3,8 +3,9 @@
   self,
   ...
 }: {
+  imports = [./integrations.nix];
   perSystem = {pkgs, ...}: let
-    theme = pkgs.writeText "flake.tmTheme" (import ./_theme.nix {
+    theme = pkgs.writeText "flake.tmTheme" (import ./theme.nix {
       inherit (pkgs) lib;
       inherit (self) theme;
     });

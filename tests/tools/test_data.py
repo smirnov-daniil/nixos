@@ -50,7 +50,7 @@ class DataTests(unittest.TestCase):
     def test_machine_and_profile_files(self):
         files = subprocess.check_output([
             "nix", "eval", "--offline", "--impure", "--json", "--expr",
-            "(import ./tools/_sources.nix).dataFiles ./.",
+            "(import ./tools/sources.nix).dataFiles ./.",
         ], cwd=ROOT)
         for path in json.loads(files):
             with self.subTest(path=path):

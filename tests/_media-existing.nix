@@ -1,4 +1,4 @@
 {
-  imports = [../hosts/tai-lung/_media.nix];
+  imports = [../hosts/tai-lung/media.nix];
   sanctum.media.configureApplications = false;
 }

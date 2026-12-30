@@ -11,7 +11,7 @@
       inherit partitions;
     };
   };
-  volumes = import ./_volumes.nix {inherit lib;};
+  volumes = import ./volumes.nix {inherit lib;};
   subvolumes =
     lib.mapAttrs (_: mountpoint: {
       inherit mountpoint;

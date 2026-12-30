@@ -3,6 +3,7 @@
   self,
   ...
 }: {
+  imports = [./browsec.nix];
   flake.nixosModules.sanctum-media = {
     config,
     lib,
@@ -53,7 +54,7 @@
       base_url = "";
       apikey = secret "${name}/api";
     };
-    layout = import ./_layout.nix {inherit config lib;};
+    layout = import ./layout.nix {inherit config lib;};
     jf = layout.state.jellyfin;
     directory = default:
       mkOption {
@@ -69,19 +70,19 @@
       self.nixosModules.sanctum-core
       inputs.nixflix.nixosModules.default
       inputs.sops-nix.nixosModules.sops
-      ./_registry.nix
-      ./_storage.nix
-      ./_bypass.nix
-      ./_configure.nix
-      ./_arr-tools.nix
-      ./_backup.nix
-      ./_beets.nix
-      ./_report.nix
-      ./_indexers.nix
-      ./_preferences.nix
-      (import ./_yandex-music.nix {inherit self;})
-      (import ./_music-fetch.nix {inherit self;})
-      (import ./_trackfs.nix {inherit self;})
+      ./registry.nix
+      ./storage.nix
+      ./bypass.nix
+      ./configure.nix
+      ./arr-tools.nix
+      ./backup.nix
+      ./beets.nix
+      ./report.nix
+      ./indexers.nix
+      ./preferences.nix
+      (import ./yandex-music.nix {inherit self;})
+      (import ./music-fetch.nix {inherit self;})
+      (import ./trackfs.nix {inherit self;})
     ];
     options.sanctum.media = {
       enable = lib.mkEnableOption "Nixflix with the Sanctum media registry";

@@ -7,7 +7,7 @@
     settings = import ../../../packages/_editor-settings.nix self.theme;
     inherit (settings) keys nix;
     render = settings:
-      builtins.readFile (import ../../../packages/kakoune/_kakrc.nix {
+      builtins.readFile (import ../../../packages/kakoune/kakrc.nix {
         inherit settings;
         inherit (pkgs) lib;
       });

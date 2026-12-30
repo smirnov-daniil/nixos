@@ -10,7 +10,7 @@
   wifi5,
   wifi2,
 }: let
-  base = import ./_network.nix {inherit subnet dhcpStart dhcpLimit leaseHours dropWan domain;};
+  base = import ./network.nix {inherit subnet dhcpStart dhcpLimit leaseHours dropWan domain;};
   radio = index: band: htmode: channels: {
     ssid,
     channel,

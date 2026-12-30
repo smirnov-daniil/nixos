@@ -2,7 +2,7 @@
   imports = [
     inputs.wrapper-modules.flakeModules.wrappers
     inputs.flake-parts.flakeModules.modules
-    ./hosts/_hosts.nix
+    ./hosts/default.nix
   ];
 
   options = {

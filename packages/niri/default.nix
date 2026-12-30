@@ -26,8 +26,8 @@
       inherit (shared) cursor keyboard terminalExecArgs audioPackage;
       webApps = shared.webApps config.browserPackage;
       telegramPackage = shared.apps.telegram;
-      inherit (import ./_options.nix lib) renderDrmDevice;
-      extraBinds = (import ./_options.nix lib).binds;
+      inherit (import ./options.nix lib) renderDrmDevice;
+      extraBinds = (import ./options.nix lib).binds;
       terminal = lib.mkOption {
         type = lib.types.nonEmptyStr;
         default = (import ../_desktop-roles.nix {inherit lib;}).defaultTerminal selfpkgs;
@@ -55,7 +55,7 @@
       # The quickshell bar/launcher/notifications are part of the desktop.
       autostart = desktop.startup;
 
-      settings = import ./_settings.nix {
+      settings = import ./settings.nix {
         inherit lib;
         inherit (config) cursor keyboard shortcuts extraBinds renderDrmDevice;
         autostart = desktop.startCommands config.autostart;

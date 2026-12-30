@@ -11,7 +11,7 @@
     inherit (self'.packages) trackfs;
     inherit (trackfs) python;
   in {
-    checks.trackfs-vm = import ./_vm.nix {
+    checks.trackfs-vm = import ./vm.nix {
       inherit pkgs trackfs self;
       inherit (inputs.nixpkgs.lib) nixosSystem;
       fixture = self'.checks.trackfs;

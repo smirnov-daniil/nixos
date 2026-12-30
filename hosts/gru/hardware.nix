@@ -30,7 +30,7 @@
         enableOffloadCmd = true;
       };
       sync.enable = lib.mkDefault false;
-      intelBusId = (import ./_intel.nix lib).busId;
+      intelBusId = (import ./intel.nix lib).busId;
       nvidiaBusId = "PCI:1:0:0";
     };
   };

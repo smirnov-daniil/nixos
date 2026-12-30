@@ -3,7 +3,7 @@
   lib,
   pkgs,
 }: let
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   media = config.sanctum.media;
   cfg = media.musicFetch;
   inherit (layout) downloaderPaths;

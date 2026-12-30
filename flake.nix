@@ -76,7 +76,7 @@
   };
 
   outputs = inputs: let
-    inherit (import ./tools/_sources.nix) moduleFiles;
+    inherit (import ./tools/sources.nix) moduleFiles;
 
     keyed = module: module // {key = module._file;};
     outputs = inputs.flake-parts.lib.mkFlake {inherit inputs;} {

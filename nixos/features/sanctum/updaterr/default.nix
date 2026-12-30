@@ -8,7 +8,7 @@ import ../_service.nix "updaterr" ({
   ...
 }: let
   integrated = sanctum.media.enable or false;
-  layout = import ../media/_layout.nix {inherit config lib;};
+  layout = import ../media/layout.nix {inherit config lib;};
   apps = layout.videos;
   units = map (app: "${app}.service") apps;
   peer = app: port: {
@@ -90,7 +90,7 @@ in {
       if integrated
       then map (name: layout.roots.${name}) apps
       else ["${cfg.mediaDir}/movies" "${cfg.mediaDir}/tv"];
-    policy = import ../../../../packages/updaterr/_settings.nix {
+    policy = import ../../../../packages/updaterr/settings.nix {
       inherit (cfg) autoDownload addGoblinTrack minSeeders maxMovieGiB maxEpisodeGiB;
     };
     package = self.packages.${pkgs.stdenv.hostPlatform.system}.updaterr;

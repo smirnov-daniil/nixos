@@ -7,7 +7,7 @@
   cfg = media.bypass;
   link = cfg.provider;
   active = media.enable && link != null;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inherit (lib) types mkOption;
   service = types.strMatching "[a-zA-Z0-9_@.-]+";
   provider = types.submodule {

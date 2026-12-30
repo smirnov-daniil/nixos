@@ -23,7 +23,7 @@
         lib,
         ...
       }: let
-        layout = import ../nixos/features/sanctum/media/_layout.nix {inherit config lib;};
+        layout = import ../nixos/features/sanctum/media/layout.nix {inherit config lib;};
         inherit (config.sanctum.media) mediaDir stateDir jellyfinAdmin;
         accounts = {
           media =

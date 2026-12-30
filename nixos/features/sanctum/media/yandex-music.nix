@@ -8,7 +8,7 @@
   media = config.sanctum.media;
   cfg = media.yandexMusic;
   inherit (cfg) user;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   mount = layout.music;
   dependency =
     if media.trackfs.enable

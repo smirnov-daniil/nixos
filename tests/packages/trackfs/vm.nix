@@ -76,7 +76,7 @@
     '';
   in {
     imports = [
-      (import (media + "/_trackfs-runtime.nix") {
+      (import (media + "/trackfs-runtime.nix") {
         inherit lib pkgs utils library downloads catalogs trackfs;
         setup = "fixture.service";
         requiredPaths = [library downloads];

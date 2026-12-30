@@ -11,7 +11,7 @@
   unit = "restic-backups-tai-media";
   target = "${cfg.mountPoint}/tai-media";
   dumps = "/var/cache/${unit}/databases";
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inherit (layout) state serviceState;
   jellystat = sanctum.jellystat.enable or false;
   dependencies = lib.optional jellystat "postgresql.target";

@@ -6,7 +6,7 @@
   pkgs,
 }: let
   node = self.nixosConfigurations.tai-lung;
-  bindings = (import ../hosts/_secrets.nix).tai-lung;
+  bindings = (import ../hosts/secrets.nix).tai-lung;
   provider = bindings.pecunia.fetch.PROVERKACHEKA_TOKEN;
   intake = role: let
     unit = "pecunia-${role}";
@@ -29,7 +29,7 @@
   };
   target = node.config.features.deploy-rs.server;
   deployment = config:
-    import ../hosts/tai-lung/_node.nix {
+    import ../hosts/tai-lung/node.nix {
       inherit inputs;
       node = node // {inherit config;};
     };
@@ -160,7 +160,7 @@
     assert !requested || (services.tai-music-fetch.serviceConfig.LoadCredential != []) == (maxAlbums > 0);
     assert lib.hasInfix "tai-albums" cfg.services.restic.backups.tai-media.dynamicFilesFrom == (maxAlbums > 0);
       builtins.seq cfg.system.build.toplevel.drvPath true;
-  moved = import ../hosts/tai-lung/_media-storage.nix {
+  moved = import ../hosts/tai-lung/media-storage.nix {
     volumes = {
       media = "/data/music";
       backups = "/data/copies";

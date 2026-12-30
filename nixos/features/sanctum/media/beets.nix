@@ -5,7 +5,7 @@
   ...
 }: let
   media = config.sanctum.media;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inbox = "${media.mediaDir}/music-inbox";
   beetConfig = pkgs.writeText "beets.yaml" (builtins.toJSON {
     directory = layout.roots.lidarr;

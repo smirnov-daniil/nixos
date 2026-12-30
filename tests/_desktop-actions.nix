@@ -106,7 +106,7 @@
     };
   in
     (builtins.tryEval session.drvPath).success;
-  standalone.niriPackage = import ../packages/niri/_session.nix (common
+  standalone.niriPackage = import ../packages/niri/session.nix (common
     // {
       inherit inputs;
       inherit (defaults) terminalExecArgs;

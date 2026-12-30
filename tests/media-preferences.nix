@@ -1,6 +1,6 @@
 {...}: {
   perSystem = {pkgs, ...}: let
-    settings = import ../nixos/features/sanctum/media/preferences/_profile.nix {
+    settings = import ../nixos/features/sanctum/media/preferences/profile.nix {
       inherit pkgs;
       flareSolverrIndexers = ["rutracker" "noname"];
       internetLibraries = ["Movies" "Shows"];

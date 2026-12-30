@@ -6,7 +6,7 @@
 }: let
   admin = config.features.user-account.name;
   deploy = config.features.deploy-rs.server;
-  keys = import ./_ssh-keys.nix {inherit lib;};
+  keys = import ./ssh-keys.nix {inherit lib;};
   selected = keys.resolve config.access.sshKeys;
   authorized = user: config.users.users.${user}.openssh.authorizedKeys;
   gitCfg = config.sanctum.git;

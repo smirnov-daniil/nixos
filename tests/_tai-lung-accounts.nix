@@ -6,7 +6,7 @@
   extend,
 }: let
   inherit (node) config pkgs;
-  keys = import ../hosts/tai-lung/_ssh-keys.nix {inherit lib;};
+  keys = import ../hosts/tai-lung/ssh-keys.nix {inherit lib;};
   selected = keys.resolve config.access.sshKeys;
   original = {
     admin = ["server"];

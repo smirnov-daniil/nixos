@@ -7,7 +7,7 @@
 }: let
   media = config.sanctum.media;
   cfg = media.trackfs;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   inherit (media) requiredPaths;
   inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) trackfs;
   library = layout.roots.lidarr;
@@ -52,7 +52,7 @@ in {
         }
       ];
     }
-    (import ./_trackfs-runtime.nix {
+    (import ./trackfs-runtime.nix {
       inherit lib pkgs utils trackfs library downloads mount ready catalogs setup requiredPaths;
       inherit (cfg) folder strictLidarr;
     })

@@ -5,7 +5,7 @@
     ...
   }: let
     inherit (pkgs) lib;
-    theme = pkgs.writeText "flake.tmTheme" (import ../../../packages/bat/_theme.nix {
+    theme = pkgs.writeText "flake.tmTheme" (import ../../../packages/bat/theme.nix {
       inherit lib;
       inherit (self) theme;
     });

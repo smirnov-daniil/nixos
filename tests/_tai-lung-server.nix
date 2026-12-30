@@ -32,7 +32,7 @@
   lanOnly = connect null lanNetworks null;
   closed = connect null [] null;
   withoutHomepage = extend {sanctum.homepage.enable = mkForce false;};
-  settings = c: builtins.fromJSON (builtins.toJSON (import ../tools/_deploy-route.nix c));
+  settings = c: builtins.fromJSON (builtins.toJSON (import ../tools/deploy-route.nix c));
   route = c: host: networks: webNetworks: let
     target = deployment c;
     port = c.sanctum.nginx.sshOverTls.sshPort;

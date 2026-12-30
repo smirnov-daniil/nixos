@@ -22,7 +22,7 @@
       features = removeAttrs evaluated.config.features ["sanctum"];
     };
   plan = config.networking.lan // {leaseHours = config.features.dhcp.leaseHours;};
-  profile = import ../packages/rd05/_home-profile.nix {inherit lib plan config;};
+  profile = import ../packages/rd05/home-profile.nix {inherit lib plan config;};
 in
   assert lib.assertMsg (config.networking.hostName == plan.hostname) "OpenWrt hostname differs from LAN plan";
   assert lib.assertMsg (config.hardware

@@ -3,7 +3,7 @@
   lib,
   sectionOf,
 }: let
-  layout = import ../media/_layout.nix {inherit config lib;};
+  layout = import ../media/layout.nix {inherit config lib;};
   inherit (config.sanctum) services;
   variable = name: "{{HOMEPAGE_FILE_${name}}}";
   widget = type: settings:

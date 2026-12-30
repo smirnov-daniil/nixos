@@ -44,7 +44,7 @@ class DocumentationTests(unittest.TestCase):
     def test_host_guide(self):
         guide = (ROOT / "docs/README.md").read_text()
         hosts = subprocess.check_output(
-            ["nix", "eval", "--offline", "--impure", "--json", "--expr", "(import ./tools/_sources.nix).hostNames ./."],
+            ["nix", "eval", "--offline", "--impure", "--json", "--expr", "(import ./tools/sources.nix).hostNames ./."],
             cwd=ROOT, text=True,
         )
         table = guide.split("## Хосты\n", 1)[1].split("\n### ", 1)[0]

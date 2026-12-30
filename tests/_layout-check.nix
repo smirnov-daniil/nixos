@@ -1,5 +1,5 @@
 root: let
-  inherit (import ../tools/_sources.nix) sourceFiles layoutRoots validHostName outsideSecrets;
+  inherit (import ../tools/sources.nix) sourceFiles layoutRoots validHostName outsideSecrets;
   entries = builtins.readDir root;
   relative = path: builtins.substring (builtins.stringLength (toString root) + 1) (-1) (toString path);
   descend = path:
@@ -25,11 +25,11 @@ root: let
     hostPath = builtins.match "hosts/([^/]+)(/.*)" file;
     hostNix =
       if hostPath == null
-      then builtins.match "hosts/_[^/]+\\.nix" file != null
+      then builtins.match "hosts/(default|secrets)\\.nix" file != null
       else let
         name = builtins.head hostPath;
       in
-        validHostName name && builtins.match "/(default|hardware|configuration|_[^/]+)\\.nix" path != null;
+        validHostName name && builtins.match "/[a-zA-Z0-9][a-zA-Z0-9_-]*\\.nix" path != null;
     path =
       if hostPath == null
       then file
@@ -73,7 +73,7 @@ in
   assert issues ["profiles/theme.nix" "hosts/test/default.nix" "packages/example/main.py" "nixos/base/_options.nix"] == [];
   assert builtins.length (issues [
     "hosts/example/start.sh"
-    "hosts/example/stray.nix"
+    "hosts/example/nested/stray.nix"
     "hosts/bad.name/default.nix"
     "hosts/helper.nix"
     "profiles/run.sh"

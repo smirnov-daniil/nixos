@@ -7,7 +7,7 @@
   inherit (config) sanctum;
   media = sanctum.media;
   cfg = media.report;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   apps = layout.libraries;
   link = media.bypass.provider;
   watched = lib.filter (name: config.systemd.services.${name}.enable or false);

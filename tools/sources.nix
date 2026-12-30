@@ -10,7 +10,7 @@ let
   };
 
   # Never follow symlinks or traverse tool state when discovering modules.
-  sourceFiles = descend: root: let
+  walk = select: descend: root: let
     entries = builtins.readDir root;
     visit = name: let
       path = root + "/${name}";
@@ -21,13 +21,18 @@ let
       else if type == "directory"
       then
         if descend path
-        then sourceFiles descend path
+        then walk select descend path
         else []
       else if type == "regular"
       then [path]
       else [];
   in
-    builtins.concatMap visit (builtins.attrNames entries);
+    builtins.concatMap visit (select entries);
+  sourceFiles = walk builtins.attrNames;
+  moduleEntries = entries:
+    if entries."default.nix" or null == "regular"
+    then ["default.nix"]
+    else builtins.attrNames entries;
   layoutRoots = ["modules" "hosts" "profiles" "nixos" "openwrt" "packages"];
   isNix = path: builtins.match ".*\\.nix" (builtins.baseNameOf path) != null;
   outsideSecrets = path: builtins.baseNameOf path != "secrets" || builtins.baseNameOf (builtins.dirOf (builtins.dirOf path)) != "hosts";
@@ -47,26 +52,26 @@ let
   in
     builtins.filter selected (builtins.attrNames entries);
 
-  under = root: name:
+  under = collect: root: name:
     if (builtins.readDir root).${name} or null == "directory"
-    then nixFiles (root + "/${name}")
+    then collect (root + "/${name}")
     else [];
 in {
   inherit nixFiles sourceFiles layoutRoots hostNames validHostName outsideSecrets;
 
   dataFiles = root:
-    under root "profiles"
+    under nixFiles root "profiles"
     ++ map (name: root + "/hosts/${name}/default.nix")
     (hostNames root);
 
   moduleFiles = root: let
-    files = under root "tests" ++ under root "modules" ++ under root "nixos" ++ under root "packages";
+    files = builtins.concatMap (under (walk moduleEntries outsideSecrets) root) ["tests" "modules" "nixos" "packages"];
   in
     builtins.filter (path: let
       name = builtins.baseNameOf path;
     in
-      name
-      != "flake.nix"
+      isNix path
+      && name != "flake.nix"
       && name != "devenv.nix"
       && builtins.substring 0 1 name != "_")
     files;

@@ -6,7 +6,7 @@
 }: let
   media = config.sanctum.media;
   cfg = media.recyclarr;
-  layout = import ./_layout.nix {inherit config lib;};
+  layout = import ./layout.nix {inherit config lib;};
   apps = layout.videos;
   all = layout.libraries;
   inherit (layout) folder url;

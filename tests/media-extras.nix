@@ -5,7 +5,7 @@
     ...
   }: let
     inherit (self'.packages.sanctum-music) python;
-    music = import ../nixos/features/sanctum/media/_music-settings.nix {
+    music = import ../nixos/features/sanctum/media/music-settings.nix {
       inherit pkgs;
       inherit (pkgs) lib;
       config.sanctum.media = {
@@ -42,7 +42,7 @@
       config.nixflix.prowlarr.config.hostConfig.port = 19696;
       config.nixflix.lidarr.config.hostConfig.port = 18686;
     };
-    monitors = import ../nixos/features/sanctum/uptime-kuma/_monitors.nix {
+    monitors = import ../nixos/features/sanctum/uptime-kuma/monitors.nix {
       sanctum = {
         displayName = "Fixture";
         services = {
