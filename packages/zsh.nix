@@ -10,6 +10,14 @@
     ...
   }: let
     inherit (import ../lib/theme.nix self.theme) colors;
+    inherit
+      (import ./environment/_bundle.nix {
+        inherit pkgs;
+        inherit (self') packages;
+        inherit (inputs.wrappers.lib) wrapPackage;
+      })
+      completions
+      ;
     histdb = pkgs.zsh-histdb.overrideAttrs (old: {
       version = "0-unstable-2026-09-18";
       src = pkgs.fetchFromGitHub {
@@ -37,7 +45,6 @@
         '';
     });
   in {
-    packages.zsh-histdb = histdb;
     packages.zsh =
       (inputs.wrappers.wrapperModules.zsh.apply {
         inherit pkgs;
@@ -69,8 +76,8 @@
               _flake_fzf_opts="''${FZF_DEFAULT_OPTS-${self'.packages.fzf.defaultOptions}}"
               typeset -gaU fpath _flake_bundle_sources _flake_bundle_fpath
               _flake_bundle_marker=${self'.packages.shell-completions}/bin
-              _flake_bundle_sources=($(<${self'.packages.completions}/sources))
-              _flake_bundle_fpath=(${self'.packages.completions}/share/zsh/{site-functions,vendor-completions}(N-/))
+              _flake_bundle_sources=($(<${completions}/sources))
+              _flake_bundle_fpath=(${completions}/share/zsh/{site-functions,vendor-completions}(N-/))
               fpath=($_flake_bundle_fpath ${pkgs.zsh-completions}/share/zsh/site-functions $fpath)
               _flake_compinit() {
                 autoload -Uz compinit
@@ -79,7 +86,7 @@
                 for mapping in exa=eza batfd=fd batman=man battail=tail; do
                   (( $+_comps[''${mapping%%=*}] )) || compdef "$mapping"
                 done
-                compdef -n _files $(<${self'.packages.completions}/commands)
+                compdef -n _files $(<${completions}/commands)
                 typeset -gA _flake_auto_comps
                 _flake_auto_comps=("''${(@kv)_comps}")
               }
@@ -131,6 +138,7 @@
           autoload -Uz add-zsh-hook
           add-zsh-hook precmd _flake_project_completions
         '';
-      }).wrapper;
+      }).wrapper
+      // {inherit histdb completions;};
   };
 }

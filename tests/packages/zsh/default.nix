@@ -5,7 +5,7 @@
     ...
   }: let
     inherit (pkgs) lib;
-    histdb = self'.packages.zsh-histdb;
+    inherit (self'.packages.zsh) histdb completions;
     testPython = pkgs.python3.withPackages (p: [p.pyte]);
   in {
     checks.shell-scope =
@@ -22,9 +22,9 @@
     checks.environment-completions =
       pkgs.runCommand "environment-completions" {
         nativeBuildInputs = [testPython pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.gnused];
-        TOOL_PATH = lib.makeBinPath (self'.packages.completions.paths ++ [pkgs.sqlite pkgs.fzf-zsh-plugin]);
+        TOOL_PATH = lib.makeBinPath (completions.paths ++ [pkgs.sqlite pkgs.fzf-zsh-plugin]);
         NATIVE_JJ = "${self'.packages.jujutsu}/share/zsh/site-functions/_jj";
-        COMMANDS = "${self'.packages.completions}/commands";
+        COMMANDS = "${completions}/commands";
         STANDALONE = lib.getExe self'.packages.zsh;
         BASH = pkgs.runtimeShell;
         ZSH_TEST_WRAPPER = lib.getExe self'.packages.environment;

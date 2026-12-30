@@ -2,6 +2,7 @@
   terminalExecArgs = ["-e"];
 in {
   inherit terminalExecArgs;
+  defaultTerminal = packages: lib.getExe packages.ghostty;
   terminal = exe: execArgs: {
     inherit exe;
     command = [exe] ++ execArgs;

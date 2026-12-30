@@ -13,7 +13,6 @@
     inherit (self') packages;
     bundle = import ../packages/environment/_bundle.nix {
       inherit pkgs packages;
-      inherit (import ../profiles/author.nix) fullname;
       inherit (inputs.wrappers.lib) wrapPackage;
     };
     systemConfig = modules:
@@ -119,11 +118,11 @@
     assert installedTools alice == baseline;
     assert installedTools bash == baseline;
     assert zsh.shellPath == "/bin/zsh" && alternate.shellPath == "/bin/bash";
-    assert bundle.completions.drvPath == packages.completions.drvPath;
+    assert bundle.completions.drvPath == packages.zsh.completions.drvPath;
       pkgs.runCommand "environment-bundle" {} ''
         export HOME="$TMPDIR/home"
         mkdir -p "$HOME"
-        test -d ${packages.completions}/share/zsh/site-functions
+        test -d ${packages.zsh.completions}/share/zsh/site-functions
         ${zsh}/bin/zsh -c 'test -n "$ZSH_VERSION" && . ${probe}'
         ${alternate}/bin/bash -c 'test -n "$BASH_VERSION" && . ${probe}'
         touch "$out"

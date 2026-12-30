@@ -45,7 +45,6 @@ Outside this flake, import `modules.nixos.niri` or `modules.nixos.umbriel` along
 
 For another terminal, follow [Foot](features/foot.nix). Its module supplies `desktop.terminal` with a package and an argument list. A browser supplies `desktop.browser` with a package. A program can be installed without claiming either role. A primary program with explicit `enable = false` stays in the closure for direct invocation but is not added to the system profile.
 
-Override `programs.browsec.package` to change the GUI package. `programs.browsec.users` defaults to an empty list; grant its passwordless helper access explicitly.
 
 See [Deploying Tai Lung from Gru](../hosts/tai-lung/README.md) for deployment commands and [the development guide](../README.md#deployment) for preflight, build limits and rollback.
 
@@ -143,7 +142,6 @@ Tai Lung imports [`rex-session`](features/rex-session.nix) and sets `features.re
 
 The [Gru adapter](../hosts/gru/_bypass.nix) binds credentials only to the active client. Set `services.browsec-headless.desktop.enable = false;` to omit the client, routing services and credential binding. WireGuard and the mesh remain independent. Quickshell shows the controls only when both `/etc/browsec-desktop.json` and the `browsec` command are present. Switching off interception in the panel leaves the client installed.
 
-The [standalone GUI](features/browsec.nix) is not part of this selection. Only members of `browsec-browbox` can invoke its root-owned helper with `cap_net_admin` and `cap_net_raw`. The helper does not use setuid or sudo. Gru grants no such access.
 
 Before building Gru, make sure the locked client revision is available to Nix. In a private terminal, use `sops edit hosts/gru/secrets/secrets.yaml` to set Gru's own `browsec/credentials` to a single JSON string with `email` and `password`, as in the [credential example below](#one-time-setup-on-gru). Use a Premium account. The daemon signs in automatically and stores its own session. Do not copy a session or encryption key from another machine. The configured source country `ru` describes the physical network.
 

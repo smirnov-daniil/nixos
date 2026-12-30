@@ -64,8 +64,7 @@
         cfg.security.wrappers
         (cfg.sops.secrets or {})
       ]
-      && !lib.elem alice.services.browsec-headless.package cfg.environment.systemPackages
-      && !lib.elem self.packages.${system}.browsec cfg.environment.systemPackages;
+      && !lib.elem alice.services.browsec-headless.package cfg.environment.systemPackages;
     checkDesktop = cfg: secretName: country: let
       client = cfg.services.browsec-headless;
       user = cfg.features.user-account.name;
@@ -88,7 +87,7 @@
       assert units.browsec-desktop-guard.serviceConfig.CapabilityBoundingSet == ["CAP_NET_ADMIN"];
       assert client.socks.address == "127.0.0.1" && lib.intersectLists ports (cfg.networking.firewall.allowedTCPPorts ++ cfg.networking.firewall.allowedUDPPorts) == [];
       assert !(units ? browsec-tun) && !(cfg.security.wrappers ? browsec-browbox);
-      assert lib.elem client.package cfg.environment.systemPackages && !lib.elem self.packages.${system}.browsec cfg.environment.systemPackages; true;
+      assert lib.elem client.package cfg.environment.systemPackages; true;
     checkSelection = cfg:
       if cfg.services.browsec-headless.desktop.enable or false
       then checkDesktop cfg "browsec/credentials" data.services.browsec-headless.auth.sourceCountry

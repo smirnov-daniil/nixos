@@ -2,7 +2,7 @@
   pkgs,
   packages,
   wrapPackage,
-  fullname,
+  fullname ? (import ../../profiles/author.nix).fullname,
   nh ? packages.nh,
 }: let
   inherit (pkgs) lib;

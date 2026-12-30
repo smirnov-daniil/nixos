@@ -4,14 +4,8 @@
   lib,
   ...
 }: {
-  perSystem = {
-    pkgs,
-    self',
-    ...
-  }: {
+  perSystem = {pkgs, ...}: {
     # My primary flake terminal
-    packages.terminal = self'.packages.ghostty;
-
     packages.ghostty = let
       inherit (import ../lib/theme.nix self.theme) ansi hex;
       nixglhost = inputs.nix-gl-host.packages.${pkgs.stdenv.hostPlatform.system}.default;

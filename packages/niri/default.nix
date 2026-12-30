@@ -30,7 +30,7 @@
       extraBinds = (import ./_options.nix lib).binds;
       terminal = lib.mkOption {
         type = lib.types.nonEmptyStr;
-        default = lib.getExe selfpkgs.terminal;
+        default = (import ../_desktop-roles.nix {inherit lib;}).defaultTerminal selfpkgs;
       };
       browserPackage = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
@@ -75,15 +75,9 @@
     packages.desktop = inputs.wrapper-modules.wrappers.niri.wrap {
       inherit pkgs;
       imports = [self.wrappersModules.niri];
-      terminal = lib.getExe self'.packages.terminal;
       env = {
         EDITOR = lib.getExe self'.packages.environment.editor;
       };
-    };
-
-    packages.niri = inputs.wrapper-modules.wrappers.niri.wrap {
-      inherit pkgs;
-      imports = [self.wrappersModules.niri];
     };
   };
 }

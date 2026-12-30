@@ -8,9 +8,11 @@
     lib,
     self',
     ...
-  }: {
+  }: let
+    roles = import ../_desktop-roles.nix {inherit lib;};
+  in {
     packages.quickshellWrapped = lib.makeOverridable ({
-      terminalCommand ? [(lib.getExe self'.packages.terminal)] ++ (import ../_desktop-roles.nix {inherit lib;}).terminalExecArgs,
+      terminalCommand ? [(roles.defaultTerminal self'.packages)] ++ roles.terminalExecArgs,
       notifications ? true,
       package ? pkgs.quickshell,
       iconTheme ? self'.packages.gru-icons.iconThemeName,

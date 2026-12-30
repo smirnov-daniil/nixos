@@ -202,37 +202,7 @@
         features.display-mirror.enable = true;
       };
     };
-    gui = evaluate self.nixosModules.browsec;
-    guiEnabled = evaluate {
-      imports = [self.nixosModules.browsec];
-      users.users.operator.isNormalUser = true;
-      programs.browsec.users = ["operator"];
-    };
-    alternate = pkgs.symlinkJoin {
-      name = "alternate-browsec-gui";
-      paths = [self.packages.${system}.browsec];
-    };
-    replaced =
-      (guiEnabled.extendModules {
-        modules = [{programs.browsec.package = alternate;}];
-      }).config;
-    unknown =
-      (gui.extendModules {
-        modules = [{programs.browsec.users = ["undeclared"];}];
-      }).config;
-    helper = guiEnabled.config.security.wrappers.browsec-browbox;
-    browsecAccess = assert !(gui.config.security.wrappers ? browsec-browbox);
-    assert !(gui.config.users.groups ? browsec-browbox) && !lib.elem gui.config.programs.browsec.package gui.config.environment.systemPackages;
-    assert lib.any (check: !check.assertion && lib.hasPrefix "programs.browsec.users" check.message) unknown.assertions;
-    assert helper.group == "browsec-browbox" && helper.permissions == "u=rx,g=x,o=";
-    assert helper.owner == "root" && helper.capabilities == "cap_net_admin,cap_net_raw+ep" && !helper.setuid && !helper.setgid;
-    assert lib.elem alternate replaced.environment.systemPackages && !lib.elem gui.config.programs.browsec.package replaced.environment.systemPackages;
-    assert replaced.security.wrappers.browsec-browbox.source == "${alternate}/share/browsec/resources/xray/browbox-real";
-    assert !(replaced.systemd.services ? browsec-headless) && !(replaced.environment.etc ? "browsec-desktop.json");
-    assert guiEnabled.config.users.groups.browsec-browbox.members == ["operator"];
-      builtins.seq guiEnabled.config.system.build.toplevel.drvPath (
-        pkgs.runCommand "nixos-enabled-browsec" {} "touch $out"
-      );
+
     hostsForSystem = lib.filterAttrs (_: host: host.pkgs.stdenv.hostPlatform.system == system) self.nixosConfigurations;
   in {
     checks = lib.mkMerge [
@@ -256,7 +226,6 @@
         module-compatibility = import ./_module-compatibility.nix {inherit evaluate lib pkgs self;};
         nixos-inventory = inventory;
         nixos-module-composition = composition;
-        nixos-enabled-browsec = browsecAccess;
       }
     ];
   };
