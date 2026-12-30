@@ -122,10 +122,17 @@
     mkPlan = import ../lib/lan-plan.nix {inherit lib;};
     rendersLan = router:
       lib.hasInfix "option ipaddr '${router.plan.gateway}'" router.profile.network
+      && lib.hasInfix "option start '${toString router.plan.dhcpStart}'" router.profile.dhcp
+      && lib.hasInfix "option limit '${toString router.plan.dhcpLimit}'" router.profile.dhcp
       && lib.all (host: lib.hasInfix "option mac '${host.mac}'\n  option ip '${host.ip}'" router.profile.dhcp) (lib.attrValues router.plan.hosts);
     alternate = dnsFixture nginx {
       features.sanctum.forwardWeb = true;
-      networking.lan = lib.mkForce (mkPlan (lan // {subnet = 42;}));
+      networking.lan = lib.mkForce (mkPlan (lan
+        // {
+          subnet = 42;
+          dhcpStart = 20;
+          dhcpLimit = 100;
+        }));
       features.dns.overrides."work.example.org" = "gru";
     };
     forward = server:

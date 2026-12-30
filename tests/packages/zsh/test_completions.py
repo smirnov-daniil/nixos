@@ -127,7 +127,12 @@ esac""",
         self.assertEqual(set(bindings), actual | {"codex", "claude"})
 
         native = self.cwd / "native"
-        self.term.send('(_comps=(); compinit -i -D -d /dev/null; for c in $(<$COMMANDS); do print -r -- "$c ${_comps[$c]:-_files}"; done) > native.tmp; mv native.tmp native\n')
+        self.term.send(
+            '(fpath=(${COMMANDS:h}/share/zsh/{site-functions,vendor-completions}(N-/) $fpath); '
+            '_comps=(); compinit -i -D -d /dev/null; '
+            'for c in $(<$COMMANDS); do print -r -- "$c ${_comps[$c]:-_files}"; done) > native.tmp; '
+            'mv native.tmp native\n'
+        )
         self.term.wait(lambda _: native.exists())
         defaults = dict(line.split(maxsplit=1) for line in native.read_text().splitlines())
         covered = set()
