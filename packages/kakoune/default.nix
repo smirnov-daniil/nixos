@@ -10,10 +10,10 @@
   }: let
     settings = import ../_editor-settings.nix self.theme;
     inherit (settings) colors nix;
-    kakrc = import ./kakrc.nix {
+    kakrc = builtins.toFile "kakrc" (import ./kakrc.nix {
       inherit (pkgs) lib;
       inherit settings;
-    };
+    });
     c = (import ../../lib/theme.nix self.theme).rgb;
     clipboard = pkgs.writeShellApplication {
       name = "kak-clipboard";

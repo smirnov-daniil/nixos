@@ -7,10 +7,10 @@
     settings = import ../../../packages/_editor-settings.nix self.theme;
     inherit (settings) keys nix;
     render = settings:
-      builtins.readFile (import ../../../packages/kakoune/kakrc.nix {
+      import ../../../packages/kakoune/kakrc.nix {
         inherit settings;
         inherit (pkgs) lib;
-      });
+      };
     content = render settings;
     kakrc = pkgs.lib.splitString "\n" content;
     alternative = render (pkgs.lib.recursiveUpdate settings {
