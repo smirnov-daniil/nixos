@@ -14,18 +14,7 @@ and review tools to Pi's PATH. It has no startup hooks, resource arguments,
 model defaults, role copying or settings merging. It respects Pi's native
 `PI_CODING_AGENT_DIR` handling.
 
-Pi is supplied by the installed `environment` user profile package. For a new
-release, update its Nix input, then upgrade the environment without activating
-a system:
-
-```sh
-cd ~/flake
-nix flake update pi
-nix profile upgrade environment
-exec ~/.nix-profile/bin/zsh
-```
-
-To build and check a candidate before updating the profile:
+Check a candidate before updating an installed profile. To test a new upstream release, first update the `pi` input with `nix flake update pi` and review the lock-file diff. From the repository root:
 
 ```sh
 devenv shell flake-test pi-runtime
@@ -35,12 +24,11 @@ devenv shell flake-build pi
 
 Building alone does not update the installed environment. Run the personal
 configuration's compatibility checks against the candidate before upgrading.
-Use `command -v pi` and `pi --version` in the new profile shell to verify the
-selected runtime. Existing shells and Pi processes retain their old environment.
-The migration's `~/.local/bin/pi` override was removed; do not recreate it.
-Old roots under `~/.local/state/pi/` are rollback artifacts, not active launchers.
-Avoid the historical wrapper that rewrites settings/roles and duplicates resource
-arguments.
+If you installed `environment` with `nix profile`, confirm the entry and source with
+`nix profile list`, then use `nix profile upgrade environment` for that entry.
+For a NixOS login shell, update the host through the normal system workflow.
+Start a new login shell and check `command -v pi` and `pi --version`.
+Existing shells and Pi processes retain their old environment.
 
 Pi reads mutable settings, models, authentication, sessions and memory from
 `~/.pi/agent`. The local package's one-time `scripts/setup.py` registers its path

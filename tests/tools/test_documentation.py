@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def guides():
-    for name in ("README.md", "AGENTS.md", "CLAUDE.md"):
+    for name in ("README.md", "AGENTS.md"):
         yield ROOT / name
     for folder in ("docs", "hosts", "nixos", "packages"):
         for directory, children, files in os.walk(ROOT / folder):

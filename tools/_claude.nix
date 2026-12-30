@@ -45,7 +45,7 @@
         ---
         description: Check formatting, workflow tests, and flake evaluation without building hosts
         ---
-        Read CLAUDE.md and AGENTS.md. Run `devenv --profile claude test` from
+        Read AGENTS.md. Run `devenv --profile claude test` from
         the repository root, preserving the Claude profile's generated files.
         Report failures and warnings separately. Do not use the full profile,
         update lock files, decrypt secrets, activate systems, or deploy.
@@ -56,7 +56,7 @@
         ---
         description: Format repository Nix sources and review the Jujutsu diff
         ---
-        Read CLAUDE.md and AGENTS.md. Inspect `jj status` and `jj diff` first.
+        Read AGENTS.md. Inspect `jj status` and `jj diff` first.
         Create or reuse a suitably described change before modifying files.
         Run `flake-fmt`, then `flake-fmt --check`. Review `jj diff` and report
         which files changed. Preserve unrelated user edits. Do not squash,

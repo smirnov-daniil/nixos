@@ -9,14 +9,15 @@ availability checks. Importing the Sanctum aggregate does not enable the service
 Inside a host's NixOS configuration:
 
 ```nix
+sanctum.domain = "example.org";
 sanctum.skinem.enable = true;
 sanctum.skinem.allowedNetworks = [];
 ```
 
-The empty list publishes the application. Omit it for loopback access only.
+Replace `example.org` with a domain you control. The default application name is `split.<domain>`. The empty access list makes the application public. Omit `allowedNetworks` for loopback access only.
 Use `config.sanctum.services.skinem.url` for the public origin, including the port.
 Point DNS at the host. For HTTP-01, route external port 80 to the nginx HTTP
-listener. The leaf enables Sanctum nginx. Enable `sanctum.homepage` separately
+listener. The leaf enables Sanctum nginx by default and rejects an explicit `false`. Enable `sanctum.homepage` separately
 for the dashboard. The build checks the named endpoints in the upstream Envoy
 configuration and validates the resulting file with the same Envoy binary.
 
@@ -124,12 +125,4 @@ devenv test
 devenv shell flake-host tai-lung
 ```
 
-Activate using the existing host deployment workflow only after configuring DNS,
-the required encrypted secrets, and backups. Tai Lung explicitly enables skinem.
-
-## Удалённый доступ
-
-Хост включает Tailscale (`services.tailscale`), интерфейс `tailscale0` доверен брандмауэром.
-Это исходящее подключение: проброска портов на роутере и белый внешний адрес не нужны, поэтому
-доступ не зависит от фильтрации входящего SSH у провайдера. Первый вход выполняется на самой
-машине командой `sudo tailscale up`, для подключения по tailnet укажи адрес Tai Lung и порт SSH 22. По умолчанию deploy-rs использует публичное имя и порт 443.
+Before activation, configure DNS, the required encrypted secrets and backups. For Tai Lung, follow the [deployment guide](../../../../hosts/tai-lung/README.md). The normal route uses OpenSSH over Tailscale. Public SSH is an explicit recovery option.

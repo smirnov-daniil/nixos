@@ -2,11 +2,11 @@
 
 **[Руководство для пользователей](docs/README.md)** · [Каталог flake](docs/catalog.md) · [Деплой Tai Lung](hosts/tai-lung/README.md) · [Правила для агентов](AGENTS.md)
 
-This is the development guide for the NixOS flake. Start with the [host and task guide](docs/README.md) for daily use. To change the repository, see [architecture](#architecture), [change rules](#change-rules), [packages](#package-map), [NixOS services](nixos/README.md) and [validation](#validate-changes).
+This guide covers development of the NixOS and OpenWrt flake. Start with the [host and task guide](docs/README.md) for daily use. To change the repository, see [architecture](#architecture), [change rules](#change-rules), [packages](#package-map), [NixOS services](nixos/README.md) and [validation](#validate-changes).
 
 ## Development environment
 
-Use Nix with flakes enabled and devenv 2.3.1 or newer. The standard CLI environment includes devenv. To bootstrap it without rebuilding your system:
+Use Nix with flakes enabled and a devenv version satisfying [devenv.yaml](devenv.yaml). The standard CLI environment includes devenv. To bootstrap it without rebuilding your system:
 
 ```bash
 cd ~/flake
@@ -16,21 +16,18 @@ nix run --inputs-from "path:$source_path" nixpkgs#devenv -- shell
 
 Once the CLI is installed, use `devenv shell`, or run `devenv allow` once in the project root to trust native auto-activation. The wrapped zsh includes `eval "$(devenv hook zsh -- --no-tui)"`; add the same hook to other zsh configurations if needed. The hook starts a subshell at the resolved project root, even when entered from a nested repository, and returns to the outer shell when you leave the project. Shell entry provides Nix tooling (`nixd`, Alejandra, Statix, deadnix), Jujutsu, and the commands below. It does not format files, install Git hooks, decrypt secrets, evaluate hosts, or activate a system.
 
-```bash
-devenv test                         # format, workflow regression tests, whole-flake evaluation
-devenv tasks run flake:format        # format repository Nix files
-devenv tasks run flake:eval          # evaluate without building checks
-devenv shell flake-test --list       # list check names for the current system
-devenv shell flake-test sanctum-invariants
-devenv --profile full test          # also build all flake checks; potentially expensive
-devenv shell flake-build environment # build one package
-devenv shell rd05-prepare            # check OpenWrt inputs without compiling firmware
-devenv shell rd05-net-test           # isolated LAN, router and upstream on Linux
-devenv shell rd05-firmware           # local build only, x86_64 Linux, >60 GiB free
-devenv --profile gru tasks run flake:host # build Gru, never switch it
-```
+Without private inputs, start with `devenv --profile ci test`. Otherwise run `devenv test` for formatting checks, workflow tests and whole-flake evaluation. Choose additional commands individually:
 
-`flake-test --list` prints one check name per line without building checks. `flake-test NAME` builds only `checks.<system>.NAME` and its dependencies, with the result at `.devenv/builds/check-NAME`. Use the bare name, for example `pi-runtime`, `kakoune-workflow` or `nixos-enabled-sanctum-ttyd`. Some checks, including `tai-lung-toplevel` and `tai-lung-invariants`, require an entire system build. `flake-check` builds all checks.
+| Task | Command |
+| --- | --- |
+| Evaluate without building checks | `devenv tasks run flake:eval` |
+| List checks for this system | `devenv shell flake-test --list` |
+| Build one check or package | `devenv shell flake-test sanctum-invariants` or `devenv shell flake-build environment` |
+| Build Gru without switching | `devenv --profile gru tasks run flake:host` |
+| Rewrite Nix files | `devenv tasks run flake:format` |
+| Build all checks, including system builds | `devenv --profile full test` |
+
+`flake-test NAME` takes a bare check name and writes the result link to `.devenv/builds/check-NAME`. Check the dependencies first: `tai-lung-toplevel`, `tai-lung-invariants`, `deploy-activate` and `deploy-schema` pull in the Tai Lung system. `flake-check` builds all checks. For OpenWrt preparation, isolated network tests and firmware builds, see the [package map](#package-map).
 
 Inside the shell, `flake-fmt [--check]`, `flake-eval`, `flake-test`, `flake-check`, `flake-build PACKAGE`, and `flake-host HOST` are available directly. Each `hosts/<name>/default.nix` creates a devenv profile that selects the default host for `flake-host`. An explicit argument overrides the profile. `flake-host` builds a NixOS toplevel or the explicitly supported `slade-firmware` for Slade. Other OpenWrt hosts can be evaluated but have no firmware target. `rd05-firmware` is a lab image, never a host target. Profiles can be combined, for example `devenv --profile gru --profile full shell`. Build result links live in `.devenv/builds/`.
 
@@ -39,8 +36,6 @@ Checks and builds use a filtered source snapshot. An explicit `FLAKE_SKINEM_SOUR
 Whole-flake evaluation and builds need SSH read access to `smirnov-daniil/tributum` (`skinem`), `smirnov-daniil/browsec-headless` and `smirnov-daniil/pecunia`, or the locked Git trees already in the Nix store. Devenv does not provide credentials. Activation and deployment remain explicit operations described below.
 
 After changing the root `nixpkgs` input in `flake.lock`, run `python3 tools/sync_nixpkgs.py` and commit `devenv.yaml` and `devenv.lock` with it. The script copies the locked revision and metadata offline, without updating other inputs. `devenv --profile ci test` checks agreement. `devenv update` alone does not update the NixOS flake. Official references: [profiles](https://devenv.sh/profiles/), [tasks](https://devenv.sh/tasks/), and [auto-activation](https://devenv.sh/auto-activation/).
-
-The minimum supported devenv version is set in [devenv.yaml](devenv.yaml). Check that file before diagnosing a version mismatch.
 
 ### Deployment
 
@@ -55,36 +50,29 @@ Select `tai-lung` (NixOS via deploy-rs) or `slade` (OpenWrt, deployed only from 
 | `flake-deploy-route HOST` | Probe the route | Check the installed Slade profile over SSH without requesting SOPS credentials |
 | `flake-deploy HOST` | Activate NixOS | Apply DHCP, DNS, firewall, port forwards, wireless and credentials, not firmware |
 
-Run these via `devenv shell`. Both deploy commands apply immediately. See [Slade deployment](packages/rd05/slade/deploy.py) and the RD05 section below for prerequisites. The following deploy-rs examples and routing options are specific to Tai Lung.
+Run each command via `devenv shell`. `flake-deploy` applies changes immediately. For Slade prerequisites see [the package map](#package-map) and [the deployment tool](packages/rd05/slade/deploy.py).
 
 Run Slade route checks, settings deployments and firmware upgrades on Gru. From another device, use `ssh -a ds2@gru` over Tailscale, then `cd ~/flake`. The client connects directly to Slade. Gru can apply settings over Wi-Fi if the wireless configuration stays unchanged. Changing wireless settings or installing firmware requires a direct connection over `eno2`. Builds, offline tests and `flake-deploy-check` do not require Gru.
 
 For subsequent Slade releases only, run `devenv shell flake-upgrade slade SIGNED_IMAGE` to verify the signature, compare the embedded profile, and run `sysupgrade -T -n` in RAM. Supply a separately signed file, not the build output. Only `devenv shell -- flake-upgrade slade SIGNED_IMAGE --apply` requests a flash write, via Gru Ethernet, in an interactive terminal. This uses `sysupgrade -n` without a settings backup. Do not rely on preservation or erasure of the separate overlay. Keep recovery access and backups; there is no firmware rollback. After reboot, press Enter to check the boot ID and ROM settings over trusted SSH. If trust changes, verify the new key independently. Check live settings separately. Do not use this command for the first transition from Et3rix.
 
+For Tai Lung, start with a local preflight. It neither connects over SSH nor builds the system.
+
 ```bash
-# Local preflight only: evaluate the target and activation derivation, no SSH/build.
 devenv --profile tai-lung tasks run flake:deploy-check
-
-# Explicit deployment after OpenSSH setup. No confirmation prompt.
-devenv --profile tai-lung shell flake-deploy
-
-# An explicit node argument overrides the selected host profile.
-devenv shell flake-deploy tai-lung
 ```
+
+An explicit node argument overrides the selected profile.
 
 `flake-deploy-check [NODE]` reports the configured hostname, SSH user, SSH options, interactive sudo setting and activation derivation. It validates local evaluation, not connectivity, credentials, or the health of the remote server. `flake-deploy [NODE]` uses the same filtered working-tree snapshot and the `deploy-rs` package exported by this flake, pinned through `flake.lock`. It selects only `NODE.system`, preserves upstream pre-build checks and rollback behavior, and proceeds without a confirmation prompt. Unlike preflight, deployment builds checks and the system, copies its closure over SSH, and activates it; this can take substantial time and disk space.
 
-`devenv --profile tai-lung shell flake-deploy-route` probes the route without deploying. It uses the active mesh endpoint and the provider’s direct IPv4 probe (currently `tailscale ping`). A direct private IPv4 address on a connected Ethernet or Wi-Fi subnet enables `--fast-connection true` automatically. SSH stays on the mesh while the initiator copies missing paths instead of asking the destination to fetch substitutes. A missing or failed probe, relay, public address or routed subnet leaves normal transfers in place. Without a matching mesh endpoint, automatic routing stops. Choose `--lan IP` or `--ssh` explicitly.
-
-Use `flake-deploy-route --ssh` to print the public SSH route without connecting.
-
-For direct LAN OpenSSH, use `flake-deploy-route --lan` with a provider that can discover a direct address or `flake-deploy-route --lan 192.168.1.20` to supply one explicitly (example only). This mode checks the on-link route and opens a TCP connection to the configured SSH port. It does not authenticate. Replace `flake-deploy-route` with `flake-deploy` only for an approved activation. `--lan` preserves the private profile’s user, key and sudo policy, checks the host key against the LAN IP in `known_hosts` and enables fast transfers. It never falls back to another address. Without a host profile, append `tai-lung` after the options.
+`flake-deploy-route` probes the configured mesh. A direct private IPv4 address on a connected Ethernet or Wi-Fi subnet enables fast transfers. SSH stays on the mesh while Gru copies missing paths. A missing or failed probe leaves normal transfers in place. Without a mesh endpoint, automatic routing stops. See the [host guide](hosts/tai-lung/README.md) for alternatives.
 
 Deployment limits local build parallelism to 75% of the available CPUs reported by `nproc`, rounded down with a minimum of one core. It runs one derivation at a time and passes the core budget to both the deploy-rs client build and its Nix subprocesses, including pre-build checks. For 32 available CPUs, this means `--max-jobs 1 --cores 24`. This is a builder parallelism limit (`NIX_BUILD_CORES`), not a hard CPU-time quota; builders must honor it. Other build commands and evaluation-only preflight are unchanged. To use new settings, restart a deployment during its build phase; completed store outputs are reused, but the interrupted derivation builds again. Do not interrupt activation or rollback blindly.
 
 Deployment is disabled when `CI` or `GITHUB_ACTIONS` is set. It is not a task, shell-entry hook, or dependency of any test. Only interactive sudo (including `--ssh`) requires terminal stdin/stdout. Without a terminal, SSH authentication and verified host keys must already be available. Agents must obtain one-time approval for the specific host and revision in chat before running the command. With the Claude profile active, preserve it: `devenv --profile claude --profile tai-lung shell flake-deploy` (only after explicit approval to deploy).
 
-Tai Lung uses OpenSSH over Tailscale or LAN. Until [dedicated keys are configured](nixos/README.md#tai-lung-deployment-access), the profile uses `server` with interactive sudo. Only `server` can deploy through the public SSH route. Treat deployment keys as root credentials.
+See [deployment access](nixos/README.md#tai-lung-deployment-access) for account selection, key requirements and sudo policy. Treat deployment keys as root credentials.
 
 ### Claude Code
 
@@ -102,7 +90,7 @@ Two project commands are generated:
 - `/flake-check`: formatting checks, workflow tests, and whole-flake evaluation without building systems.
 - `/flake-format`: format Nix sources and review the Jujutsu diff.
 
-`CLAUDE.md` imports the shared jj workflow and approval rules from [AGENTS.md](AGENTS.md). Generated Claude permissions also ask before commands such as `nh`, `nixos-rebuild`, `deploy`, `flake-deploy`, `sudo`, and `ssh`; permission bypass is disabled. These are application-level safeguards, not an OS sandbox or a complete parser for arbitrary shell wrappers. No blanket shell permission or automatic edit hook is installed.
+The shared jj workflow and approval rules live in [AGENTS.md](AGENTS.md). Use `/memory` to verify that Claude Code loaded them. Generated Claude permissions also ask before commands such as `nh`, `nixos-rebuild`, `deploy`, `flake-deploy`, `sudo`, and `ssh`; permission bypass is disabled. These are application-level safeguards, not an OS sandbox or a complete parser for arbitrary shell wrappers. No blanket shell permission or automatic edit hook is installed.
 
 Settings and command symlinks under `.claude/` are generated from `tools/_claude.nix`, ignored by VCS, and excluded from build snapshots. Personal `.claude/settings.local.json` is neither read by Nix nor overwritten. Do not edit the generated files directly. Devenv removes its generated symlinks on the next shell entry without the profile, so preserve `--profile claude` in nested invocations, including `devenv --profile claude test`.
 
@@ -138,15 +126,7 @@ Project files must work as Zsh autoload functions. The wrapper adapts
 registration-only scripts in the bundle at build time, not scripts supplied
 by a project. It neither reads nor writes a shared `.zcompdump`.
 
-The bundle registers file completion only where no more specific handler
-exists. This covers the fzf plugin shortcuts, cliphist launchers, imv commands,
-`brightnessctl`, `c_rehash`, `compare`, `conjure`, `devenv-proxy`,
-`devenv-run-tests`, `ffplay`, `ffprobe`, `file`, `funzip`, `fzf-share`,
-`fzf-tmux`, `genactions`, `git-credential-netrc`, `git-http-backend`,
-`git-jump`, `magick`, `magick-script`, `microfetch`, `mount.fuse.sshfs`,
-`mount.sshfs`, `nix-check-bin`, `qt-faststart`, `reviewctl-setup`,
-`rex-open`, `scalar`, `stream`, `unzipsfx`, `wtype`, `zipcloak`, `zipgrep`,
-`zipnote` and `zipsplit`. This fallback does not suggest program flags.
+Zsh falls back to file completion for commands without a more specific handler. This fallback does not suggest flags. See the [PTY tests](tests/packages/zsh/test_completions.py) for command coverage.
 Run `devenv shell flake-test environment-completions` to check Tab in a PTY.
 
 `Ctrl+R` (also `Alt+R`) searches the existing histdb database through a themed fzf
@@ -223,16 +203,7 @@ Pi records each delivered comment by content and recipient. Open a new review if
 
 ### Pi
 
-Nix supplies the Pi runtime and CLI tools; mutable extensions, skills, prompts,
-and instructions live in the standalone local package `~/pi-config`.
-Pi's settings, models, credentials, memories and sessions remain in `~/.pi/agent`.
-The runtime no longer overwrites settings or copies roles on launch.
-
-Build it with `devenv shell flake-build pi`. The local package's
-`python3 scripts/setup.py` connects its resources once, preserving existing
-settings and saving backups. Resource edits take effect with `/reload` or a new
-session. See [the runtime notes](packages/pi/README.md) and `~/pi-config/README.md`
-for setup, tests and independent updates.
+`devenv shell flake-build pi` builds the [Pi runtime](packages/pi/README.md). Edit personal extensions, skills and prompts in `~/pi-config`, not in the Nix wrapper.
 
 ### GitHub Actions
 
@@ -302,7 +273,7 @@ The [layout check](tests/_layout-check.nix) runs in `flake:workflow-test` withou
 
 - [RD05 build inputs](packages/rd05/_source.nix): `nix build .#rd05-source` prepares the Realtek port and four pinned feeds without full-flash templates. `nix build .#rd05-defconfig` checks the resulting OpenWrt configuration. `nix build .#rd05-downloads` fetches the 115 archives in the [download list](packages/rd05/requests.list). The source recipe fixes LuCI's fallback version and excludes the temporary build key from the device trust store. Package signature checks stay enabled. These commands do not produce or install firmware.
 - [RD05 build environment](packages/rd05/_build-env.nix): `nix build .#rd05-build-env` unpacks 219 pinned Ubuntu Noble packages on x86_64 Linux without running package installation scripts. It tests GCC in a private mount and network namespace. The builder needs unprivileged user namespaces. Do not install this tree as a system root.
-- [RD05 firmware](packages/rd05/_firmware.nix): `nix build .#rd05-prepare` checks the offline workspace, all download hashes and the exact configuration without compiling OpenWrt. On an x86_64 Linux builder with at least 60 GiB free, `nix build .#rd05-firmware --cores 12` builds the lab firmware. OpenWrt follows the Nix core count, capped at 12 jobs. The equivalent devenv tasks are `rd05:prepare` and `rd05:firmware`. Both run locally on the selected builder. Neither connects to the router or runs on shell entry. It exports only sysupgrade, initramfs, the package manifest and checksums. The lab build includes `ucert` but has no firmware trust key, so it rejects upgrades. To provision a release build, pass only the base64 public line of a dedicated usign key as `firmwarePublicKey` to `_source.nix` in `packages/rd05/default.nix`. The installed validator reads `/rom/etc/rd05/firmware.pub`, not the opkg keyring. Release signing must happen outside Nix. The temporary build signature is not a release signature. Neither image is a stock MiWiFi installer. The initramfs can write flash. Do not boot or flash either image on a live router.
+- [RD05 firmware](packages/rd05/_firmware.nix) (x86_64 Linux, allow more than 60 GiB free for a full build): `nix build .#rd05-prepare` checks the offline workspace, all download hashes and the exact configuration without compiling OpenWrt. On an x86_64 Linux builder with at least 60 GiB free, `nix build .#rd05-firmware --cores 12` builds the lab firmware. OpenWrt follows the Nix core count, capped at 12 jobs. The equivalent devenv tasks are `rd05:prepare` and `rd05:firmware`. Both run locally on the selected builder. Neither connects to the router or runs on shell entry. It exports only sysupgrade, initramfs, the package manifest and checksums. The lab build includes `ucert` but has no firmware trust key, so it rejects upgrades. To provision a release build, pass only the base64 public line of a dedicated usign key as `firmwarePublicKey` to `_source.nix` in `packages/rd05/default.nix`. The installed validator reads `/rom/etc/rd05/firmware.pub`, not the opkg keyring. Release signing must happen outside Nix. The temporary build signature is not a release signature. Neither image is a stock MiWiFi installer. The initramfs can write flash. Do not boot or flash either image on a live router.
 - [RD05 release](packages/rd05/release.py): `devenv shell flake-build rd05-release` builds the offline tool. Run `devenv shell flake-test rd05-release` for the synthetic signing test. Run the resulting `.devenv/builds/rd05-release/bin/rd05-release` directly, outside Nix builds. Use `sign IMAGE --sha256 REVIEWED_SHA256 --public PUBLIC_FILE --secret PRIVATE_FILE --output NEW_IMAGE` only with a reviewed RD05 sysupgrade image provisioned with the matching firmware key. Keep the owner-only private file outside the checkout and Nix store. This replaces the temporary build signature in a new file, leaving the input unchanged. Use `verify NEW_IMAGE --public PUBLIC_FILE` with an independently trusted public key. Neither operation installs the image or establishes bootability.
 - [RD05 configuration preview](packages/rd05/deploy-preview.py): `devenv shell rd05-deploy-preview` prints an offline JSON plan from the lab to the home example. It assumes the exact lab sections, including no existing APs. It does not inspect or modify a router. The 120-second rollback is a request to rpcd, not protection against loss of power or a daemon restart. Never confirm until you have reconnected and verified the new settings. Firmware verification is a separate `rd05-release verify` operation.
 - [Slade build](packages/rd05/slade/_build.nix): `devenv shell flake-build slade-prepare` validates the inputs. `devenv shell slade-build` builds `slade-firmware` locally (x86_64 Linux, over 60 GiB free). It includes the public upgrade key and BusyBox `chpasswd` for installing an already hashed password. The output still needs separate signing via `rd05-release` before use. Neither command installs firmware or uses SOPS.
@@ -468,30 +439,19 @@ Use [Aku](hosts/aku/default.nix) and the [host access rules](nixos/README.md#hos
 
 ## Validate changes
 
-Prefer `devenv test` during development. It includes new files without copying live devenv state into the flake source. For an environment without devenv, run the equivalent helpers with Nix, Alejandra, and jq available:
+Without devenv, use Nix, Alejandra and jq to run individual helpers. These commands do not run the workflow tests:
 
 ```bash
 bash tools/flake-dev.sh format --check
 bash tools/flake-dev.sh eval
 bash tools/flake-dev.sh test --list
-bash tools/flake-dev.sh test sanctum-invariants
-bash tools/flake-dev.sh check
-bash tools/flake-dev.sh host <host>
 ```
+
+Use `bash tools/flake-dev.sh test NAME` for one check, `bash tools/flake-dev.sh host NAME` for a host build or `bash tools/flake-dev.sh check` for all check builds.
 
 Run `statix check .` as an additional lint review; it may report advisory style findings that do not block evaluation.
 
-Apply a local NixOS host with:
-
-```bash
-nh os switch
-```
-
-Deploy Tai Lung from Gru with:
-
-```bash
-devenv --profile tai-lung shell flake-deploy
-```
+Activation is separate from validation. See [local activation](docs/README.md#с-чего-начать) or [deployment](#deployment).
 
 When adding an output, verify its public name directly:
 

@@ -1,6 +1,6 @@
 # Repository guidance
 
-This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specific requirements. For human instructions start at [docs/README.md](docs/README.md). Use [README.md](README.md) for the extension contracts, [nixos/README.md](nixos/README.md) for service policy and [docs/catalog.md](docs/catalog.md) for evaluated output names. Do not treat examples or a passing preflight as authorization.
+This file defines the agent workflow. For human instructions start at [docs/README.md](docs/README.md). Use [README.md](README.md) for the extension contracts, [nixos/README.md](nixos/README.md) for service policy and [docs/catalog.md](docs/catalog.md) for evaluated output names. Do not treat examples or a passing preflight as authorization.
 
 ## Before editing
 
@@ -20,13 +20,13 @@ This file defines the agent workflow. [CLAUDE.md](CLAUDE.md) adds client-specifi
 - `flake.nix` imports `parts.nix` and `theme.nix` explicitly. `tools/_sources.nix` discovers modules under `tests/`, `modules/`, `nixos/` and `packages/`. See [discovery exclusions](README.md#architecture).
 - Every discovered `.nix` file must be a valid `flake-parts` module.
 - `_*.nix` files are plain helpers and require explicit imports.
-- Host profiles follow `hosts/<name>/default.nix`. Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
+- Follow the [change rules](README.md#change-rules) when editing or reviewing this repository.
 - Keep host choices in literal `hosts/<name>/default.nix`, hardware and local bindings beside it and encrypted files under `secrets/`. Do not register hosts manually. [Host discovery](hosts/_hosts.nix) exports both module pairs and NixOS aggregates. Static hardware with `_class = "openwrt"` uses the separate evaluator.
 - Define opt-in features in `flake.modules.nixos`. Every NixOS host imports them, so gate effects. Use the same leaf for standalone imports. Retire activating wrappers, aliases and their compatibility-only tests once consumers migrate.
 - Shared NixOS modules live in `modules/` and `nixos/features/`. Leaves should remain independently usable; aggregates are compatibility and convenience boundaries.
 - Packages and wrappers live under `packages/` and are exported from `perSystem`.
 - [Pi runtime](packages/pi/README.md) is installed through `packages.environment`. Personal resources live in `~/pi-config`, mutable state in `~/.pi/agent`. Do not restore startup-time settings or role rewriting in the Nix wrapper.
-- For wrapper, desktop and Quickshell entry points see [the package map](README.md#package-map). `NOTES.md` and `user/NOTES.md` are historical records, not instructions.
+- For wrapper, desktop and Quickshell entry points see [the package map](README.md#package-map).
 
 ## Change workflow
 
@@ -48,7 +48,7 @@ Update documentation in the same change as behavior. Keep the procedure in one p
 | Export names or enabled Sanctum entries | [Catalog](docs/catalog.md) | [Regenerate](docs/README.md#каталог), inspect the diff and run `devenv test`. Never hand-edit the catalog. |
 | Desktop, service, network or storage behavior | [NixOS guide](nixos/README.md) or the relevant host guide | Check both defaults and host overrides. Distinguish declared settings from live state. |
 | Package operation and personal setup | [Package map](README.md#package-map) or the package README | Check the actual wrapper entry point and the relevant package check. |
-| Agent workflow or tool permissions | This file, [Claude-specific rules](CLAUDE.md) or the matching skill | Preserve approval boundaries. Check generated settings at their source. |
+| Agent workflow or tool permissions | This file, [Claude setup](README.md#claude-code) or the matching skill | Preserve approval boundaries. Check generated settings at their source. |
 
 ## Validation
 
@@ -64,4 +64,6 @@ Use `statix check .` for advisory lint review. Use `nh os switch` for a local ho
 
 After changing the root `nixpkgs` pin in `flake.lock`, run `python3 tools/sync_nixpkgs.py` to update `devenv.yaml` and `devenv.lock`. Do not add automatic deployment, secret decryption, or Git hooks to shell entry. See README.md for bootstrap and standalone helper commands.
 
-The `ci` profile runs credential-free workflow checks and isolated Sanctum registry fixtures; whole-flake evaluation is a separate push/manual CI step using the locked private sources and `SKINEM_READ_TOKEN`, `BROWSEC_READ_TOKEN` and `PECUNIA_READ_TOKEN`. Never expose any private token or source to pull request events. The opt-in `claude` profile generates ignored settings and commands from `tools/_claude.nix`; preserve the profile in nested devenv invocations and never overwrite personal Claude settings.
+The `ci` profile runs credential-free workflow checks and isolated Sanctum registry fixtures; whole-flake evaluation is a separate push/manual CI step using the locked private sources and `SKINEM_READ_TOKEN`, `BROWSEC_READ_TOKEN` and `PECUNIA_READ_TOKEN`. Never expose any private token or source to pull request events.
+
+With the [Claude profile](README.md#claude-code) active, keep `--profile claude` in every nested devenv command, including `devenv --profile claude --profile ci test`. Otherwise devenv can remove the generated symlinks mid-session. Edit [tools/_claude.nix](tools/_claude.nix), not generated files. Preserve personal settings and handwritten commands. Never grant blanket Bash or devenv permissions or run expensive builds from edit hooks.
