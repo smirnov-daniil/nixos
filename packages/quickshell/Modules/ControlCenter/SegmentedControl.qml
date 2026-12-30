@@ -11,7 +11,7 @@ Rectangle {
     width: parent.width
     height: 36
     radius: 8
-    color: Theme.surface
+    color: "transparent"
 
     Row {
         anchors.centerIn: parent
@@ -28,9 +28,7 @@ Rectangle {
                 width: (group.width - 6 - 2 * (group.options.length - 1)) / group.options.length
                 height: 30
                 radius: 6
-                color: selected ? Theme.success : activeFocus ? Theme.highlight : "transparent"
-                border.width: activeFocus ? 2 : 0
-                border.color: Theme.foreground
+                color: activeFocus ? Theme.highlight : mouse.containsMouse ? Theme.surface : "transparent"
                 activeFocusOnTab: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label
@@ -48,12 +46,18 @@ Rectangle {
                 }
                 Text {
                     anchors.centerIn: parent
-                    text: (segment.selected ? "✓ " : "") + segment.modelData.label
-                    color: segment.selected ? Theme.background : Theme.foreground
+                    text: segment.modelData.label
+                    color: segment.selected ? Theme.success : Theme.foreground
                     font.family: Theme.fontFamily
                     font.pixelSize: 12
                 }
+                SelectionLine {
+                    visible: segment.selected
+                    color: Theme.success
+                }
                 MouseArea {
+                    id: mouse
+                    hoverEnabled: true
                     anchors.fill: parent
                     onClicked: {
                         segment.forceActiveFocus();

@@ -23,6 +23,13 @@ Column {
     width: parent.width
     spacing: 8
 
+    SettingsRow {
+        heading: true
+        enabled: false
+        label: "Network"
+        glyph: "network-wireless"
+    }
+
     SwitchRow {
         glyph: "network-flightmode-on"
         label: "Airplane mode"
@@ -107,8 +114,6 @@ Column {
     SectionLabel {
         width: parent.width
         visible: !!root.pendingSsid
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
         text: "Password · " + root.pendingSsid
     }
 
@@ -183,7 +188,7 @@ Column {
             label: modelData
             enabled: !Network.changing
             selected: Network.activeVpns.includes(modelData)
-            detail: selected ? "✓ Connected" : "Off"
+            detail: selected ? "Connected" : ""
             onActivated: Network.toggleVpn(modelData)
         }
     }

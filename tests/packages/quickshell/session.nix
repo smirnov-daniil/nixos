@@ -72,6 +72,16 @@
     cc openTab network
     ${getExe pkgs.wtype} -s 300 -k l -s 120
     assert_state '.tab == "bluetooth"'
+    panel_edge() {
+      ${getExe pkgs.grim} -t ppm -g '35,230 7x536' "$1.ppm"
+    }
+    panel_edge bluetooth
+    ${getExe pkgs.wtype} -s 150 -k 4 -s 200
+    assert_state '.tab == "system"'
+    panel_edge system
+    cmp bluetooth.ppm system.ppm || { echo "Control Center moved"; exit 1; }
+    ${getExe pkgs.wtype} -s 150 -k 2 -s 200
+    assert_state '.tab == "bluetooth"'
     cc openTab browsec
     ${getExe pkgs.wtype} -s 150 -k Escape -s 100
     assert_state '.tab == "network"'

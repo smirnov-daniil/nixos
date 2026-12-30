@@ -6,8 +6,6 @@ import qs.Services
 FocusScope {
     id: root
 
-    readonly property int preferredHeight: !Browsec.routing ? header.implicitHeight + 112
-        : page === "home" ? header.implicitHeight + settings.implicitHeight + 130 + Math.min(5, Math.max(1, Browsec.rules.length)) * 52 : 660
     enabled: visible
     property string page: "home"
     property var target: null
@@ -169,12 +167,12 @@ FocusScope {
             Row {
                 spacing: 8
 
-                BrowsecButton {
-                    width: 94
-                    text: Browsec.enabled ? "VPN · On" : "VPN · Off"
-                    active: Browsec.enabled
+                SwitchRow {
+                    width: 110
+                    label: "VPN"
+                    selected: Browsec.enabled
                     enabled: Browsec.ready
-                    onClicked: Browsec.toggle()
+                    onActivated: Browsec.toggle()
                 }
 
                 BrowsecButton {
@@ -191,7 +189,7 @@ FocusScope {
                 }
             }
 
-            SectionLabel { text: "ROUTE THROUGH VPN" }
+            SectionLabel { text: "Route through VPN" }
 
             SegmentedControl {
                 options: [
@@ -222,7 +220,7 @@ FocusScope {
 
                 SectionLabel {
                     width: root.width - 116
-                    text: "RULES · " + Browsec.rules.length
+                    text: "Rules · " + Browsec.rules.length
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
@@ -305,7 +303,7 @@ FocusScope {
                     }
                 }
 
-                SectionLabel { text: "COUNTRY" }
+                SectionLabel { text: "Country" }
             }
 
             BrowsecList {

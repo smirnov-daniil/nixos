@@ -42,6 +42,13 @@ Column {
     width: parent.width
     spacing: 8
 
+    SettingsRow {
+        heading: true
+        enabled: false
+        label: "Audio"
+        glyph: "audio-volume-high"
+    }
+
     SectionLabel {
         visible: Capture.description !== ""
         text: Capture.description + " active"
@@ -49,7 +56,7 @@ Column {
 
     SectionLabel {
         visible: Media.available
-        text: "NOW PLAYING"
+        text: "Now playing"
     }
 
     Rectangle {
@@ -57,7 +64,7 @@ Column {
         width: parent.width
         height: 118
         radius: 10
-        color: Theme.surface
+        color: "transparent"
 
         Image {
             id: albumArt
@@ -164,7 +171,7 @@ Column {
             enabled: !!channel.node?.audio
             label: channel.output ? "Sound" : "Microphone"
             selected: enabled && !channel.node.audio.muted
-            detail: !enabled ? (channel.output ? "No output" : "No input") : selected ? "✓ On" : "Muted"
+            detail: !enabled ? (channel.output ? "No output" : "No input") : selected ? "" : "Muted"
             glyph: channel.output ? (selected ? "audio-volume-high" : "audio-volume-muted")
                 : (selected ? "microphone-sensitivity-high" : "microphone-sensitivity-muted")
             onActivated: channel.node.audio.muted = selected
@@ -192,7 +199,7 @@ Column {
     }
 
     Channel {
-        title: "OUTPUT"
+        title: "Output"
         output: true
         node: root.sink
         nodes: [...Pipewire.nodes.values].filter(n => n.isSink && !n.isStream && n.audio !== null)
@@ -200,7 +207,7 @@ Column {
     }
 
     Channel {
-        title: "INPUT"
+        title: "Input"
         output: false
         node: root.source
         nodes: root.audioInputs
@@ -209,7 +216,7 @@ Column {
 
     SectionLabel {
         visible: root.audioStreams.length > 0
-        text: "APPLICATIONS"
+        text: "Applications"
     }
 
     Repeater {

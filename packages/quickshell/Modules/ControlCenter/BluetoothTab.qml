@@ -13,6 +13,7 @@ Column {
     spacing: 8
 
     SwitchRow {
+        heading: true
         label: "Bluetooth"
         glyph: "bluetooth"
         enabled: !!root.adapter
@@ -23,15 +24,10 @@ Column {
         }
     }
 
-    SettingsRow {
-        visible: root.adapter?.enabled ?? false
-        label: root.adapter?.discovering ? "Stop scanning" : "Scan for devices"
-        detail: root.adapter?.discovering ? "Scanning…" : ""
-        onActivated: {
-            const running = !root.adapter.discovering;
-            root.adapter.discovering = running;
-            root.discoveryChanged(running);
-        }
+    function toggleDiscovery() {
+        const running = !adapter.discovering;
+        adapter.discovering = running;
+        discoveryChanged(running);
     }
 
     Repeater {
@@ -42,11 +38,31 @@ Column {
             required property string modelData
             width: parent.width
             spacing: 4
-            visible: !!root.adapter?.enabled && devices.matchCount > 0
+            visible: !!root.adapter?.enabled && (index === 2 || devices.matchCount > 0)
 
-            SectionLabel {
-                text: group.modelData
-                visible: devices.matchCount > 0
+            Row {
+                width: parent.width
+                SectionLabel {
+                    text: group.modelData
+                    width: parent.width - (scan.visible ? scan.width : 0)
+                }
+                Text {
+                    id: scan
+                    visible: group.index === 2
+                    text: root.adapter?.discovering ? "Scanning…  r" : "Scan  r"
+                    color: pointer.containsMouse ? Theme.foreground : Theme.muted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    height: 22
+                    rightPadding: 12
+                    verticalAlignment: Text.AlignVCenter
+                    MouseArea {
+                        id: pointer
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: root.toggleDiscovery()
+                    }
+                }
             }
 
             Repeater {
@@ -70,7 +86,8 @@ Column {
                     selected: modelData.connected
                     label: modelData.name
                     detail: confirming ? "Forget?" : busy ? (modelData.pairing ? "Pairing…" : "Working…")
-                        : selected ? "✓ Connected" : paired ? "Paired" : "Pair"
+                        : activeFocus ? action + "  ↵" : selected && modelData.batteryAvailable
+                            ? Math.round(modelData.battery * 100) + "%" : ""
                     description: modelData.address + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")
                     action: selected ? "disconnect" : paired ? "connect" : "pair"
                     hint: confirming ? "Enter forget   Esc cancel" : "Enter " + action + (expanded ? "   h hide" : "   l info") + (paired ? "   Del forget" : "")

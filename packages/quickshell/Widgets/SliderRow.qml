@@ -31,13 +31,15 @@ Item {
         id: icon
         name: root.glyph
         color: Theme.foreground
-        size: 15
+        x: 10
+        size: 16
         anchors.verticalCenter: parent.verticalCenter
     }
 
     Text {
         id: readout
         anchors.right: parent.right
+        anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         text: root.displayValue
         font.family: Theme.fontFamily
@@ -54,7 +56,7 @@ Item {
             rightMargin: 12
             verticalCenter: parent.verticalCenter
         }
-        height: 8
+        height: 5
         radius: 4
         color: root.activeFocus ? Theme.foreground : Theme.highlight
 
@@ -67,6 +69,15 @@ Item {
             width: parent.width * Math.max(0, Math.min(1, root.value))
             radius: parent.radius
             color: root.fillColor
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            x: parent.width * Math.max(0, Math.min(1, root.value)) - width / 2
+            width: 11
+            height: width
+            radius: width / 2
+            color: root.activeFocus ? Theme.success : Theme.foreground
         }
 
         MouseArea {

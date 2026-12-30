@@ -10,21 +10,30 @@ import qs.Widgets
 PopupPanel {
     id: root
 
-    panelHeight: Math.min(Math.max(0, height - 16), routing ? routes.preferredHeight : content.implicitHeight + 96)
+    panelHeight: Math.min(Math.max(0, height - 16), 520)
     readonly property var focusedControl: root.contentItem.Window.window?.activeFocusItem
+    readonly property var tabNames: ["network", "bluetooth", "audio", "system"]
     contentItem {
         Keys.onPressed: event => {
             if (event.modifiers !== Qt.NoModifier || root.focusedControl instanceof TextInput)
                 return;
-            if (event.key === Qt.Key_R && root.tab === "network" && !root.routing && Network.wifiEnabled) {
+            if (event.key >= Qt.Key_1 && event.key <= Qt.Key_4) {
+                root.openTab(root.tabNames[event.key - Qt.Key_1]);
+                tabs.forceActiveFocus();
+            } else if (event.key === Qt.Key_R && root.tab === "bluetooth" && root.adapter?.enabled) {
+                bluetoothTab.toggleDiscovery();
+            } else if (event.key === Qt.Key_R && root.tab === "network" && !root.routing && Network.wifiEnabled) {
                 Network.scan();
             } else if (event.key === Qt.Key_J || event.key === Qt.Key_K) {
-                const next = root.focusedControl?.nextItemInFocusChain(event.key === Qt.Key_J);
+                const previous = root.lastControl[root.tab];
+                delete root.lastControl[root.tab];
+                const next = !root.routing && tabs.activeFocus && previous?.visible && previous.enabled
+                    ? previous : root.focusedControl?.nextItemInFocusChain(event.key === Qt.Key_J);
                 if (!next)
                     return;
                 next.forceActiveFocus(Qt.TabFocusReason);
             } else if (!root.routing && (event.key === Qt.Key_H || event.key === Qt.Key_L)) {
-                const names = ["network", "bluetooth", "audio", "system"];
+                const names = root.tabNames;
                 const index = (names.indexOf(root.tab) + (event.key === Qt.Key_H ? 3 : 1)) % 4;
                 root.openTab(names[index]);
                 tabs.forceActiveFocus();
@@ -52,7 +61,7 @@ PopupPanel {
             flick.contentY = Math.max(0, Math.min(y, Math.max(flick.contentY, y + item.height - flick.height)));
         }
     }
-    panelWidth: 360
+    panelWidth: 380
 
     // PopupPanel insets its content by 14px a side; grid cells divide what is
     // left so tiles line up across tabs.
@@ -64,15 +73,30 @@ PopupPanel {
 
     property bool routing: false
 
+    property var offsets: ({})
+    property var lastControl: ({})
+
     function openTab(name) {
-        if (!["network", "bluetooth", "audio", "system", "browsec"].includes(name))
+        if (!tabNames.includes(name) && name !== "browsec")
             return;
+        const changed = shown && (routing || tab !== name);
+        if (changed && !routing) {
+            offsets[tab] = flick.contentY;
+            if (insideContent(focusedControl) && !(focusedControl instanceof TextInput))
+                lastControl[tab] = focusedControl;
+        }
         tab = name === "browsec" ? "network" : name;
         routing = name === "browsec";
-        flick.contentY = 0;
         if (routing)
             networkTab.clearPrompt();
         shown = true;
+        if (changed && !routing) {
+            tabs.forceActiveFocus();
+            Qt.callLater(() => {
+                if (shown && !routing && tab === name)
+                    flick.contentY = Math.min(offsets[name] || 0, Math.max(0, flick.contentHeight - flick.height));
+            });
+        }
     }
 
     Binding {
@@ -119,6 +143,9 @@ PopupPanel {
             systemTab.refreshBrightness();
         } else {
             routing = false;
+            lastControl = ({});
+            offsets = ({});
+            flick.contentY = 0;
             networkTab.clearPrompt();
         }
         syncScans();
@@ -163,21 +190,14 @@ PopupPanel {
         Rectangle {
             anchors.fill: parent
             radius: 8
-            color: pill.current
-                ? Theme.surface
-                : (pillArea.containsMouse ? Theme.highlight : "transparent")
+            color: pillArea.containsMouse ? Theme.surface : "transparent"
         }
 
         // The strip sits at the bottom of the panel, so the marker goes on the
         // top edge, pointing at the content the tab belongs to.
-        Rectangle {
+        SelectionLine {
             visible: pill.current
-            width: parent.width - 18
-            height: 2
-            radius: 1
             color: Theme.primary
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top: parent.top
         }
 
         Row {
@@ -187,7 +207,7 @@ PopupPanel {
             ActionIcon {
                 name: pill.glyph
                 color: pill.current ? Theme.foreground : Theme.muted
-                size: 13
+                size: 15
                 anchors.verticalCenter: parent.verticalCenter
             }
 
@@ -212,12 +232,21 @@ PopupPanel {
         }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 1
+        color: Theme.highlight
+        anchors.bottom: hints.top
+        anchors.bottomMargin: 7
+    }
+
     ActionHints {
         id: hints
-        width: parent.width
+        x: 8
+        width: parent.width - 16
         anchors.bottom: tabs.top
         item: root.focusedControl
-        fallback: root.routing ? "j/k focus   Enter select   Esc back" : "j/k focus   h/l tab   Space toggle"
+        fallback: root.routing ? "j/k focus   Enter select   Esc back" : root.tab === "bluetooth" && root.adapter?.enabled ? "j/k move   r scan   1–4 tab" : "j/k move   h/l tab   1–4 jump"
     }
 
     Row {
@@ -258,7 +287,7 @@ PopupPanel {
         }
 
         TabPill {
-            glyph: "system-shutdown"
+            glyph: "preferences-system"
             tabName: "system"
             label: "System"
         }
@@ -271,6 +300,16 @@ PopupPanel {
         onBack: root.openTab("network")
     }
 
+    Rectangle {
+        visible: flick.visible && flick.contentHeight > flick.height
+        x: flick.width + 5
+        y: flick.y + flick.visibleArea.yPosition * flick.height
+        width: 3
+        height: flick.height * flick.visibleArea.heightRatio
+        radius: 1
+        color: Theme.primary
+    }
+
     Flickable {
         id: flick
         visible: !root.routing
@@ -280,7 +319,7 @@ PopupPanel {
             left: parent.left
             right: parent.right
             bottom: hints.top
-            bottomMargin: 10
+            bottomMargin: 16
         }
         clip: true
         contentHeight: content.implicitHeight
@@ -303,6 +342,7 @@ PopupPanel {
             // -------------------------------------------------------- bluetooth
 
             BluetoothTab {
+                id: bluetoothTab
                 visible: root.tab === "bluetooth"
                 adapter: root.adapter
                 onAdapterToggled: root.syncScans()

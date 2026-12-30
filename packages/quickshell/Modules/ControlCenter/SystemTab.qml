@@ -37,9 +37,16 @@ Column {
     }
 
     width: parent.width
-    spacing: 8
+    spacing: 7
 
-    SectionLabel { text: "DISPLAY" }
+    SettingsRow {
+        heading: true
+        enabled: false
+        label: "System"
+        glyph: "preferences-system"
+    }
+
+    SectionLabel { text: "Display" }
 
     SliderRow {
         width: parent.width
@@ -72,7 +79,7 @@ Column {
     }
 
     SectionLabel {
-        text: "POWER"
+        text: "Power"
     }
 
     Rectangle {
@@ -80,7 +87,7 @@ Column {
         width: parent.width
         height: 54
         radius: 8
-        color: Theme.surface
+        color: "transparent"
 
         Row {
             anchors {
@@ -138,12 +145,16 @@ Column {
         label: "Keep awake"
         glyph: "preferences-desktop-screensaver"
         selected: SystemActions.idleInhibited
-        detail: SystemActions.timedAwake ? "✓ Timer" : selected ? "✓ On" : "Off"
+        detail: SystemActions.timedAwake ? Math.max(1, Math.ceil((SystemActions.awakeUntil - Math.max(clock.date.getTime(), Date.now())) / 60000)) + " min" : ""
+        SystemClock {
+            id: clock
+            precision: SystemClock.Minutes
+        }
         onActivated: SystemActions.setAwake(!selected, 0)
     }
 
     SectionLabel {
-        text: "CAPTURE"
+        text: "Capture"
     }
 
     // Uniform tiles on a two-column grid. The capture actions stay
@@ -157,29 +168,15 @@ Column {
         onActivated: SystemActions.toggleRecording()
     }
 
-    Grid {
-        width: parent.width
-        columns: 2
-        spacing: 8
+    SettingsRow {
+        glyph: "camera-photo"
+        label: "Full screen"
+        onActivated: SystemActions.screenshotScreen()
+    }
 
-        MiniButton {
-            width: (root.width - 8) / 2
-            height: 40
-            glyphSize: 15
-            textSize: 12
-            glyph: "camera-photo"
-            text: "Full screen"
-            onClicked: SystemActions.screenshotScreen()
-        }
-
-        MiniButton {
-            width: (root.width - 8) / 2
-            height: 40
-            glyphSize: 15
-            textSize: 12
-            glyph: "edit-select"
-            text: "Region"
-            onClicked: SystemActions.screenshotRegion()
-        }
+    SettingsRow {
+        glyph: "edit-select"
+        label: "Select region"
+        onActivated: SystemActions.screenshotRegion()
     }
 }

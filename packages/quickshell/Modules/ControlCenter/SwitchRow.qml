@@ -1,5 +1,5 @@
 SettingsRow {
     toggle: true
-    detail: !enabled ? "Unavailable" : selected ? "✓ On" : "Off"
+    detail: enabled ? "" : "Unavailable"
     hint: "Space toggle"
 }
